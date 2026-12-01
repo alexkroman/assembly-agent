@@ -1,7 +1,12 @@
-import { mcpToolName, tool } from "@alexkroman1/aai";
+import { mcpToolName, type ToolDef, tool } from "@alexkroman1/aai";
 import { COMPOSIO_MCP_TOOLS, stubStepMcp } from "@alexkroman1/aai/experimental";
 import { DEFAULT_CLIENT_DELIVERY_ATTEMPTS } from "@alexkroman1/aai/step";
-import { createToolContext, createWorkflowContext, runTool } from "@alexkroman1/aai/testing";
+import {
+  createToolContext,
+  createWorkflowContext,
+  parseToolInput,
+  runTool,
+} from "@alexkroman1/aai/testing";
 import {
   installStubClientInbox,
   installStubReporter,
@@ -14,7 +19,14 @@ import { z } from "zod";
 import { appJob } from "./shared.ts";
 import appTask, { HANDOFF_LINE, TEXT_HANDOFF_LINE } from "./tools/app_task.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
-import { appJobFailure, appJobFlow, spokenAnswer, work, worker } from "./workflows/app-job.ts";
+import {
+  appJobFailure,
+  appJobFlow,
+  emailedLine,
+  spokenAnswer,
+  work,
+  worker,
+} from "./workflows/app-job.ts";
 
 // The background halves of the household's apps: app_task's run and the watch events the
 // webhook starts. Composio and the model are not reached here (apps.test.ts and
@@ -30,7 +42,13 @@ describe("app_task", () => {
     expect(JSON.stringify(result)).toContain("nothing is texted");
     expect(workflows.start).toHaveBeenCalledWith(
       appJob,
-      { task: "summarize my last 50 emails", clientId: "kitchen", text: false, confirmed: false },
+      {
+        task: "summarize my last 50 emails",
+        clientId: "kitchen",
+        text: false,
+        confirmed: false,
+        emailMe: false,
+      },
       { key: "kitchen", label: "summarize my last 50 emails" },
     );
   });
@@ -93,6 +111,18 @@ describe("the appJob worker", () => {
     } finally {
       mcp.restore();
     }
+  });
+
+  test("an unconfirmed worker can list watches but not start or stop one", async () => {
+    const w = worker("kitchen", {}, { confirmed: false });
+    const tools = Object.keys(w.tools ?? {});
+    expect(tools).toContain("stop_watching");
+    expect(tools).not.toContain("watch_app");
+    expect(tools).not.toContain("find_app_trigger");
+    // The list-only form takes no watch_id at all.
+    expect(await parseToolInput(w.tools?.stop_watching as ToolDef, { watch_id: "t1" })).toEqual({});
+    expect(w.systemPrompt).toMatch(/can only READ/);
+    expect(w.systemPrompt).not.toMatch(/WORKBENCH|workbench/);
   });
 
   test("a confirmed job gets every Composio tool, the workbench included", async () => {
@@ -204,5 +234,47 @@ describe("the appJob announcement", () => {
       event: "app",
       data: { failed: true, said: "Sorry, I couldn't finish that: Gmail is not connected." },
     });
+  });
+});
+
+describe("the appJob steps", () => {
+  test("a read-only job retries, a confirmed one runs once", async () => {
+    const run = async (confirmed: boolean) => {
+      const ctx = createWorkflowContext({
+        runSteps: false,
+        results: { work: "Done.", writeSpoken: "Done." },
+      });
+      installStubSpeech({ pcmBytes: 3200 });
+      installStubClientInbox();
+      await appJobFlow({ task: "t", clientId: "kitchen", confirmed }, ctx);
+      return ctx.steps.find((s) => s.name === "work");
+    };
+    expect(await run(false)).toEqual({ name: "work", maxAttempts: 3 });
+    expect(await run(true)).toEqual({ name: "work", maxAttempts: 1 });
+  });
+
+  test("'email me' is sent by the job itself, once, and said", async () => {
+    installStubSpeech({ pcmBytes: 3200 });
+    installStubClientInbox();
+    const ctx = createWorkflowContext({
+      runSteps: false,
+      results: {
+        work: "Three new emails.",
+        writeSpoken: "You have three new emails.",
+        emailMe: { sent: true, to: "me@example.com" },
+      },
+    });
+    const out = await appJobFlow(
+      { task: "summarize my inbox", clientId: "kitchen", emailMe: true },
+      ctx,
+    );
+    expect(ctx.steps.find((s) => s.name === "emailMe")).toEqual({
+      name: "emailMe",
+      maxAttempts: 1,
+    });
+    expect(out).toMatchObject({ emailed: { sent: true } });
+    expect(emailedLine({ sent: true, to: "me@example.com" })).toBe(" I've emailed it to you too.");
+    expect(emailedLine({ sent: false, why: "Gmail isn't connected." })).toMatch(/couldn't email/);
+    expect(emailedLine(undefined)).toBe("");
   });
 });

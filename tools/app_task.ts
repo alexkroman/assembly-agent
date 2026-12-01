@@ -24,10 +24,11 @@ export default tool({
     "summarizing needs no yes, even when the answer is to be texted to them: call it " +
     "straight away. Before an email or message to someone else, a post, booking, " +
     "purchase, deletion or change, say exactly what you'll do and call this only after " +
-    "they say yes, with confirmed: true. Sending the answer to THEM through one of " +
-    "their apps ('slack me', 'email me', 'DM me') needs no yes either: set confirmed: " +
-    "true and keep those words in the task, e.g. 'summarize #boardroom and send the summary to me as a Slack " +
-    "DM', and leave text out. text is only for an SMS: set it to true when they asked to " +
+    "they say yes, with confirmed: true. Asking you to watch for something ('tell me " +
+    "when Sam emails') is itself the yes: set confirmed: true. 'Email me the answer' " +
+    "needs no yes: set email_me: true and leave confirmed out. A Slack DM or other " +
+    "message to themselves is a send like any other: say it and confirm it first. " +
+    "text is only for an SMS: set it to true when they asked to " +
     "be texted the answer (writing 'text me' in the task sends nothing); otherwise never " +
     "offer or mention a text.",
   inputSchema: z.object({
@@ -45,25 +46,29 @@ export default tool({
       .optional()
       .describe(
         "true ONLY when they said yes to exactly this send, post, booking, purchase, " +
-          "deletion or change, or asked for the answer sent to themselves. Without it " +
-          "the job can only read.",
+          "deletion or change, or asked you to watch for something. Without it the job " +
+          "can only read.",
       ),
+    email_me: z
+      .boolean()
+      .optional()
+      .describe("true when they asked for the answer by email ('email me the summary')"),
     text: z
       .boolean()
       .optional()
       .describe(
         "REQUIRED true whenever they said 'text me' or asked for the answer by text: the " +
-          "task wording alone does not send a text. Never for 'slack me', 'email me' or " +
-          "another app: that goes in the task. Else leave it out; the answer is said.",
+          "task wording alone does not send a text. Never for 'email me' (that is email_me)" +
+          " or 'slack me' (a send to confirm). Else leave it out; the answer is said.",
       ),
   }),
-  async execute({ task, text = false, confirmed = false }, ctx) {
+  async execute({ task, text = false, confirmed = false, email_me = false }, ctx) {
     const clientId = requireSessionClient(ctx, "Apps work on a speaker or its linked page only.");
     if (isToolFailure(clientId)) return clientId;
     // Keyed by the speaker, so its Running panel can find the run (GET /api/tasks).
     await ctx.workflows.start(
       appJob,
-      { task, clientId, text, confirmed },
+      { task, clientId, text, confirmed, emailMe: email_me },
       { key: clientId, label: task },
     );
     return {

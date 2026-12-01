@@ -211,6 +211,19 @@ test("a malformed cookie or URL is refused, and the server stays up", async () =
   assert.equal((await get("/health")).status, 200);
 });
 
+test("a signed-in user's malformed WebSocket path is refused, and the server stays up", async () => {
+  const alice = await signIn(ALICE);
+  const ws = await upgrade("//%%30%30", { cookie: alice });
+  assert.equal(ws.status, 400);
+  assert.equal((await get("/health")).status, 200);
+});
+
+test("a malformed duplicate cookie doesn't hide the real one", async () => {
+  const alice = await signIn(ALICE);
+  const both = `${SESSION_COOKIE}=%E0%A4%A; ${alice}`;
+  assert.equal((await get("/api/profile", { cookie: both })).status, 200);
+});
+
 test("withTenant overwrites and keeps the rest", () => {
   assert.equal(withTenant("/a?client=evil&x=1", "u_me"), "/a?client=u_me&x=1");
   assert.equal(readCookie("a=1; aa_session=v%3D; b=2", "aa_session"), "v=");

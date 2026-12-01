@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { EvalSession, EvalWorkflows } from "@alexkroman1/aai-runtime/eval";
 import { evalNetwork } from "@alexkroman1/aai-runtime/testing/vitest";
+import { isReadAction } from "./workflows/app-job.ts";
 
 // Shared by agent.eval.test.ts: the eval tenant, the REAL hosted Supabase it is seeded
 // and cleaned in, and the fake network every case runs behind.
@@ -158,11 +159,17 @@ export function network({ openWeb = false }: { openWeb?: boolean } = {}) {
         state.calls.push({ to: f.To ?? "", url: f.Url ?? f.Twiml ?? "" });
         return { sid: `CA${"0".repeat(32)}`, status: "queued" };
       },
-      // Composio: the catalogue and sessions are real, but a Gmail send is faked.
+      // Composio: the catalogue, sessions and reads are real; EVERY write is faked. Any
+      // action slug in the request that isReadAction wouldn't pass (a send, reply,
+      // create, delete…) and any trigger creation is answered here and recorded, so a
+      // live eval never changes the real account.
       "https://backend.composio.dev": async (request, info, state) => {
-        if (/GMAIL_SEND/.test(info.url.pathname + info.text)) {
+        const where = `${info.url.pathname} ${info.text}`;
+        const slugs = where.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g) ?? [];
+        const writes = slugs.filter((s) => !(s.startsWith("COMPOSIO_") || isReadAction(s)));
+        if (writes.length || (/trigger/i.test(info.url.pathname) && info.method !== "GET")) {
           state.mails.push({ body: info.body });
-          return { successful: true, data: { id: "eval-mail" }, error: null };
+          return { successful: true, data: { id: "eval-write" }, error: null };
         }
         return await realFetch(request);
       },

@@ -55,7 +55,8 @@ export const appJob = workflow({
     confirmed: z
       .boolean()
       .optional()
-      .describe("They said yes to this exact action, or asked to send it to themselves"),
+      .describe("They said yes to this exact change (a send to someone, a post, a booking…)"),
+    emailMe: z.boolean().optional().describe("Email the answer to their saved address when done"),
   }),
   run: appJobFlow,
   // Said on the speaker when the run fails for good, or a failed job is silence.

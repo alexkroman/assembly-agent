@@ -42,8 +42,11 @@ export async function createServer({
     // unhandled rejection, which ends a Node process.
     handleRequest(req, res).catch((err) => {
       console.error("request error", err);
-      if (!res.headersSent) res.writeHead(400, { "content-type": "application/json" });
-      res.end('{"error":"bad request"}');
+      // Mid-response, a body can't be fixed up: drop the connection instead.
+      if (res.headersSent) return res.destroy();
+      const bad = err instanceof TypeError; // new URL() on a malformed path
+      res.writeHead(bad ? 400 : 500, { "content-type": "application/json" });
+      res.end(bad ? '{"error":"bad request"}' : '{"error":"server error"}');
     });
   });
 
@@ -85,18 +88,20 @@ export async function createServer({
 
   // The voice session and the inbox are WebSockets: same check, same forced ?client=.
   server.on("upgrade", (req, socket, head) => {
-    let user;
+    // An EventEmitter listener that throws is an uncaught exception: the whole process,
+    // every user. Nothing below may escape.
     try {
-      user = auth.user(req);
-    } catch {
-      user = undefined;
+      const user = auth.user(req);
+      if (!user) {
+        socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
+        return;
+      }
+      req.url = withTenant(req.url, user.tenant);
+      inner.emit("upgrade", req, socket, head);
+    } catch (err) {
+      console.error("upgrade error", err);
+      socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
     }
-    if (!user) {
-      socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
-      return;
-    }
-    req.url = withTenant(req.url, user.tenant);
-    inner.emit("upgrade", req, socket, head);
   });
 
   return { server, host };

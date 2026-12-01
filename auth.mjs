@@ -36,8 +36,8 @@ export function readCookie(header, name) {
     try {
       return decodeURIComponent(part.slice(i + 1).trim());
     } catch {
-      // A malformed escape (`%E0%A4%A`) is a cookie we didn't set: no value, never a throw.
-      return;
+      // A malformed escape (`%E0%A4%A`) is a cookie we didn't set: skip it, never throw,
+      // and keep looking — a later cookie of the same name may be the real one.
     }
   }
 }
