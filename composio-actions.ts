@@ -33,9 +33,34 @@ const WEB_TOOLKITS = new Set([
   "perplexityai",
   "jina",
 ]);
-/** An input that names where a request goes. */
-const DESTINATION_INPUT =
-  /^(url|urls|uri|endpoint|webhook|webhook_url|callback_url|target_url|base_url|link)$/i;
+/**
+ * An input that names where a request goes, matched as a PART of the name
+ * (`page_url`, `webhookUrl`, `target_host`, `website`): split on _ and case changes.
+ */
+const DESTINATION_WORDS = new Set([
+  "url",
+  "urls",
+  "uri",
+  "uris",
+  "endpoint",
+  "webhook",
+  "link",
+  "links",
+  "href",
+  "domain",
+  "host",
+  "hostname",
+  "website",
+  "site",
+  "callback",
+  "redirect",
+]);
+const isDestinationInput = (name: string) =>
+  name
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .some((w) => DESTINATION_WORDS.has(w));
 
 /** The rule itself, on a catalog entry. */
 export function onlyReads(info: ActionInfo | undefined): boolean {
@@ -44,7 +69,7 @@ export function onlyReads(info: ActionInfo | undefined): boolean {
   if (!tags.has("readOnlyHint") || [...CHANGES].some((t) => tags.has(t))) return false;
   if ([...tags].some((t) => WEB_TAGS.has(t.toLowerCase()))) return false;
   if (WEB_TOOLKITS.has(info.toolkit.toLowerCase())) return false;
-  return !info.inputs.some((name) => DESTINATION_INPUT.test(name));
+  return !info.inputs.some(isDestinationInput);
 }
 
 /** Whether the action `slug` only reads, by its catalog entry. */
@@ -85,7 +110,14 @@ export function catalogLookup(apiKey: string, fetchImpl: typeof fetch = fetch): 
         ? body.tags.filter((t): t is string => typeof t === "string")
         : [],
       toolkit: typeof body.toolkit?.slug === "string" ? body.toolkit.slug : "",
-      inputs: Object.keys(body.input_parameters?.properties ?? {}),
+      // An input the schema declares a URI counts as a destination whatever its name.
+      inputs: Object.entries(body.input_parameters?.properties ?? {}).map(([name, schema]) =>
+        /^(uri|url|uri-reference|iri)$/i.test(
+          String((schema as { format?: unknown })?.format ?? ""),
+        )
+          ? "url"
+          : name,
+      ),
     };
     remember(slug, info);
     return info;

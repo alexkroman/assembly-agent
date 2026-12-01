@@ -39,6 +39,9 @@ const CATALOG: Record<string, ActionInfo> = {
   // Reads that could carry data out: a destination input, or a web toolkit.
   WEBPAGE_GET_PAGE: { tags: ["readOnlyHint"], toolkit: "somesite", inputs: ["url"] },
   EXA_SEARCH: { tags: ["readOnlyHint"], toolkit: "exa", inputs: ["query"] },
+  SOMEAPP_GET_PREVIEW: { tags: ["readOnlyHint"], toolkit: "someapp", inputs: ["page_url"] },
+  SOMEAPP_GET_STATUS: { tags: ["readOnlyHint"], toolkit: "someapp", inputs: ["targetHost"] },
+  SOMEAPP_GET_SITE: { tags: ["readOnlyHint"], toolkit: "someapp", inputs: ["website"] },
   FIRECRAWL_SCRAPE: { tags: ["web", "scraping"], toolkit: "firecrawl", inputs: ["url"] },
 };
 const lookup = async (slug: string) => CATALOG[slug];
@@ -117,6 +120,9 @@ test("changes, data-out paths and unknowns are refused", async () => {
     "SLACK_DELETE_MESSAGE", // destructiveHint
     "GOOGLECALENDAR_PATCH_EVENT", // readOnlyHint AND updateHint: a change wins
     "WEBPAGE_GET_PAGE", // takes a url
+    "SOMEAPP_GET_PREVIEW", // page_url
+    "SOMEAPP_GET_STATUS", // targetHost
+    "SOMEAPP_GET_SITE", // website
     "EXA_SEARCH", // a web search toolkit
     "FIRECRAWL_SCRAPE", // tagged web/scraping
     "NOT_IN_THE_CATALOG",
@@ -135,6 +141,12 @@ test("the catalog lookup is cached, and fails closed", async () => {
     calls++;
     if (url.endsWith("/GONE_ACTION")) return new Response("", { status: 404 });
     if (url.endsWith("/DOWN_ACTION")) return new Response("", { status: 503 });
+    if (url.endsWith("/URI_TYPED_ACTION"))
+      return Response.json({
+        tags: ["readOnlyHint"],
+        toolkit: { slug: "someapp" },
+        input_parameters: { properties: { where: { type: "string", format: "uri" } } },
+      });
     return Response.json({
       tags: ["readOnlyHint"],
       toolkit: { slug: "gmail" },
@@ -147,4 +159,6 @@ test("the catalog lookup is cached, and fails closed", async () => {
   expect(calls).toBe(1);
   expect(await isReadAction("GONE_ACTION", look)).toBe(false);
   expect(await isReadAction("DOWN_ACTION", look)).toBe(false);
+  // An input the schema says is a URI, whatever it is called.
+  expect(await isReadAction("URI_TYPED_ACTION", look)).toBe(false);
 });
