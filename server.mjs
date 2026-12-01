@@ -17,7 +17,19 @@ const PUBLIC_PATHS = new Set(["/health", "/api/composio/webhook"]);
  * page never uses it; open, it would let one user start a job on another's apps and read
  * the answer. Runs are started only by the agent's own tools, as the signed-in user.
  */
-const isWorkflowApi = (pathname) => pathname === "/workflows" || pathname.startsWith("/workflows/");
+function isWorkflowApi(pathname) {
+  let p;
+  try {
+    p = decodeURIComponent(pathname);
+  } catch {
+    return true; // undecodable: refuse rather than guess
+  }
+  p = p.toLowerCase().replace(/[\\/]+/g, "/");
+  return p === "/workflows" || p.startsWith("/workflows/");
+}
+
+/** A path that hides a separator from one parser but not another: never forwarded. */
+const ENCODED_SEPARATOR = /%2f|%5c|\\/i;
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
 
@@ -89,6 +101,13 @@ export async function createServer({
       return;
     }
 
+    if (ENCODED_SEPARATOR.test(url.pathname) || ENCODED_SEPARATOR.test(req.url ?? "")) {
+      res.writeHead(400, { "content-type": "application/json" });
+      return res.end('{"error":"bad request"}');
+    }
+    // From here on the agent's server sees the URL as WE parsed it, so the check below and
+    // its router can never read two different paths out of one request.
+    req.url = `${url.pathname}${url.search}`;
     if (isWorkflowApi(url.pathname)) {
       res.writeHead(404, { "content-type": "application/json" });
       return res.end('{"error":"not found"}');
@@ -119,6 +138,11 @@ export async function createServer({
       const user = auth.user(req);
       if (!user) {
         socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
+        return;
+      }
+      const path = new URL(req.url ?? "/", "http://x").pathname;
+      if (ENCODED_SEPARATOR.test(req.url ?? "") || isWorkflowApi(path)) {
+        socket.end("HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
         return;
       }
       req.url = withTenant(req.url, user.tenant);

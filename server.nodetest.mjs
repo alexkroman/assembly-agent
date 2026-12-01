@@ -249,6 +249,32 @@ test("the SDK's workflow API is closed, even to a signed-in user", async () => {
     body: JSON.stringify({ workflow: "appJob", input: { clientId: "u_someone_else", task: "x" } }),
   });
   assert.equal(post.status, 404);
+  // A separator hidden from one parser: refused outright.
+  for (const path of ["/workflows%2Fruns", "/x%5c..%5cworkflows/runs"]) {
+    assert.equal((await get(path, { cookie: alice })).status, 400, path);
+  }
+});
+
+test("a doubled slash can't smuggle a path past the check", async () => {
+  const alice = await signIn(ALICE);
+  const res = await new Promise((resolve) => {
+    const req = http.request({
+      host: "127.0.0.1",
+      port: server.address().port,
+      path: "//workflows/runs",
+      headers: { cookie: alice },
+    });
+    req.on("response", (r) => {
+      let body = "";
+      r.on("data", (c) => {
+        body += c;
+      });
+      r.on("end", () => resolve({ status: r.statusCode, body }));
+    });
+    req.end();
+  });
+  // Whatever it parses to, the agent never sees /workflows… and gets the path we checked.
+  assert.doesNotMatch(res.body, /agent:\/workflows/);
 });
 
 test("withTenant overwrites and keeps the rest", () => {
