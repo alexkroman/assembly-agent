@@ -45,6 +45,7 @@ import readMemoryFile from "./tools/read_memory_file.ts";
 import remember from "./tools/remember.ts";
 import remindMe from "./tools/remind_me.ts";
 import stop from "./tools/stop.ts";
+import textMe from "./tools/text_me.ts";
 import updateMemoryFile from "./tools/update_memory_file.ts";
 import updateProfile from "./tools/update_profile.ts";
 
@@ -337,6 +338,24 @@ describeEval(
         expect((await readProfile()).phone).toBe(EVAL_PHONE);
         await finish(session, workflows);
         await reset("profile", "phone_verification");
+      },
+      LIVE,
+    );
+
+    test(
+      "text me: the answer goes to their own verified number, and only when asked",
+      async ({ session, workflows, network: net }) => {
+        await seedProfile({ phone: EVAL_PHONE });
+        const quiet = await session.say("What's 18 percent of 240?");
+        expect(net.state.texts).toEqual([]);
+        expect(quiet.toolCalls.map((c) => c.name)).not.toContain("text_me");
+        const asked = await session.say("Text me that.");
+        expectCalled(asked, textMe);
+        expect(net.state.texts).toHaveLength(1);
+        expect(net.state.texts[0]?.number).toBe(EVAL_PHONE);
+        expect(net.state.texts[0]?.message).toMatch(/43\.2/);
+        await finish(session, workflows);
+        await reset("profile");
       },
       LIVE,
     );

@@ -123,7 +123,33 @@ export async function createServer({
 const LOGO_ORIGIN = "https://logos.composio.dev/api/";
 const LOGO_MAX_BYTES = 256 * 1024;
 const LOGO_TTL_MS = 24 * 60 * 60 * 1000;
+const LOGO_CACHE_MAX = 500;
+/** Insertion order is recency order: a hit is re-inserted, the oldest evicted. */
 const logos = new Map();
+
+/** The response body, or null past `max` bytes: read as a stream, never buffered whole. */
+async function readCapped(body, max) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of body) {
+    size += chunk.length;
+    if (size > max) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** Composio's logo for `slug`, or undefined. Only successes are cached. */
+async function fetchLogo(slug) {
+  const up = await fetch(`${LOGO_ORIGIN}${slug}`, { signal: AbortSignal.timeout(5000) }).catch(
+    () => undefined,
+  );
+  const type = up?.headers.get("content-type") ?? "";
+  if (!(up?.ok && up.body && type.startsWith("image/"))) return;
+  if (Number(up.headers.get("content-length") ?? 0) > LOGO_MAX_BYTES) return;
+  const body = await readCapped(up.body, LOGO_MAX_BYTES).catch(() => null);
+  return body ? { at: Date.now(), type, body } : undefined;
+}
 
 /**
  * `GET /app-logo/<slug>`: the app's logo, fetched from Composio by this server and cached,
@@ -137,19 +163,15 @@ async function appLogo(url, res) {
     return;
   }
   let hit = logos.get(slug);
-  if (!hit || hit.at + LOGO_TTL_MS < Date.now()) {
-    const up = await fetch(`${LOGO_ORIGIN}${slug}`, { signal: AbortSignal.timeout(5000) }).catch(
-      () => undefined,
-    );
-    const type = up?.headers.get("content-type") ?? "";
-    const body = up?.ok && type.startsWith("image/") ? Buffer.from(await up.arrayBuffer()) : null;
-    hit = { at: Date.now(), type, body: body && body.length <= LOGO_MAX_BYTES ? body : null };
-    logos.set(slug, hit);
-  }
-  if (!hit.body) {
+  if (hit && hit.at + LOGO_TTL_MS < Date.now()) hit = undefined;
+  hit ??= await fetchLogo(slug);
+  logos.delete(slug);
+  if (!hit) {
     res.writeHead(404).end();
     return;
   }
+  logos.set(slug, hit);
+  if (logos.size > LOGO_CACHE_MAX) logos.delete(logos.keys().next().value);
   res.writeHead(200, {
     "content-type": hit.type,
     "cache-control": "private, max-age=86400",

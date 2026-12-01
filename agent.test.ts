@@ -95,6 +95,7 @@ describe("the agent", () => {
       "remember",
       "remind_me",
       "stop",
+      "text_me",
       "update_memory_file",
       "update_profile",
     ]);
@@ -113,6 +114,7 @@ describe("the agent", () => {
       "calculate",
       "open_meteo",
       "run_code",
+      "text_me",
       "visit_webpage",
     ]);
     const named = new Set(prompt.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? []);
@@ -132,7 +134,7 @@ describe("the agent", () => {
     expect(prompt).toContain("never use lists, markdown, or URLs");
     expect(prompt).toContain("Never read a URL aloud.");
     // No texting mid-conversation: there is no text_me.
-    expect(prompt).toContain("You can't send texts during a conversation");
+    expect(prompt).toContain("call text_me right away");
     // Calls and app writes are the two things that act in the world: both wait for a yes.
     expect(prompt).toContain("call place_call only after\na clear yes");
     expect(prompt).toContain("Never place a\ncall they did not just approve");
