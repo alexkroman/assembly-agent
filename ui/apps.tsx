@@ -79,7 +79,8 @@ function Apps(): ReactNode {
   const isConnected = new Set(connected.data?.apps.map((a) => a.slug));
   const row = (a: AppRow) => (
     <li key={a.slug} className="flex gap-3 items-center">
-      <img src={a.logo} alt="" className="size-6 rounded shrink-0" />
+      {/* Served by our own server (server.mjs appLogo): the page's CSP allows only 'self'. */}
+      <img src={`/app-logo/${a.slug}`} alt="" className="size-6 rounded shrink-0" />
       <span className="text-sm flex-1 min-w-0 truncate" title={a.description}>
         {a.name}
       </span>

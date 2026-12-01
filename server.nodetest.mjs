@@ -224,6 +224,13 @@ test("a malformed duplicate cookie doesn't hide the real one", async () => {
   assert.equal((await get("/api/profile", { cookie: both })).status, 200);
 });
 
+test("app logos are proxied for signed-in users only, and only by slug", async () => {
+  assert.equal((await get("/app-logo/gmail")).status, 401);
+  const alice = await signIn(ALICE);
+  assert.equal((await get("/app-logo/..%2Fsecret", { cookie: alice })).status, 400);
+  assert.equal((await get("/app-logo/Bad.Slug", { cookie: alice })).status, 400);
+});
+
 test("withTenant overwrites and keeps the rest", () => {
   assert.equal(withTenant("/a?client=evil&x=1", "u_me"), "/a?client=u_me&x=1");
   assert.equal(readCookie("a=1; aa_session=v%3D; b=2", "aa_session"), "v=");

@@ -81,6 +81,7 @@ export async function createServer({
     }
 
     const user = auth.user(req);
+    if (user && url.pathname.startsWith("/app-logo/")) return await appLogo(url, res);
     if (user) {
       req.url = withTenant(req.url, user.tenant);
       inner.emit("request", req, res);
@@ -116,6 +117,47 @@ export async function createServer({
   });
 
   return { server, host };
+}
+
+/** Composio's app logos, which the page may not load itself (its CSP is img-src 'self'). */
+const LOGO_ORIGIN = "https://logos.composio.dev/api/";
+const LOGO_MAX_BYTES = 256 * 1024;
+const LOGO_TTL_MS = 24 * 60 * 60 * 1000;
+const logos = new Map();
+
+/**
+ * `GET /app-logo/<slug>`: the app's logo, fetched from Composio by this server and cached,
+ * so the page's CSP stays strict and the browser never calls a third party. Only an app
+ * slug is accepted, and only an image is passed on.
+ */
+async function appLogo(url, res) {
+  const slug = url.pathname.slice("/app-logo/".length);
+  if (!/^[a-z0-9_-]{1,64}$/.test(slug)) {
+    res.writeHead(400).end();
+    return;
+  }
+  let hit = logos.get(slug);
+  if (!hit || hit.at + LOGO_TTL_MS < Date.now()) {
+    const up = await fetch(`${LOGO_ORIGIN}${slug}`, { signal: AbortSignal.timeout(5000) }).catch(
+      () => undefined,
+    );
+    const type = up?.headers.get("content-type") ?? "";
+    const body = up?.ok && type.startsWith("image/") ? Buffer.from(await up.arrayBuffer()) : null;
+    hit = { at: Date.now(), type, body: body && body.length <= LOGO_MAX_BYTES ? body : null };
+    logos.set(slug, hit);
+  }
+  if (!hit.body) {
+    res.writeHead(404).end();
+    return;
+  }
+  res.writeHead(200, {
+    "content-type": hit.type,
+    "cache-control": "private, max-age=86400",
+    "x-content-type-options": "nosniff",
+    // An SVG opened directly would be a document on OUR origin: let it run nothing.
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+  });
+  res.end(hit.body);
 }
 
 /**
