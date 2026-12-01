@@ -1,0 +1,47 @@
+{
+  "name": "assembly-agent",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "dev": "aai dev",
+    "build": "aai build",
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "aai test",
+    "test:server": "node --test server.nodetest.mjs",
+    "eval": "aai eval",
+    "sync-agent": "./sync-agent.sh",
+    "typecheck": "tsc --noEmit",
+    "start:dev": "ALLOW_DEV_LOGIN=1 HOST=127.0.0.1 node --env-file-if-exists=.env server.mjs",
+    "prestart": "aai build --skip-tests",
+    "check": "./check.sh",
+    "check:fix": "./check.sh --fix"
+  },
+  "dependencies": {
+    "@alexkroman1/aai": "^0.18.2",
+    "@alexkroman1/aai-cli": "^0.18.2",
+    "@alexkroman1/aai-runtime": "^0.18.2",
+    "@alexkroman1/aai-ui": "^0.18.2",
+    "@codemirror/lang-markdown": "^6.5.2",
+    "@supabase/supabase-js": "^2.119.2",
+    "@uiw/react-codemirror": "^4.25.13",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "tailwindcss": "^4.0.0",
+    "xstate": "^5.33.2",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.12",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^24.13.6",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.1",
+    "vitest": "^5.0.1"
+  }
+}

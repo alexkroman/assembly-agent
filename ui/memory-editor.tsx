@@ -1,0 +1,287 @@
+// The memory files (memory.ts), edited the way the aai studio edits a project: a
+// directory-grouped file list beside a CodeMirror buffer, ported from
+// aai-studio-client's panes/code-view.tsx (FileNav, FileBuffer) with Markdown in place of
+// TypeScript. Loaded lazily (ui/orb.tsx): CodeMirror is most of this page's weight, and
+// the orb never needs it.
+//
+// Drafts are held here, above the per-file buffer, so switching files keeps unsaved text
+// (the studio's file-drafts.ts lesson). A file the agent rewrote while you had unsaved
+// changes is flagged rather than silently replaced.
+
+import { routeFetch, useFlash, useRoute } from "@alexkroman1/aai-ui";
+import { markdown } from "@codemirror/lang-markdown";
+import CodeMirror, { EditorView } from "@uiw/react-codemirror";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
+
+type Entry = { path: string; updated_at: string | null; chars: number };
+type FileBody = { path: string; content: string; updated_at: string | null };
+type Listing = { files: Entry[]; purposes: Record<string, string> };
+
+/** One file's editor state: what the server last had, and what the editor shows. */
+type Buffer = { base: string; draft: string; conflict: boolean };
+
+const extensions = [markdown(), EditorView.lineWrapping];
+
+const btn =
+  "px-3 py-1 rounded-lg border border-aai-border text-xs hover:border-aai-primary disabled:opacity-40";
+
+export default function MemoryEditor({ onClose }: { onClose: () => void }): ReactNode {
+  const listing = useRoute<Listing>("/memory", { pollMs: 10_000 });
+  const [current, setCurrent] = useState<string>("MEMORY.md");
+  const [buffers, setBuffers] = useState<Record<string, Buffer>>({});
+  const [loadError, setLoadError] = useState<string>();
+
+  // Load a file the first time it is opened, and re-read it on every poll of the list
+  // whose updated_at moved: the agent writes these during and after conversations.
+  const stamp = listing.data?.files.find((f) => f.path === current)?.updated_at ?? null;
+  useEffect(() => {
+    let live = true;
+    // `v` is the list's updated_at for this file: a new one means the agent wrote it.
+    routeFetch<FileBody>(
+      "GET",
+      `/memory/file?path=${encodeURIComponent(current)}&v=${encodeURIComponent(stamp ?? "")}`,
+    )
+      .then((file) => {
+        if (!live) return;
+        setLoadError(undefined);
+        setBuffers((all) => {
+          const had = all[current];
+          if (!had)
+            return {
+              ...all,
+              [current]: { base: file.content, draft: file.content, conflict: false },
+            };
+          if (file.content === had.base) return all;
+          const dirty = had.draft !== had.base;
+          // Clean: take the server's version. Dirty: keep their text, say it changed.
+          return {
+            ...all,
+            [current]: dirty
+              ? { ...had, base: file.content, conflict: true }
+              : { base: file.content, draft: file.content, conflict: false },
+          };
+        });
+      })
+      .catch((err: unknown) => live && setLoadError(String((err as Error)?.message ?? err)));
+    return () => {
+      live = false;
+    };
+  }, [current, stamp]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const edit = useCallback((path: string, draft: string) => {
+    setBuffers((all) => {
+      const had = all[path];
+      return had ? { ...all, [path]: { ...had, draft } } : all;
+    });
+  }, []);
+
+  const save = useCallback(
+    async (path: string, content: string) => {
+      await routeFetch("PUT", "/memory/file", { path, content });
+      setBuffers((all) => ({ ...all, [path]: { base: content, draft: content, conflict: false } }));
+      listing.reload();
+    },
+    [listing],
+  );
+
+  const remove = useCallback(
+    async (path: string) => {
+      await routeFetch("DELETE", `/memory/file?path=${encodeURIComponent(path)}`);
+      setBuffers(({ [path]: _gone, ...rest }) => rest);
+      listing.reload();
+      if (path.startsWith("memory/")) setCurrent("MEMORY.md");
+    },
+    [listing],
+  );
+
+  const paths = listing.data?.files.map((f) => f.path) ?? [];
+  const dirty = new Set(
+    Object.entries(buffers)
+      .filter(([, b]) => b.draft !== b.base)
+      .map(([p]) => p),
+  );
+
+  return (
+    <div className="fixed inset-0 z-20 flex flex-col bg-aai-bg text-aai-text">
+      <header className="flex items-center justify-between gap-4 px-4 py-3 border-b border-aai-border">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold">Memory</h2>
+          <p className="text-xs opacity-60 truncate">
+            {listing.data?.purposes[current] ??
+              (current.startsWith("memory/")
+                ? "What happened that day, one section per conversation"
+                : "")}
+          </p>
+        </div>
+        <button
+          type="button"
+          className={btn}
+          onClick={() => {
+            if (dirty.size && !confirm("Close without saving your changes?")) return;
+            onClose();
+          }}
+        >
+          Done
+        </button>
+      </header>
+      <div className="flex flex-1 min-h-0">
+        <FileNav paths={paths} dirty={dirty} currentFile={current} onSelectFile={setCurrent} />
+        {buffers[current] ? (
+          <FileBuffer
+            key={current}
+            path={current}
+            buffer={buffers[current]}
+            onEdit={edit}
+            onSave={save}
+            onDelete={remove}
+          />
+        ) : (
+          <p className="p-6 text-sm opacity-60">{loadError ?? "Loading…"}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** File navigation: a directory-grouped list, root files first (studio FileNav). */
+export function FileNav({
+  paths,
+  dirty,
+  currentFile,
+  onSelectFile,
+}: {
+  paths: string[];
+  dirty: ReadonlySet<string>;
+  currentFile: string | null;
+  onSelectFile: (path: string) => void;
+}): ReactNode {
+  const groups = new Map<string, string[]>();
+  for (const path of paths) {
+    const slash = path.lastIndexOf("/");
+    const dir = slash === -1 ? "" : path.slice(0, slash);
+    const entries = groups.get(dir);
+    if (entries) entries.push(path);
+    else groups.set(dir, [path]);
+  }
+  const dirs = [...groups].sort(([a], [b]) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b)));
+
+  return (
+    <nav
+      aria-label="Memory files"
+      className="w-44 md:w-56 shrink-0 overflow-y-auto border-r border-aai-border bg-aai-surface py-1"
+    >
+      {dirs.map(([dir, entries]) => (
+        <div key={dir || "/"}>
+          {dir && (
+            <div className="truncate px-3 pt-2 pb-0.5 font-mono text-[10px] opacity-50" title={dir}>
+              {dir}/
+            </div>
+          )}
+          {entries.map((path) => {
+            const active = path === currentFile;
+            return (
+              <button
+                type="button"
+                key={path}
+                aria-current={active ? "true" : undefined}
+                title={path}
+                className={`block w-full cursor-pointer truncate border-0 px-3 py-1.5 text-left font-mono text-xs ${
+                  dir ? "pl-5" : ""
+                } ${active ? "bg-aai-bg text-aai-primary" : "bg-transparent opacity-70 hover:opacity-100"}`}
+                onClick={() => onSelectFile(path)}
+              >
+                {path.slice(path.lastIndexOf("/") + 1)}
+                {dirty.has(path) ? " •" : ""}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </nav>
+  );
+}
+
+/** One open file (studio FileBuffer): CodeMirror, ⌘S/Ctrl-S to save, a status line. */
+function FileBuffer({
+  path,
+  buffer,
+  onEdit,
+  onSave,
+  onDelete,
+}: {
+  path: string;
+  buffer: Buffer;
+  onEdit: (path: string, value: string) => void;
+  onSave: (path: string, content: string) => Promise<void>;
+  onDelete: (path: string) => Promise<void>;
+}): ReactNode {
+  const { draft, base, conflict } = buffer;
+  const dirty = draft !== base;
+  const { value: status, flash } = useFlash<string>();
+  const daily = path.startsWith("memory/");
+
+  const save = async () => {
+    try {
+      await onSave(path, draft);
+      flash("saved");
+    } catch (err) {
+      flash(String((err as Error)?.message ?? "save failed"));
+    }
+  };
+  const reset = async () => {
+    const what = daily ? `Delete ${path}?` : `Reset ${path} to its default?`;
+    if (!confirm(what)) return;
+    try {
+      await onDelete(path);
+      flash(daily ? "deleted" : "reset");
+    } catch (err) {
+      flash(String((err as Error)?.message ?? "failed"));
+    }
+  };
+
+  return (
+    <div className="flex min-w-0 flex-1 flex-col">
+      <div className="min-h-0 flex-1 overflow-auto">
+        <CodeMirror
+          value={draft}
+          onChange={(value) => onEdit(path, value)}
+          extensions={extensions}
+          theme="dark"
+          height="100%"
+          style={{ height: "100%", fontSize: 14 }}
+          basicSetup={{ lineNumbers: false, foldGutter: false, highlightActiveLine: false }}
+          onKeyDown={(e) => {
+            if ((e.metaKey || e.ctrlKey) && e.key === "s") {
+              e.preventDefault();
+              void save();
+            }
+          }}
+        />
+      </div>
+      <div className="flex items-center gap-2 border-t border-aai-border px-3 py-2">
+        <button type="button" className={btn} onClick={() => void save()} disabled={!dirty}>
+          Save
+        </button>
+        <button type="button" className={btn} onClick={() => void reset()}>
+          {daily ? "Delete" : "Reset"}
+        </button>
+        <span className="font-mono text-xs opacity-60">
+          {path}
+          {dirty ? " •" : ""}
+        </span>
+        {conflict && (
+          <span className="text-xs text-red-400">
+            changed by the assistant: saving will overwrite its version
+          </span>
+        )}
+        <span className="text-xs opacity-60">{status ?? ""}</span>
+      </div>
+    </div>
+  );
+}
