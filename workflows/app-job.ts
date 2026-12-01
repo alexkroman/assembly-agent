@@ -68,7 +68,7 @@ export const WORKER_SYSTEM =
   "You do a task on someone's own apps (email, calendar, documents, messages and more) " +
   `through Composio. ${SEARCH} finds the ready-made tools for what you need; ` +
   `${SCHEMAS} gives a tool's full inputs; ${EXECUTE} runs one or more of them. ` +
-  `For anything big (many emails, events, rows or pages) use ${WORKBENCH}: Python in a ` +
+  `For anything big (many emails, events, rows or pages), when you have it, use ${WORKBENCH}: Python in a ` +
   "sandbox where run_composio_tool(tool_slug, arguments) runs any tool and returns its " +
   "result, and invoke_llm(prompt) summarizes text, so the bulk never passes through you. " +
   "run_code runs JavaScript locally with no network, for arithmetic or reshaping what " +
@@ -191,6 +191,8 @@ export async function work(input: AppJobInput): Promise<string> {
   // Opened and closed in this one step: a connection does not survive a step boundary.
   const mcp = await stepMcp(composioMcp, { clientId: input.clientId });
   try {
+    // Unconfirmed: reads only, no workbench (see readOnly). Confirmed: the full set, for
+    // the action they said yes to.
     const tools = input.confirmed ? mcp.tools : readOnly(mcp.tools);
     const result = await stepDelegate(worker(input.clientId, tools), { task: input.task });
     return result.text;
@@ -200,34 +202,69 @@ export async function work(input: AppJobInput): Promise<string> {
 }
 
 /**
- * A Composio action slug that changes something: GMAIL_SEND_EMAIL, SLACK_DELETE_MESSAGE,
- * GOOGLECALENDAR_CREATE_EVENT… Matched anywhere in a call's arguments, so a workbench
- * cell that calls run_composio_tool("GMAIL_SEND_EMAIL", …) is caught as well as a
- * MULTI_EXECUTE of it.
+ * The verbs of a Composio action that only READS (GMAIL_FETCH_EMAILS,
+ * GOOGLECALENDAR_FIND_EVENT, SLACK_LIST_CHANNELS…). An allowlist, checked against the
+ * slug's parsed words: anything not plainly a read is refused, so a new or oddly named
+ * action fails closed.
  */
-export const WRITE_ACTION =
-  /\b[A-Z][A-Z0-9]*_(?:[A-Z0-9]+_)*(?:SEND|REPLY|FORWARD|POST|CREATE|ADD|INSERT|UPDATE|PATCH|EDIT|MODIFY|SET|DELETE|REMOVE|TRASH|ARCHIVE|MOVE|INVITE|SHARE|UPLOAD|BOOK|CANCEL|ACCEPT|DECLINE|PUBLISH|MERGE|CLOSE|REOPEN|ASSIGN|STAR|LABEL|MARK)(?:_[A-Z0-9]+)*\b/;
+export const READ_VERBS = new Set([
+  "FETCH",
+  "GET",
+  "LIST",
+  "SEARCH",
+  "FIND",
+  "READ",
+  "QUERY",
+  "RETRIEVE",
+  "LOOKUP",
+  "DESCRIBE",
+  "VIEW",
+  "COUNT",
+  "CHECK",
+  "SHOW",
+  "BROWSE",
+]);
 
-/** `tools` with every write-class Composio action refused: for a job nobody confirmed. */
+/** Whether a Composio action slug only reads: its action words include a read verb and no other verb. */
+export function isReadAction(slug: unknown): boolean {
+  if (typeof slug !== "string") return false;
+  const words = slug.trim().toUpperCase().split("_").filter(Boolean);
+  // TOOLKIT_VERB_OBJECT…: the verb is the first word after the toolkit name.
+  return words.length >= 2 && READ_VERBS.has(words[1] ?? "");
+}
+
+/**
+ * The worker's Composio tools for a job nobody confirmed: reads only, enforced by
+ * structure. The workbench is removed (it runs code, which no check can bound); each
+ * MULTI_EXECUTE call is parsed and refused unless EVERY action in it is a read; the
+ * search and schema tools pass; any other tool is dropped.
+ */
 export function readOnly(tools: Readonly<Record<string, ToolDef>>): Record<string, ToolDef> {
-  return Object.fromEntries(
-    Object.entries(tools).map(([name, def]) => [
-      name,
-      {
-        ...def,
-        execute: (args: unknown, ctx: unknown) => {
-          const action = JSON.stringify(args ?? {}).match(WRITE_ACTION)?.[0];
-          if (action) {
-            return toolFailure(
-              `${action} changes something, and they haven't confirmed it. Only read. ` +
-                "If the task needs it, finish by saying what you would do, so they can confirm.",
-            );
-          }
-          return (def.execute as (a: unknown, c: unknown) => unknown)(args, ctx);
-        },
-      } as ToolDef,
-    ]),
-  );
+  const out: Record<string, ToolDef> = {};
+  for (const [name, def] of Object.entries(tools)) {
+    if (name === SEARCH || name === SCHEMAS) out[name] = def;
+    else if (name === EXECUTE) out[name] = readsOnly(def);
+  }
+  return out;
+}
+
+function readsOnly(def: ToolDef): ToolDef {
+  const run = def.execute as (args: unknown, ctx: unknown) => unknown;
+  const execute = (args: unknown, ctx: unknown) => {
+    const calls = (args as { tools?: unknown } | null)?.tools;
+    const slugs = Array.isArray(calls)
+      ? calls.map((c) => (c as { tool_slug?: unknown } | null)?.tool_slug)
+      : [];
+    const refused = slugs.length === 0 ? ["(none named)"] : slugs.filter((s) => !isReadAction(s));
+    if (refused.length) {
+      return toolFailure(
+        `${refused.map(String).join(", ")} isn't a read, and they haven't confirmed any change. ` +
+          "Only read. If the task needs a change, finish by saying what you would do, so they can confirm.",
+      );
+    }
+    return run(args, ctx);
+  };
+  return { ...def, execute } as ToolDef;
 }
 
 export const SPOKEN_ANSWER_SYSTEM =

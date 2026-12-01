@@ -86,7 +86,23 @@ describe("the appJob worker", () => {
       expect(mcp.calls).toEqual([{ keys: ["composio"], options: { clientId: "kitchen" } }]);
       const [call] = delegate.calls;
       expect(call?.task).toBe("check my email");
-      expect(Object.keys(call?.subagent.tools ?? {})).toEqual(
+      // Unconfirmed: reads only, so no workbench (workflows/app-job.ts readOnly).
+      const tools = Object.keys(call?.subagent.tools ?? {});
+      expect(tools).toContain("mcp_composio_composio_multi_execute_tool");
+      expect(tools).not.toContain("mcp_composio_composio_remote_workbench");
+    } finally {
+      mcp.restore();
+    }
+  });
+
+  test("a confirmed job gets every Composio tool, the workbench included", async () => {
+    vi.stubEnv("COMPOSIO_API_KEY", "ak_test");
+    const mcp = stubStepMcp(mcpTools);
+    try {
+      installStubReporter();
+      const delegate = installStubStepDelegate({ reply: "Sent." });
+      await work({ task: "email sam I'm late", clientId: "kitchen", confirmed: true });
+      expect(Object.keys(delegate.calls[0]?.subagent.tools ?? {})).toEqual(
         expect.arrayContaining(Object.keys(mcpTools)),
       );
     } finally {
