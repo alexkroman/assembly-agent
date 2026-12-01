@@ -1,6 +1,7 @@
 // The calling agent's server: the built agent, with only what Twilio needs exposed.
-// Twilio streams an answered call to WS /phone (the call id rides as a <Parameter>, and
-// sessionContext refuses any id that isn't an approved call). Everything else the aai
+// Twilio first POSTs /phone (the answered-call webhook, answered with TwiML), then streams
+// the call to WS /phone (the call id rides as a <Parameter>, and sessionContext refuses
+// any id that isn't an approved call). Everything else the aai
 // server serves (its web page, routes, workflow API) is refused, so nobody can talk to
 // this agent, or spend its keys, except through a call the assistant placed.
 
@@ -48,7 +49,10 @@ function twilioSignatureOk(req) {
 
 const server = http.createServer((req, res) => {
   const at = canonical(req.url);
-  if (at && OPEN_HTTP.has(at.path)) {
+  // Twilio's answered-call webhook: POST /phone?carrier=twilio, answered with TwiML that
+  // streams the audio to WS /phone (the call's id rides its query as param.call).
+  const phoneHook = at?.path === "/phone" && req.method === "POST";
+  if (at && (OPEN_HTTP.has(at.path) || phoneHook)) {
     req.url = at.url;
     inner.emit("request", req, res);
     return;
