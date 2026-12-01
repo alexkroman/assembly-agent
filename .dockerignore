@@ -1,0 +1,11 @@
+node_modules
+.aai
+.git
+.env
+.env.*
+!.env.example
+.playwright-mcp
+.vercel
+supabase/.temp
+supabase/.branches
+*.log

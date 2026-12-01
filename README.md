@@ -36,21 +36,22 @@ before the AssemblyAI Connected App exists. It refuses to start unless bound to
 3. In Supabase → Authentication → URL Configuration, allow
    `<PUBLIC_URL>/auth/callback` as a redirect URL.
 
-## Deploy
+## Deploy (Fly.io)
 
-Any host that runs a long-lived Node process with WebSockets (Fly, Render, Railway, a
-VM, a container):
+Live at https://assembly-agent.fly.dev: ONE always-on machine (`fly.toml`), because the
+voice sessions, the inbox socket that plays reminders and the reminder timers all live
+in that process (durable in Postgres via `DATABASE_URL`). Serverless hosts freeze idle
+instances and cap WebSocket lifetimes, which breaks exactly those.
 
 ```sh
-npm ci && npm run build
-PORT=8080 node --env-file-if-exists=.env server.mjs   # binds 0.0.0.0 by default
+fly deploy --remote-only --ha=false     # builds the Dockerfile on Fly's builder
+fly logs                                # what the server prints
+fly secrets set NAME=value              # every name in .env.example; restarts the machine
 ```
 
-Set every name in `.env.example` as an environment variable, with
-`PUBLIC_URL=https://your.domain` and a fresh `SESSION_SECRET` (`openssl rand -hex 32`).
-Set `DATABASE_URL` (Supabase's session pooler string) so reminders and other runs
-survive a restart. Apply the schema once: `supabase db push --remote`
-(`supabase/migrations/`).
+Secrets are set from `.env` (plus `PUBLIC_URL=https://assembly-agent.fly.dev` and a
+production `SESSION_SECRET`); `ALLOW_DEV_LOGIN` is never set there. Schema changes:
+`supabase db push --remote` (`supabase/migrations/`).
 
 ## Keys
 
