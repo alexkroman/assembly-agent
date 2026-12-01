@@ -286,15 +286,55 @@ const UNSAFE_WORDS = new Set([
 ]);
 
 /**
- * Whether a Composio action slug only reads: TOOLKIT_VERB_OBJECT with a read verb second,
- * no unsafe word anywhere, and not one of Composio's own meta tools. Anything else —
- * including a toolkit whose name has an underscore — fails closed.
+ * The toolkits an unconfirmed job may read from: the person's own data sources. Not web
+ * search, scrapers or anything that fetches a URL — those reach the outside world, so a
+ * "search" could carry what the worker read out in its query.
+ */
+export const DATA_TOOLKITS = new Set([
+  "GMAIL",
+  "OUTLOOK",
+  "GOOGLECALENDAR",
+  "GOOGLEDRIVE",
+  "GOOGLEDOCS",
+  "GOOGLESHEETS",
+  "GOOGLETASKS",
+  "GOOGLECONTACTS",
+  "SLACK",
+  "NOTION",
+  "GITHUB",
+  "LINEAR",
+  "JIRA",
+  "ASANA",
+  "TRELLO",
+  "TODOIST",
+  "DROPBOX",
+  "ONEDRIVE",
+  "CALENDLY",
+  "HUBSPOT",
+  "AIRTABLE",
+  "CONFLUENCE",
+  "DISCORD",
+  "MICROSOFT_TEAMS",
+]);
+
+/**
+ * Whether a Composio action slug only reads: a listed data toolkit
+ * (DATA_TOOLKITS), then a read verb, and no unsafe word after it. Anything else fails
+ * closed.
  */
 export function isReadAction(slug: unknown): boolean {
   if (typeof slug !== "string") return false;
-  const words = slug.trim().toUpperCase().split("_").filter(Boolean);
-  if (words.length < 2 || words[0] === "COMPOSIO") return false;
-  if (!READ_VERBS.has(words[1] ?? "")) return false;
+  const upper = slug.trim().toUpperCase();
+  // The toolkit is the longest listed prefix (MICROSOFT_TEAMS_… is one toolkit).
+  const toolkit = [...DATA_TOOLKITS]
+    .filter((t) => upper.startsWith(`${t}_`))
+    .sort((a, b) => b.length - a.length)[0];
+  if (!toolkit) return false;
+  const words = upper
+    .slice(toolkit.length + 1)
+    .split("_")
+    .filter(Boolean);
+  if (!READ_VERBS.has(words[0] ?? "")) return false;
   return words.every((w) => !UNSAFE_WORDS.has(w));
 }
 

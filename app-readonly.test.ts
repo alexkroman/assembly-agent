@@ -52,6 +52,14 @@ test("every action in an execute call must be a read, however it is cased", asyn
   expect(calls).toEqual([]);
 });
 
+test("a read's arguments go to that service only, so an address in a query is fine", async () => {
+  const tools = readOnly(all);
+  const args = {
+    tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: { query: "from:sam@acme.com" } }],
+  };
+  expect(await run(tools[EXECUTE], args)).toEqual({ ok: true });
+});
+
 test("reads go through untouched", async () => {
   const tools = readOnly(all);
   const args = {
@@ -73,6 +81,9 @@ test("reads go through untouched", async () => {
     "SUPABASE_QUERY_DATABASE",
     "COMPOSIO_SEARCH_TOOLS",
     "GITHUB_GET_AND_SEND",
+    "FIRECRAWL_SEARCH",
+    "TAVILY_SEARCH",
+    "SERPAPI_SEARCH",
     "X",
     42,
     null,
