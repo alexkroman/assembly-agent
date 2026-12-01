@@ -1,3 +1,4 @@
+import { sessionClientLocation } from "@alexkroman1/aai";
 import type { EnvContext } from "@alexkroman1/aai/step";
 import {
   CORE_FILES,
@@ -44,19 +45,23 @@ export async function sessionContext(
     core.status === "fulfilled"
       ? new Map([...core.value, ...recent.map((n) => [n.path, n.content] as const)])
       : undefined;
+  // Where they are RIGHT NOW, when the page reported it (?location=, the browser's own
+  // geolocation, client.tsx): it wins over the saved home address, which is the fallback.
+  const live = ctx.sessionId ? sessionClientLocation({ sessionId: ctx.sessionId }) : undefined;
   const instructions = renderContext({
     now,
     profile: value(profile),
     files,
     recent: recent.map((n) => n.path),
     older: paths.slice(RECENT_DAILY_NOTES),
+    live,
   });
   const home = value(profile)?.home_address;
   return {
     instructions,
     historySince: since,
-    // Their saved address is what "near me" and "the weather" mean, for the builtins too.
-    ...(home ? { location: home } : {}),
+    // Setting it REPLACES the socket's; so only the home address, and only with no live one.
+    ...(home && !live ? { location: home } : {}),
   };
 }
 
@@ -68,8 +73,17 @@ export function renderContext(parts: {
   files: ReadonlyMap<string, string> | undefined;
   recent: readonly string[];
   older: readonly string[];
+  /** The page's live location, "lat,lng", when it shared one. */
+  live?: string | undefined;
 }): string {
-  const sections: string[] = [`It is now ${when(parts.now)}.`];
+  const tz = parts.profile?.timezone;
+  const sections: string[] = [
+    `It is now ${when(parts.now, tz)}${tz ? ` (${tz}, their time zone)` : ""}.` +
+      (parts.live
+        ? ` They are right now at ${parts.live} (their browser's location): that is what ` +
+          '"near me", "here" and "the weather" mean, not their home address.'
+        : ""),
+  ];
   if (!parts.files) {
     sections.push(
       "## Memory\nYour memory files could not be read for this conversation. If they ask " +
@@ -104,8 +118,9 @@ export function renderContext(parts: {
   return sections.join("\n\n");
 }
 
-function when(at: Date): string {
+function when(at: Date, timeZone?: string): string {
   return at.toLocaleString("en-US", {
+    ...(timeZone ? { timeZone } : {}),
     weekday: "short",
     month: "short",
     day: "numeric",

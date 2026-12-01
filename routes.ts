@@ -13,6 +13,7 @@ import { z } from "zod";
 import { MIN_APP_SEARCH } from "./app-search.ts";
 import { apps } from "./apps.ts";
 import { geocode } from "./google.ts";
+import { isTimeZone } from "./local-time.ts";
 import {
   deleteFile,
   FILE_PURPOSE,
@@ -100,6 +101,20 @@ async function profileView(ctx: RouteContext, clientId: string) {
 
 export const routes: Record<string, RouteHandler> = {
   // --- The profile: the one address everything uses --------------------------
+  // The page's browser zone, sent on every load (client.tsx): what "at five" and "now"
+  // mean for this user (local-time.ts). Written only when it changed.
+  "PUT /timezone": route({
+    body: z.object({ timezone: z.string().max(64) }),
+    requireClient: true,
+    handler: async ({ body, clientId }, ctx) => {
+      if (!isTimeZone(body.timezone)) throw routeError(400, "not a time zone");
+      const me = owned(ctx, clientId);
+      if ((await readProfile(me)).timezone !== body.timezone) {
+        await writeProfile(me, { timezone: body.timezone });
+      }
+      return { timezone: body.timezone };
+    },
+  }),
   "GET /profile": route({
     requireClient: true,
     handler: (req, ctx) => profileView(ctx, req.clientId),

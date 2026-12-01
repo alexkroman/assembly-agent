@@ -39,6 +39,11 @@ describe("reminderDueAt", () => {
 });
 
 describe("spokenDue", () => {
+  test("under an hour it says how long, not a clock time", () => {
+    expect(spokenDue(NOW, NOW.getTime() + 60_000)).toBe("in a minute");
+    expect(spokenDue(NOW, NOW.getTime() + 20 * 60_000)).toBe("in 20 minutes");
+  });
+
   test("says today's time bare, and names tomorrow or the weekday", () => {
     expect(spokenDue(NOW, new Date(2026, 8, 28, 17, 0).getTime())).toBe("5 PM");
     expect(spokenDue(NOW, new Date(2026, 8, 28, 17, 30).getTime())).toBe("5:30 PM");

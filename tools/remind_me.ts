@@ -1,6 +1,7 @@
 import { clockTime, requireSessionClient, tool } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
+import { owned, readProfile } from "../profile.ts";
 import { MAX_REMINDER_MS, remind, reminderDueAt, spokenDue } from "../shared.ts";
 
 // "Remind me to call the plumber at five." Held by the AGENT, not the speaker, so it outlives
@@ -34,7 +35,9 @@ export default tool({
     const clientId = requireSessionClient(ctx, "This device can't receive reminders.");
     if (isToolFailure(clientId)) return clientId;
     const now = new Date();
-    const dueAt = reminderDueAt(now, { inSeconds: in_seconds, at });
+    // "At five" is five where THEY are (local-time.ts); no zone saved, the server's.
+    const tz = (await readProfile(owned(ctx, clientId)).catch(() => undefined))?.timezone;
+    const dueAt = reminderDueAt(now, { inSeconds: in_seconds, at }, tz);
     if (dueAt === undefined) return { error: "Say when: a time of day or how long from now." };
     if (dueAt - now.getTime() > MAX_REMINDER_MS) {
       return { error: "Reminders can be at most a week away." };
@@ -43,8 +46,8 @@ export default tool({
     await ctx.workflows.start(
       remind,
       { clientId, text, dueAt },
-      { key: clientId, label: `${text} · due ${spokenDue(now, dueAt)}` },
+      { key: clientId, label: `${text} · due ${spokenDue(now, dueAt, tz)}` },
     );
-    return { scheduled: true, text, due: spokenDue(now, dueAt) };
+    return { scheduled: true, text, due: spokenDue(now, dueAt, tz) };
   },
 });

@@ -12,7 +12,7 @@ import {
   withSessionSection,
   writeFile,
 } from "../memory.ts";
-import { owned } from "../profile.ts";
+import { owned, readProfile } from "../profile.ts";
 import { DREAM_SYSTEM, SESSION_NOTE_SYSTEM } from "./memorize-prompts.ts";
 
 const stepGenerateJsonOrFail = orFail(stepGenerateJson);
@@ -45,7 +45,14 @@ export async function memorizeFlow(input: MemorizeInput, ctx: WorkflowContext) {
 
 type Message = { role: "user" | "assistant"; content: string };
 /** A session's turns past its watermark, and the note section an earlier run wrote. */
-type Turns = { startedAt: string; day: string; messages: Message[]; soFar?: string };
+type Turns = {
+  startedAt: string;
+  day: string;
+  messages: Message[];
+  soFar?: string;
+  /** Their zone, for the note's local start time. */
+  tz?: string;
+};
 
 async function newTurns({ clientId, sessionId }: MemorizeInput): Promise<Turns> {
   const env = stepEnvContext();
@@ -56,13 +63,20 @@ async function newTurns({ clientId, sessionId }: MemorizeInput): Promise<Turns> 
   const session = sessions.find((s) => s.sessionId === sessionId);
   const startedAt = new Date(session?.startedAt ?? Date.now());
   // A resumed session stays in the note of the day it started.
-  const day = held?.day ?? dailyPath(startedAt);
+  const tz = (await readProfile(owned(env, clientId)).catch(() => undefined))?.timezone;
+  const day = held?.day ?? dailyPath(startedAt, tz);
   const messages = (session?.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && m.text.trim())
     .map((m) => ({ role: m.role as Message["role"], content: m.text }));
   const note = held ? (await readFile(owned(env, clientId), day))?.content : undefined;
   const soFar = note ? sessionSection(note, sessionId) : undefined;
-  return { startedAt: startedAt.toISOString(), day, messages, ...(soFar ? { soFar } : {}) };
+  return {
+    startedAt: startedAt.toISOString(),
+    day,
+    messages,
+    ...(soFar ? { soFar } : {}),
+    ...(tz ? { tz } : {}),
+  };
 }
 
 /** This conversation's section of its day's note, saved; the section, or "" for nothing. */
@@ -74,7 +88,7 @@ async function writeNote(input: MemorizeInput, turns: Turns): Promise<string> {
     .join("\n");
   const soFar = turns.soFar ? `Section so far:\n${turns.soFar}\n\nThen:\n` : "";
   // Local time, zone named: times said in the conversation ("at 4:15") are local.
-  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = turns.tz ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const local = new Date(turns.startedAt).toLocaleString("en-US", {
     timeZone: zone,
     dateStyle: "full",

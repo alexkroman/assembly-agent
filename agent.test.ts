@@ -171,6 +171,7 @@ describe("the agent", () => {
       "POST /composio/webhook",
       "PUT /memory/file",
       "PUT /profile",
+      "PUT /timezone",
     ]);
   });
 

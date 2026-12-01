@@ -1,5 +1,6 @@
 import { useEvent, useInbox, useSession } from "@alexkroman1/aai-ui";
 import { useCallback, useEffect } from "react";
+import { locationBeforeLive } from "./location.ts";
 import { isTyping } from "./sheet.ts";
 
 /** What the orb shows. */
@@ -23,12 +24,15 @@ export function useOrb() {
   const inbox = useInbox();
   const { stopPlayback } = inbox;
 
-  const toggle = useCallback(() => {
+  const toggle = useCallback(async () => {
     if (session.running) {
       session.disconnect();
       return;
     }
     stopPlayback();
+    // First time: the browser asks to share location, and this connect waits for the
+    // answer so it already carries it (ui/location.ts). Later: no wait.
+    await locationBeforeLive();
     if (session.started) session.toggle();
     else session.start();
   }, [session, stopPlayback]);
@@ -46,7 +50,7 @@ export function useOrb() {
       if (e.code !== "Space" || e.repeat || isTyping(e.target)) return;
       if ((e.target as HTMLElement | null)?.closest("button")) return; // the button's own Space
       e.preventDefault();
-      toggle();
+      void toggle();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

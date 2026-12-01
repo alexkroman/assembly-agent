@@ -1,5 +1,6 @@
 import { isClockTime, spokenDate, spokenTime, workflow } from "@alexkroman1/aai";
 import { z } from "zod";
+import { addDays, clockIn, dayIn, wallClock, zonedInstant } from "./local-time.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
 import { appJobFailure, appJobFlow } from "./workflows/app-job.ts";
 import { callFlow } from "./workflows/call.ts";
@@ -97,40 +98,42 @@ export const MAX_REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
 export function reminderDueAt(
   now: Date,
   when: { inSeconds?: number | undefined; at?: string | undefined },
+  tz?: string,
 ): number | undefined {
   if (when.inSeconds !== undefined) return now.getTime() + when.inSeconds * 1000;
   if (when.at === undefined || !isClockTime(when.at)) return undefined;
   const [h, m] = when.at.split(":").map(Number);
-  const due = new Date(now);
-  due.setHours(h ?? 0, m ?? 0, 0, 0);
-  if (due.getTime() <= now.getTime()) due.setDate(due.getDate() + 1);
-  return due.getTime();
+  // The time of day they said, on THEIR calendar (local-time.ts): today, or tomorrow
+  // when it has already passed there.
+  const today = { ...wallClock(now, tz), hour: h ?? 0, minute: m ?? 0 };
+  const due = zonedInstant(today, tz);
+  return due > now.getTime() ? due : zonedInstant(addDays(today, 1), tz);
 }
 
-const pad = (n: number) => String(n).padStart(2, "0");
-/** A Date's LOCAL wall clock as the SDK's spoken formatters take it: "HH:MM", "YYYY-MM-DD". */
-const localClock = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-const localDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
 /**
- * "5:30 PM", "tomorrow at 7 AM", "Wednesday at 7 AM" — what the agent says back. The SDK's
- * spokenTime drops ":00" on the hour, which a TTS engine would read as "zero zero". The
- * weekday alone names a day this week; a week out (the MAX_REMINDER_MS edge) is today's
- * weekday again, so that one gets spokenDate's month and day too: "Monday, October 5 at 2 PM".
+ * "5:30 PM", "tomorrow at 7 AM", "Wednesday at 7 AM" — what the agent says back, in THEIR
+ * timezone. The SDK's spokenTime drops ":00" on the hour, which a TTS engine would read as
+ * "zero zero". The weekday alone names a day this week; a week out (the MAX_REMINDER_MS
+ * edge) is today's weekday again, so that one gets spokenDate's month and day too:
+ * "Monday, October 5 at 2 PM".
  */
-export function spokenDue(now: Date, dueAt: number): string {
+export function spokenDue(now: Date, dueAt: number, tz?: string): string {
+  // Under an hour, a clock time misleads ("1 PM" for a minute from 12:59): say how long.
+  const minutes = Math.ceil((dueAt - now.getTime()) / 60_000);
+  if (minutes < 60) return minutes <= 1 ? "in a minute" : `in ${minutes} minutes`;
   const due = new Date(dueAt);
-  const time = spokenTime(localClock(due));
-  const day = localDay(due);
-  if (day === localDay(now)) return time;
-  const tomorrow = new Date(now);
-  tomorrow.setDate(now.getDate() + 1);
-  if (day === localDay(tomorrow)) return `tomorrow at ${time}`;
+  const time = spokenTime(clockIn(due, tz));
+  const day = dayIn(due, tz);
+  const here = wallClock(now, tz);
+  const on = (days: number) => {
+    const w = addDays(here, days);
+    return `${w.year}-${String(w.month).padStart(2, "0")}-${String(w.day).padStart(2, "0")}`;
+  };
+  if (day === on(0)) return time;
+  if (day === on(1)) return `tomorrow at ${time}`;
   // spokenDate is "Monday, June 8": its weekday is everything before the comma.
   const date = spokenDate(day);
-  const aWeekOut = new Date(now);
-  aWeekOut.setDate(now.getDate() + 7);
   // YYYY-MM-DD compares as a string, and by DAY: next Monday at 9 is under seven days from
   // Monday at 2 but is still a Monday.
-  return `${day < localDay(aWeekOut) ? date.split(",")[0] : date} at ${time}`;
+  return `${day < on(7) ? date.split(",")[0] : date} at ${time}`;
 }

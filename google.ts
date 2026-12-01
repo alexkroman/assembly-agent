@@ -1,4 +1,10 @@
-import { requireEnv, type ToolContext, type ToolFailure, toolFailure } from "@alexkroman1/aai";
+import {
+  requireEnv,
+  sessionClientLocation,
+  type ToolContext,
+  type ToolFailure,
+  toolFailure,
+} from "@alexkroman1/aai";
 import type { EnvContext } from "@alexkroman1/aai/step";
 import { HttpError, isRecord, isToolFailure, jsonClient } from "@alexkroman1/aai/utils";
 import { z } from "zod";
@@ -110,6 +116,11 @@ export async function locate(
     if (isToolFailure(found)) return found;
     return { latitude: found.latitude, longitude: found.longitude, place: found.formattedAddress };
   }
+
+  // Where they are now, when the page shared it (context.ts), before the home address.
+  const live = sessionClientLocation(ctx)?.match(/^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/);
+  if (live)
+    return { latitude: Number(live[1]), longitude: Number(live[2]), place: "where you are" };
 
   const me = sessionOwner(ctx);
   if (isToolFailure(me)) return me;
