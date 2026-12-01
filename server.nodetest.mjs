@@ -255,6 +255,16 @@ test("the SDK's workflow API is closed, even to a signed-in user", async () => {
   }
 });
 
+test("an encoded slash in a QUERY value is data, not a separator", async () => {
+  const alice = await signIn(ALICE);
+  const res = await get("/api/memory/file?path=memory%2F2026-12-01.md", { cookie: alice });
+  assert.equal(res.status, 200);
+  assert.match(
+    await res.text(),
+    /^agent:\/api\/memory\/file\?path=memory%2F2026-12-01\.md&client=u_/,
+  );
+});
+
 test("a doubled slash can't smuggle a path past the check", async () => {
   const alice = await signIn(ALICE);
   const res = await new Promise((resolve) => {

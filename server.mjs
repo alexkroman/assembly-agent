@@ -28,7 +28,12 @@ function isWorkflowApi(pathname) {
   return p === "/workflows" || p.startsWith("/workflows/");
 }
 
-/** A path that hides a separator from one parser but not another: never forwarded. */
+/**
+ * A PATH that hides a separator from one parser but not another: never forwarded. Only
+ * the path, before any `?`: an encoded slash in a query value (`?path=memory%2F…`) is
+ * ordinary data.
+ */
+const rawPath = (rawUrl) => String(rawUrl ?? "").split("?", 1)[0];
 const ENCODED_SEPARATOR = /%2f|%5c|\\/i;
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
@@ -101,7 +106,7 @@ export async function createServer({
       return;
     }
 
-    if (ENCODED_SEPARATOR.test(url.pathname) || ENCODED_SEPARATOR.test(req.url ?? "")) {
+    if (ENCODED_SEPARATOR.test(url.pathname) || ENCODED_SEPARATOR.test(rawPath(req.url))) {
       res.writeHead(400, { "content-type": "application/json" });
       return res.end('{"error":"bad request"}');
     }
@@ -141,7 +146,7 @@ export async function createServer({
         return;
       }
       const path = new URL(req.url ?? "/", "http://x").pathname;
-      if (ENCODED_SEPARATOR.test(req.url ?? "") || isWorkflowApi(path)) {
+      if (ENCODED_SEPARATOR.test(rawPath(req.url)) || isWorkflowApi(path)) {
         socket.end("HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
         return;
       }
