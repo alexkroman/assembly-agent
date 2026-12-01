@@ -52,6 +52,10 @@ export const appJob = workflow({
     task: z.string().describe("The task, with every detail they gave"),
     clientId: z.string().describe("The speaker it runs for: its apps, and where it's said"),
     text: z.boolean().optional().describe("Whether they asked for the answer by text"),
+    confirmed: z
+      .boolean()
+      .optional()
+      .describe("They said yes to this exact action, or asked to send it to themselves"),
   }),
   run: appJobFlow,
   // Said on the speaker when the run fails for good, or a failed job is silence.

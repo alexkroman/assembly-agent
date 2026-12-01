@@ -197,6 +197,20 @@ test("logout clears the cookie and the page's stored state", async () => {
   assert.match(await res.text(), /sessionStorage\.clear\(\)/);
 });
 
+test("a malformed cookie or URL is refused, and the server stays up", async () => {
+  const bad = `${SESSION_COOKIE}=%E0%A4%A`;
+  assert.equal((await get("/api/profile", { cookie: bad })).status, 401);
+  assert.equal((await upgrade("/websocket", { cookie: bad })).status, 401);
+  const weird = await new Promise((resolve) => {
+    const req = http.request({ host: "127.0.0.1", port: server.address().port, path: "//%%30%30" });
+    req.on("response", (res) => resolve(res.statusCode));
+    req.on("error", () => resolve("error"));
+    req.end();
+  });
+  assert.notEqual(weird, "error");
+  assert.equal((await get("/health")).status, 200);
+});
+
 test("withTenant overwrites and keeps the rest", () => {
   assert.equal(withTenant("/a?client=evil&x=1", "u_me"), "/a?client=u_me&x=1");
   assert.equal(readCookie("a=1; aa_session=v%3D; b=2", "aa_session"), "v=");

@@ -37,7 +37,17 @@ export async function createServer({
   const auth = createAuth({ sessions, oauth: signIn, publicUrl: env.PUBLIC_URL, devLogin });
   const inner = agent ?? (await createProjectServer({ cwd })).node;
 
-  const server = http.createServer(async (req, res) => {
+  const server = http.createServer((req, res) => {
+    // Nothing a request carries may take the process down: a throw here would be an
+    // unhandled rejection, which ends a Node process.
+    handleRequest(req, res).catch((err) => {
+      console.error("request error", err);
+      if (!res.headersSent) res.writeHead(400, { "content-type": "application/json" });
+      res.end('{"error":"bad request"}');
+    });
+  });
+
+  async function handleRequest(req, res) {
     const url = new URL(req.url ?? "/", "http://x");
     try {
       if (await auth.handle(req, res, url)) return;
@@ -71,11 +81,16 @@ export async function createServer({
     }
     res.writeHead(401, { "content-type": "application/json" });
     res.end('{"error":"sign in"}');
-  });
+  }
 
   // The voice session and the inbox are WebSockets: same check, same forced ?client=.
   server.on("upgrade", (req, socket, head) => {
-    const user = auth.user(req);
+    let user;
+    try {
+      user = auth.user(req);
+    } catch {
+      user = undefined;
+    }
     if (!user) {
       socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
       return;

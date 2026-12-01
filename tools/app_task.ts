@@ -24,9 +24,9 @@ export default tool({
     "summarizing needs no yes, even when the answer is to be texted to them: call it " +
     "straight away. Before an email or message to someone else, a post, booking, " +
     "purchase, deletion or change, say exactly what you'll do and call this only after " +
-    "they say yes, with 'they confirmed' in the task. Sending the answer to THEM through " +
-    "one of their apps ('slack me', 'email me', 'DM me') needs no yes either: keep those " +
-    "words in the task, e.g. 'summarize #boardroom and send the summary to me as a Slack " +
+    "they say yes, with confirmed: true. Sending the answer to THEM through one of " +
+    "their apps ('slack me', 'email me', 'DM me') needs no yes either: set confirmed: " +
+    "true and keep those words in the task, e.g. 'summarize #boardroom and send the summary to me as a Slack " +
     "DM', and leave text out. text is only for an SMS: set it to true when they asked to " +
     "be texted the answer (writing 'text me' in the task sends nothing); otherwise never " +
     "offer or mention a text.",
@@ -38,7 +38,15 @@ export default tool({
       .max(500)
       .describe(
         "The whole task with every detail they gave, e.g. 'list my calendar events for " +
-          "today' or 'email sam@example.com that I'm 10 minutes late; they confirmed'",
+          "today' or 'email sam@example.com that I'm 10 minutes late'",
+      ),
+    confirmed: z
+      .boolean()
+      .optional()
+      .describe(
+        "true ONLY when they said yes to exactly this send, post, booking, purchase, " +
+          "deletion or change, or asked for the answer sent to themselves. Without it " +
+          "the job can only read.",
       ),
     text: z
       .boolean()
@@ -49,11 +57,15 @@ export default tool({
           "another app: that goes in the task. Else leave it out; the answer is said.",
       ),
   }),
-  async execute({ task, text = false }, ctx) {
+  async execute({ task, text = false, confirmed = false }, ctx) {
     const clientId = requireSessionClient(ctx, "Apps work on a speaker or its linked page only.");
     if (isToolFailure(clientId)) return clientId;
     // Keyed by the speaker, so its Running panel can find the run (GET /api/tasks).
-    await ctx.workflows.start(appJob, { task, clientId, text }, { key: clientId, label: task });
+    await ctx.workflows.start(
+      appJob,
+      { task, clientId, text, confirmed },
+      { key: clientId, label: task },
+    );
     return {
       started: true,
       // Said as the reply unless the agent already said it's on it before calling.

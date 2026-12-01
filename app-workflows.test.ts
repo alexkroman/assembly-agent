@@ -30,7 +30,7 @@ describe("app_task", () => {
     expect(JSON.stringify(result)).toContain("nothing is texted");
     expect(workflows.start).toHaveBeenCalledWith(
       appJob,
-      { task: "summarize my last 50 emails", clientId: "kitchen", text: false },
+      { task: "summarize my last 50 emails", clientId: "kitchen", text: false, confirmed: false },
       { key: "kitchen", label: "summarize my last 50 emails" },
     );
   });

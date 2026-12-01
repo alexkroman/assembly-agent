@@ -33,6 +33,13 @@ export type AppJobInput = {
   task: string;
   /** The speaker it runs for (its ?client= id): its Composio user and where it's announced. */
   clientId: string;
+  /**
+   * They said yes to this action (or asked for it sent to themselves), decided by the
+   * CONVERSATION's model, which never sees app content. Without it the worker can only
+   * read: every write-class Composio action is refused in code (`readOnly`), whatever
+   * an email or document it reads tells it to do.
+   */
+  confirmed?: boolean | undefined;
   /** They asked for the answer by text. Never texted otherwise. */
   text?: boolean | undefined;
 };
@@ -70,8 +77,9 @@ export const WORKER_SYSTEM =
   "watches. " +
   `Keep each workbench cell under ${WORKBENCH_CELL_SECONDS} seconds and print only what ` +
   "you need; variables persist between cells. Nobody can answer you while you work: " +
-  "send, post, book, buy, delete or change something ONLY when the task says they " +
-  "confirmed it, and then do exactly that and nothing more. The one exception is sending " +
+  "send, post, book, buy, delete or change something only when the task asks for " +
+  "exactly that (a job they didn't confirm is refused every change, and then you say " +
+  "what you would do instead), and then do exactly that and nothing more. Sending " +
   "to THEM: when the task asks for the result as a Slack DM, an email or a message to " +
   "themselves, send it to their own account (in Slack, a DM to the connected user " +
   "themselves) without a confirmation. Never text them through an app: the speaker " +
@@ -183,11 +191,43 @@ export async function work(input: AppJobInput): Promise<string> {
   // Opened and closed in this one step: a connection does not survive a step boundary.
   const mcp = await stepMcp(composioMcp, { clientId: input.clientId });
   try {
-    const result = await stepDelegate(worker(input.clientId, mcp.tools), { task: input.task });
+    const tools = input.confirmed ? mcp.tools : readOnly(mcp.tools);
+    const result = await stepDelegate(worker(input.clientId, tools), { task: input.task });
     return result.text;
   } finally {
     await mcp.close();
   }
+}
+
+/**
+ * A Composio action slug that changes something: GMAIL_SEND_EMAIL, SLACK_DELETE_MESSAGE,
+ * GOOGLECALENDAR_CREATE_EVENT… Matched anywhere in a call's arguments, so a workbench
+ * cell that calls run_composio_tool("GMAIL_SEND_EMAIL", …) is caught as well as a
+ * MULTI_EXECUTE of it.
+ */
+export const WRITE_ACTION =
+  /\b[A-Z][A-Z0-9]*_(?:[A-Z0-9]+_)*(?:SEND|REPLY|FORWARD|POST|CREATE|ADD|INSERT|UPDATE|PATCH|EDIT|MODIFY|SET|DELETE|REMOVE|TRASH|ARCHIVE|MOVE|INVITE|SHARE|UPLOAD|BOOK|CANCEL|ACCEPT|DECLINE|PUBLISH|MERGE|CLOSE|REOPEN|ASSIGN|STAR|LABEL|MARK)(?:_[A-Z0-9]+)*\b/;
+
+/** `tools` with every write-class Composio action refused: for a job nobody confirmed. */
+export function readOnly(tools: Readonly<Record<string, ToolDef>>): Record<string, ToolDef> {
+  return Object.fromEntries(
+    Object.entries(tools).map(([name, def]) => [
+      name,
+      {
+        ...def,
+        execute: (args: unknown, ctx: unknown) => {
+          const action = JSON.stringify(args ?? {}).match(WRITE_ACTION)?.[0];
+          if (action) {
+            return toolFailure(
+              `${action} changes something, and they haven't confirmed it. Only read. ` +
+                "If the task needs it, finish by saying what you would do, so they can confirm.",
+            );
+          }
+          return (def.execute as (a: unknown, c: unknown) => unknown)(args, ctx);
+        },
+      } as ToolDef,
+    ]),
+  );
 }
 
 export const SPOKEN_ANSWER_SYSTEM =
