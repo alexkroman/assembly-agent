@@ -189,12 +189,16 @@ export function worker(
     tools: {
       // Composio's meta tools on the user's background session (stepMcp in `work`).
       ...tools,
-      ...(canWatch ? watchTools() : readOnlyWatchTools),
+      // Unconfirmed: list only. A watch job may START one, but stopping one (a change to
+      // what they set up before) still needs a confirmed job.
+      ...readOnlyWatchTools,
+      ...(canWatch ? startWatchTools() : {}),
+      ...(confirmed ? stopWatchTools() : {}),
     },
   });
 
-  /** Watching: "tell me when Sam emails" (watches.ts), for a confirmed or watch job. */
-  function watchTools() {
+  /** Starting a watch: "tell me when Sam emails" (watches.ts), for a confirmed or watch job. */
+  function startWatchTools() {
     return {
       find_app_trigger: tool({
         description: "List the events an app can report, to watch with watch_app.",
@@ -226,6 +230,12 @@ export function worker(
           }
         },
       }),
+    };
+  }
+
+  /** Stopping a watch: a confirmed job only. */
+  function stopWatchTools() {
+    return {
       stop_watching: tool({
         description: "Without watch_id, list what is being watched; with one, stop watching it.",
         inputSchema: z.object({ watch_id: z.string().max(100).optional() }),
