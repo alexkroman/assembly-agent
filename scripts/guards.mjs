@@ -26,8 +26,9 @@ const PER_USER_TABLES = JSON.parse(
 /** Tables read by another key on purpose, with the reason. */
 const TENANCY_EXEMPT = {
   // A call row is addressed by its unguessable id (Twilio's parameter); its owner is
-  // checked from the row (calls.ts approveCall).
-  calls: /\/calls\?id=eq\./,
+  // checked from the row (calls.ts approveCall). The calling agent (caller/) has no user
+  // at all: it finds the one call it was dialed for, by that id or its own session id.
+  calls: /\/calls\?(id|call_session_id)=eq\./,
   // A watch is found from Composio's signed webhook by trigger id, which IS the owner
   // lookup (watches.ts watchFor).
   app_watches: /\/app_watches\?trigger_id=eq\./,
