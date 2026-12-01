@@ -20,6 +20,7 @@
     "check:fix": "./check.sh --fix"
   },
   "dependencies": {
+    "@ai-sdk/mcp": "^2.0.104",
     "@alexkroman1/aai": "^0.18.2",
     "@alexkroman1/aai-cli": "^0.18.2",
     "@alexkroman1/aai-runtime": "^0.18.2",

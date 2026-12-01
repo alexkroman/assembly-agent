@@ -4,7 +4,6 @@ import { errorMessage, isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import {
   missingField,
-  type Owned,
   readProfile,
   sendText,
   sessionOwner,
@@ -50,19 +49,22 @@ export default tool({
         `That's ${MAX_TEXTS_PER_DAY} texts today, the daily limit. Offer to email it.`,
       );
     }
+    // Reserve the slot BEFORE sending, and send nothing if it can't be saved: the cap
+    // fails closed. (Two texts racing in the same instant could both pass the check;
+    // a session's tool calls run one at a time, so that takes two sessions at once.)
+    try {
+      await writeProfile(me, { [COUNT_KEY]: `${today}:${sent + 1}` } as CountField);
+    } catch {
+      return toolFailure("Texting is unavailable right now. Offer to email it.");
+    }
     try {
       await sendText(me, profile.phone, message);
     } catch (err) {
       return toolFailure(`The text didn't go: ${errorMessage(err)}`);
     }
-    await countText(me, today, sent + 1);
     return { sent: true, to: spokenPhone(profile.phone) };
   },
 });
 
-async function countText(me: Owned, day: string, n: number): Promise<void> {
-  // Best-effort: a text that went out is not undone by a lost count.
-  await writeProfile(me, { [COUNT_KEY]: `${day}:${n}` } as Parameters<
-    typeof writeProfile
-  >[1]).catch(() => {});
-}
+/** The day's count, as the profile row writeProfile takes. */
+type CountField = Parameters<typeof writeProfile>[1];

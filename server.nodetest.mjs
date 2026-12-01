@@ -231,6 +231,26 @@ test("app logos are proxied for signed-in users only, and only by slug", async (
   assert.equal((await get("/app-logo/Bad.Slug", { cookie: alice })).status, 400);
 });
 
+test("the SDK's workflow API is closed, even to a signed-in user", async () => {
+  const alice = await signIn(ALICE);
+  for (const path of [
+    "/workflows",
+    "/workflows/runs",
+    "/workflows/runs/wrun_1",
+    "/workflows/runs/wrun_1/events",
+  ]) {
+    const res = await get(path, { cookie: alice });
+    assert.equal(res.status, 404, path);
+    assert.doesNotMatch(await res.text(), /agent:/);
+  }
+  const post = await fetch(`${base}/workflows/runs`, {
+    method: "POST",
+    headers: { cookie: alice, "content-type": "application/json" },
+    body: JSON.stringify({ workflow: "appJob", input: { clientId: "u_someone_else", task: "x" } }),
+  });
+  assert.equal(post.status, 404);
+});
+
 test("withTenant overwrites and keeps the rest", () => {
   assert.equal(withTenant("/a?client=evil&x=1", "u_me"), "/a?client=u_me&x=1");
   assert.equal(readCookie("a=1; aa_session=v%3D; b=2", "aa_session"), "v=");

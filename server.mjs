@@ -11,6 +11,14 @@ import { createAuth, createOAuth, createSessions, withTenant } from "./auth.mjs"
 /** Reached without signing in: health checks, and a webhook that verifies its own signature. */
 const PUBLIC_PATHS = new Set(["/health", "/api/composio/webhook"]);
 
+/**
+ * The SDK's workflow HTTP API (`/workflows/runs` and friends) takes a run's input —
+ * including the `clientId` it acts for — from the caller, and returns any run by id. The
+ * page never uses it; open, it would let one user start a job on another's apps and read
+ * the answer. Runs are started only by the agent's own tools, as the signed-in user.
+ */
+const isWorkflowApi = (pathname) => pathname === "/workflows" || pathname.startsWith("/workflows/");
+
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
 
 export async function createServer({
@@ -41,7 +49,8 @@ export async function createServer({
     devLogin,
     onSignIn: saveSignInEmail(env),
   });
-  const inner = agent ?? (await createProjectServer({ cwd })).node;
+  const project = agent ? undefined : await createProjectServer({ cwd });
+  const inner = agent ?? project.node;
 
   const server = http.createServer((req, res) => {
     // Nothing a request carries may take the process down: a throw here would be an
@@ -80,6 +89,10 @@ export async function createServer({
       return;
     }
 
+    if (isWorkflowApi(url.pathname)) {
+      res.writeHead(404, { "content-type": "application/json" });
+      return res.end('{"error":"not found"}');
+    }
     const user = auth.user(req);
     if (user && url.pathname.startsWith("/app-logo/")) return await appLogo(url, res);
     if (user) {
@@ -116,7 +129,16 @@ export async function createServer({
     }
   });
 
-  return { server, host };
+  /** Stop: the agent's sessions and sockets first (they never close on their own), then us. */
+  const close = async () => {
+    server.closeAllConnections();
+    await Promise.race([
+      Promise.all([project?.close(), new Promise((r) => server.close(r))]),
+      new Promise((r) => setTimeout(r, 3000).unref()),
+    ]);
+  };
+
+  return { server, host, close };
 }
 
 /** Composio's app logos, which the page may not load itself (its CSP is img-src 'self'). */
@@ -208,10 +230,18 @@ function saveSignInEmail(env) {
 }
 
 if (import.meta.main) {
-  const { server, host } = await createServer();
+  const { server, host, close } = await createServer();
   const port = Number(process.env.PORT ?? 3000);
   server.listen(port, host, () => console.log(`assembly-agent on http://${host}:${port}`));
-  const stop = () => server.close(() => process.exit(0));
+  // The first Ctrl-C (or SIGTERM) shuts down cleanly, waiting at most 3 s; a second one
+  // exits at once.
+  let stopping = false;
+  const stop = () => {
+    if (stopping) process.exit(1);
+    stopping = true;
+    console.log("shutting down…");
+    void close().finally(() => process.exit(0));
+  };
   process.on("SIGTERM", stop);
   process.on("SIGINT", stop);
 }
