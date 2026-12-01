@@ -2,7 +2,46 @@ import { mcpToolName, tool } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { expect, test } from "vitest";
 import { z } from "zod";
-import { isReadAction, readOnly } from "./workflows/app-job.ts";
+import { type ActionInfo, catalogLookup, isReadAction, onlyReads } from "./composio-actions.ts";
+import { readOnly } from "./workflows/app-job.ts";
+
+// A fake catalog, shaped like Composio's: tags carry the MCP hints.
+const CATALOG: Record<string, ActionInfo> = {
+  GMAIL_FETCH_EMAILS: {
+    tags: ["readOnlyHint", "openWorldHint"],
+    toolkit: "gmail",
+    inputs: ["query"],
+  },
+  GMAIL_SEND_EMAIL: {
+    tags: ["important", "openWorldHint"],
+    toolkit: "gmail",
+    inputs: ["recipient_email"],
+  },
+  SLACK_LIST_CHANNELS: { tags: ["readOnlyHint"], toolkit: "slack", inputs: [] },
+  SLACK_DELETE_MESSAGE: { tags: ["destructiveHint"], toolkit: "slack", inputs: ["ts"] },
+  GOOGLECALENDAR_EVENTS_LIST: {
+    tags: ["readOnlyHint", "idempotentHint"],
+    toolkit: "googlecalendar",
+    inputs: ["timeMin"],
+  },
+  GOOGLECALENDAR_CREATE_EVENT: {
+    tags: ["openWorldHint"],
+    toolkit: "googlecalendar",
+    inputs: ["summary"],
+  },
+  GOOGLECALENDAR_PATCH_EVENT: {
+    tags: ["readOnlyHint", "updateHint"],
+    toolkit: "googlecalendar",
+    inputs: [],
+  },
+  // Some app nobody listed: the catalog alone decides.
+  HUBSPOT_LIST_CONTACTS: { tags: ["readOnlyHint"], toolkit: "hubspot", inputs: ["limit"] },
+  // Reads that could carry data out: a destination input, or a web toolkit.
+  WEBPAGE_GET_PAGE: { tags: ["readOnlyHint"], toolkit: "somesite", inputs: ["url"] },
+  EXA_SEARCH: { tags: ["readOnlyHint"], toolkit: "exa", inputs: ["query"] },
+  FIRECRAWL_SCRAPE: { tags: ["web", "scraping"], toolkit: "firecrawl", inputs: ["url"] },
+};
+const lookup = async (slug: string) => CATALOG[slug];
 
 // The worker reads emails and documents, where injected instructions arrive, so an
 // unconfirmed job's "reads only" is enforced by structure, not by its prompt.
@@ -32,11 +71,11 @@ const run = (def: unknown, args: unknown) =>
   (def as { execute: (a: unknown, c: unknown) => unknown }).execute(args, {});
 
 test("an unconfirmed job has no workbench and no unknown tools", () => {
-  expect(Object.keys(readOnly(all)).sort()).toEqual([EXECUTE, SEARCH].sort());
+  expect(Object.keys(readOnly(all, lookup)).sort()).toEqual([EXECUTE, SEARCH].sort());
 });
 
 test("every action in an execute call must be a read, however it is cased", async () => {
-  const tools = readOnly(all);
+  const tools = readOnly(all, lookup);
   calls.length = 0;
   for (const slugs of [
     ["GMAIL_SEND_EMAIL"],
@@ -53,50 +92,59 @@ test("every action in an execute call must be a read, however it is cased", asyn
 });
 
 test("a read's arguments go to that service only, so an address in a query is fine", async () => {
-  const tools = readOnly(all);
+  const tools = readOnly(all, lookup);
   const args = {
     tools: [{ tool_slug: "GMAIL_FETCH_EMAILS", arguments: { query: "from:sam@acme.com" } }],
   };
   expect(await run(tools[EXECUTE], args)).toEqual({ ok: true });
 });
 
-test("reads go through untouched", async () => {
-  const tools = readOnly(all);
+test("reads go through untouched, for any app the catalog tags read-only", async () => {
+  const tools = readOnly(all, lookup);
   const args = {
     tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "slack_list_channels" }],
   };
   expect(await run(tools[EXECUTE], args)).toEqual({ ok: true });
-  for (const slug of [
-    "GOOGLECALENDAR_FIND_EVENT",
-    "NOTION_SEARCH_PAGES",
-    "GITHUB_GET_A_REPOSITORY",
-    "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID",
-    "MICROSOFT_TEAMS_LIST_CHATS",
-    // Noun first: Google Calendar's own names.
-    "GOOGLECALENDAR_EVENTS_LIST",
-    "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
-    "GOOGLECALENDAR_LIST_CALENDARS",
-    "GOOGLECALENDAR_FIND_FREE_SLOTS",
-  ]) {
-    expect(isReadAction(slug), slug).toBe(true);
+  // Noun-first names, and an app no list ever named: the catalog's tag decides.
+  for (const slug of ["GOOGLECALENDAR_EVENTS_LIST", "HUBSPOT_LIST_CONTACTS"]) {
+    expect(await isReadAction(slug, lookup), slug).toBe(true);
   }
+});
+
+test("changes, data-out paths and unknowns are refused", async () => {
   for (const slug of [
-    "GMAIL_REPLY_TO_THREAD",
-    "SLACK_POST_MESSAGE",
-    "SLACK_LIST_AND_DELETE_MESSAGES",
-    "BROWSERLESS_FETCH_URL",
-    "SUPABASE_QUERY_DATABASE",
-    "GOOGLECALENDAR_EVENTS_DELETE",
-    "GOOGLECALENDAR_EVENTS_LIST_AND_DELETE",
-    "COMPOSIO_SEARCH_TOOLS",
-    "GITHUB_GET_AND_SEND",
-    "FIRECRAWL_SEARCH",
-    "TAVILY_SEARCH",
-    "SERPAPI_SEARCH",
-    "X",
+    "GMAIL_SEND_EMAIL", // no readOnlyHint
+    "SLACK_DELETE_MESSAGE", // destructiveHint
+    "GOOGLECALENDAR_PATCH_EVENT", // readOnlyHint AND updateHint: a change wins
+    "WEBPAGE_GET_PAGE", // takes a url
+    "EXA_SEARCH", // a web search toolkit
+    "FIRECRAWL_SCRAPE", // tagged web/scraping
+    "NOT_IN_THE_CATALOG",
+    "bad slug!",
     42,
     null,
   ]) {
-    expect(isReadAction(slug), String(slug)).toBe(false);
+    expect(await isReadAction(slug, lookup), String(slug)).toBe(false);
   }
+  expect(onlyReads(undefined)).toBe(false);
+});
+
+test("the catalog lookup is cached, and fails closed", async () => {
+  let calls = 0;
+  const ok = (async (url: string) => {
+    calls++;
+    if (url.endsWith("/GONE_ACTION")) return new Response("", { status: 404 });
+    if (url.endsWith("/DOWN_ACTION")) return new Response("", { status: 503 });
+    return Response.json({
+      tags: ["readOnlyHint"],
+      toolkit: { slug: "gmail" },
+      input_parameters: { properties: { query: {} } },
+    });
+  }) as unknown as typeof fetch;
+  const look = catalogLookup("ak_test", ok);
+  expect(await isReadAction("GMAIL_FETCH_EMAILS_CACHED", look)).toBe(true);
+  expect(await isReadAction("GMAIL_FETCH_EMAILS_CACHED", look)).toBe(true);
+  expect(calls).toBe(1);
+  expect(await isReadAction("GONE_ACTION", look)).toBe(false);
+  expect(await isReadAction("DOWN_ACTION", look)).toBe(false);
 });

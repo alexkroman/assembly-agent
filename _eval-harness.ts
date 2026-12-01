@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import type { EvalSession, EvalWorkflows } from "@alexkroman1/aai-runtime/eval";
 import { evalNetwork } from "@alexkroman1/aai-runtime/testing/vitest";
+import { catalogLookup, isReadAction } from "./composio-actions.ts";
 import { dailyPath } from "./memory.ts";
 import PER_USER_TABLES from "./supabase/per-user-tables.json" with { type: "json" };
-import { isReadAction } from "./workflows/app-job.ts";
 
 // Shared by agent.eval.test.ts: the eval tenant, the REAL hosted Supabase it is seeded
 // and cleaned in, and the fake network every case runs behind.
@@ -27,6 +27,8 @@ function envFile(name: string): Record<string, string> {
   }
 }
 const env = { ...envFile("./.env"), ...process.env } as Record<string, string | undefined>;
+/** Composio's catalog through the REAL network (the harness's own calls stay unlogged). */
+const catalog = catalogLookup(env.COMPOSIO_API_KEY ?? "", realFetch);
 
 /**
  * The agent's env, as `aai dev` would build it: every name `.env.example` declares, with
@@ -156,7 +158,10 @@ export function network({ openWeb = false }: { openWeb?: boolean } = {}) {
       "https://backend.composio.dev": async (request, info, state) => {
         const where = `${info.url.pathname} ${info.text}`;
         const slugs = where.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g) ?? [];
-        const writes = slugs.filter((s) => !(s.startsWith("COMPOSIO_") || isReadAction(s)));
+        const reads = await Promise.all(
+          slugs.map((s) => s.startsWith("COMPOSIO_") || isReadAction(s, catalog)),
+        );
+        const writes = slugs.filter((_, i) => !reads[i]);
         if (writes.length || (/trigger/i.test(info.url.pathname) && info.method !== "GET")) {
           state.mails.push({ body: info.body });
           return { successful: true, data: { id: "eval-write" }, error: null };
