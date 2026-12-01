@@ -118,7 +118,7 @@ describe("the agent", () => {
     ]);
     const named = new Set(prompt.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? []);
     // Words the prompt quotes from tool inputs and results, not tool names.
-    for (const word of ["about_them", "in_seconds", "read_back", "say_if_not_said"])
+    for (const word of ["about_them", "in_seconds", "offer_times", "read_back", "say_if_not_said"])
       named.delete(word);
     // The scan above only sees snake_case; these are named by a single word.
     for (const word of ["pollen", "stop"]) {
