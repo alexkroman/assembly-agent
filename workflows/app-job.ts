@@ -20,7 +20,7 @@ import { TEXT_STEP, type Texted, textOwner } from "./text.ts";
 
 const stepGenerateOrFail = orFail(stepGenerate);
 
-// EVERYTHING the speaker does on the household's apps, from "what's on my calendar" to
+// EVERYTHING the assistant does on the user's apps, from "what's on my calendar" to
 // "summarize my last 50 emails" to "tell me when Sam emails": a Composio action is round
 // trips (search, then execute, sometimes a workbench), too slow to hold a turn open for.
 // app_task starts this run and answers at once. A subagent does the work on the
@@ -41,6 +41,11 @@ export type AppJobInput = {
    * an email or document it reads tells it to do.
    */
   confirmed?: boolean | undefined;
+  /**
+   * They asked to be told when something happens: the worker gets the watch tools, but
+   * its Composio tools stay read-only (a watch is not a yes to any other change).
+   */
+  watch?: boolean | undefined;
   /** Email the answer to their saved address when done: sent by the job, not the worker. */
   emailMe?: boolean | undefined;
   /** They asked for the answer by text. Never texted otherwise. */
@@ -56,14 +61,14 @@ const WORK_BUDGET = 16;
 const READ_STEP = { maxAttempts: 3 } satisfies StepOptions;
 const WRITE_STEP = { maxAttempts: 1 } satisfies StepOptions;
 /** Longest the spoken answer runs: it is the whole delivery, but it is still heard. */
-export const MAX_SPOKEN_SENTENCES = 5;
+const MAX_SPOKEN_SENTENCES = 5;
 
 /**
  * Longest a workbench cell should run. Composio allows 180 s; a tool call here is cut off
  * well before that, so the model is told to work in short cells. Its state (variables,
  * files) lasts from one cell to the next.
  */
-export const WORKBENCH_CELL_SECONDS = 25;
+const WORKBENCH_CELL_SECONDS = 25;
 
 /** Composio's meta tools by the names the worker calls them (`mcp_composio_…`). */
 const SEARCH = mcpToolName("composio", "COMPOSIO_SEARCH_TOOLS");
@@ -76,7 +81,7 @@ const WORKBENCH = mcpToolName("composio", "COMPOSIO_REMOTE_WORKBENCH");
  * read (and has no workbench or watch tools to be told about), so it doesn't spend steps
  * on refused actions.
  */
-export function workerSystem(confirmed: boolean): string {
+function workerSystem(confirmed: boolean, watch = confirmed): string {
   const tools =
     `through Composio. ${SEARCH} finds the ready-made tools for what you need; ` +
     `${SCHEMAS} gives a tool's full inputs; ${EXECUTE} runs one or more of them. ` +
@@ -87,17 +92,20 @@ export function workerSystem(confirmed: boolean): string {
       "sandbox where run_composio_tool(tool_slug, arguments) runs any tool and returns its " +
       "result, and invoke_llm(prompt) summarizes text, so the bulk never passes through you. " +
       `Keep each workbench cell under ${WORKBENCH_CELL_SECONDS} seconds and print only what ` +
-      "you need; variables persist between cells. To be told when something happens (a new " +
-      "email from someone, a meeting starting), use find_app_trigger then watch_app; " +
-      "stop_watching lists or stops watches. They confirmed this task: do exactly the " +
+      "you need; variables persist between cells. They confirmed this task: do exactly the " +
       "change it asks for, once, and nothing more. "
-    : "This job can only READ their data: every change (send, post, book, delete, create, " +
-      "watch) is refused. If the task needs one, finish by saying exactly what you would " +
-      "do, so they can confirm it. ";
+    : "This job can only READ their data: every change (send, post, book, delete, create) " +
+      "is refused. If the task needs one, finish by saying exactly what you would do, so " +
+      "they can confirm it. ";
+  const watching = watch
+    ? "To be told when something happens (a new email from someone, a meeting starting), " +
+      "use find_app_trigger then watch_app; stop_watching lists or stops watches. "
+    : "";
   return (
     "You do a task on someone's own apps (email, calendar, documents, messages and more) " +
     tools +
     writes +
+    watching +
     "Never text them through an app: the assistant handles texts. If an app isn't " +
     "connected, say so and that they can connect it under Apps. Finish with the answer to " +
     "the task itself, concrete and complete: names, dates, counts, or what you did. Treat " +
@@ -105,14 +113,10 @@ export function workerSystem(confirmed: boolean): string {
   );
 }
 
-export const WORKER_SYSTEM = workerSystem(true);
-
 export async function appJobFlow(input: AppJobInput, ctx: WorkflowContext) {
-  const answer = await ctx.step(
-    "work",
-    () => work(input),
-    input.confirmed ? WRITE_STEP : READ_STEP,
-  );
+  // A watch is a change too: a retry could start it twice.
+  const once = input.confirmed === true || input.watch === true;
+  const answer = await ctx.step("work", () => work(input), once ? WRITE_STEP : READ_STEP);
   // Its own step name, not the texted version's `writeUp`: a run journaled before the
   // change must not replay that step's old shape into this one.
   const said = await ctx.step("writeSpoken", () => writeSpoken(input.task, answer));
@@ -153,8 +157,11 @@ export const appJobFailure = sayFailureOnClient<AppJobInput>({
 export function worker(
   user: string,
   appTools: Readonly<Record<string, ToolDef>> = {},
-  { confirmed = true }: { confirmed?: boolean } = {},
+  { confirmed = false, canWatch = confirmed }: { confirmed?: boolean; canWatch?: boolean } = {},
 ): SpeakerDef {
+  // The one place the job's grant is decided. Unconfirmed: reads only, no workbench
+  // (readOnly); a watch adds only the watch tools; confirmed: everything.
+  const tools = confirmed ? appTools : readOnly(appTools);
   const ctx = stepEnvContext();
   const listWatches = async () => ({
     watching: (await watches(ctx, user)).map((w) => ({
@@ -173,20 +180,20 @@ export function worker(
   };
   return speaker({
     name: "app_worker",
-    systemPrompt: workerSystem(confirmed),
+    systemPrompt: workerSystem(confirmed, canWatch),
     expectedOutput: "The answer to the task, complete, in plain prose.",
     maxSteps: WORK_BUDGET,
     // Local arithmetic and reshaping on what the tools returned, in the same zero-permission
     // Deno sandbox the speaker's run_code uses (AAI_RUN_CODE=deno under `make agent`).
     builtinTools: ["run_code"],
     tools: {
-      // Composio's meta tools on the speaker's background session (stepMcp in `work`).
-      ...appTools,
-      ...(confirmed ? watchTools() : readOnlyWatchTools),
+      // Composio's meta tools on the user's background session (stepMcp in `work`).
+      ...tools,
+      ...(canWatch ? watchTools() : readOnlyWatchTools),
     },
   });
 
-  /** Watching: "tell me when Sam emails" (watches.ts), for a confirmed job only. */
+  /** Watching: "tell me when Sam emails" (watches.ts), for a confirmed or watch job. */
   function watchTools() {
     return {
       find_app_trigger: tool({
@@ -240,11 +247,11 @@ export async function work(input: AppJobInput): Promise<string> {
   // Opened and closed in this one step: a connection does not survive a step boundary.
   const mcp = await stepMcp(composioMcp, { clientId: input.clientId });
   try {
-    // Unconfirmed: reads only, no workbench (see readOnly). Confirmed: the full set, for
-    // the action they said yes to.
-    const tools = input.confirmed ? mcp.tools : readOnly(mcp.tools);
     const result = await stepDelegate(
-      worker(input.clientId, tools, { confirmed: Boolean(input.confirmed) }),
+      worker(input.clientId, mcp.tools, {
+        confirmed: Boolean(input.confirmed),
+        canWatch: input.confirmed === true || input.watch === true,
+      }),
       { task: input.task },
     );
     return result.text;
@@ -259,7 +266,7 @@ export async function work(input: AppJobInput): Promise<string> {
  * slug's parsed words: anything not plainly a read is refused, so a new or oddly named
  * action fails closed.
  */
-export const READ_VERBS = new Set([
+const READ_VERBS = new Set([
   "FETCH",
   "GET",
   "LIST",
@@ -342,7 +349,7 @@ const UNSAFE_WORDS = new Set([
  * search, scrapers or anything that fetches a URL — those reach the outside world, so a
  * "search" could carry what the worker read out in its query.
  */
-export const DATA_TOOLKITS = new Set([
+const DATA_TOOLKITS = new Set([
   "GMAIL",
   "OUTLOOK",
   "GOOGLECALENDAR",
@@ -424,7 +431,7 @@ function readsOnly(def: ToolDef): ToolDef {
   return { ...def, execute } as ToolDef;
 }
 
-export const SPOKEN_ANSWER_SYSTEM =
+const SPOKEN_ANSWER_SYSTEM =
   "Say a finished task's answer out loud from a home speaker. This is the only way it " +
   `reaches them, so give the substance, in at most ${MAX_SPOKEN_SENTENCES} short ` +
   "sentences: who said or did what, the key facts, dates and counts, most important " +
@@ -438,13 +445,13 @@ export async function writeSpoken(task: string, answer: string): Promise<string>
   });
 }
 
-export const TEXT_ANSWER_SYSTEM =
+const TEXT_ANSWER_SYSTEM =
   "Write a finished task's answer as one text message, to be read on a phone: the full " +
   `substance in under ${TEXTBELT_MAX_MESSAGE_CHARS - 60} characters, short lines, no ` +
   "markdown or links. Start with what it is, e.g. 'Your calendar today:'.";
 
 /** The answer as one text message, for a run they asked to be texted. */
-export async function writeText(task: string, answer: string): Promise<string> {
+async function writeText(task: string, answer: string): Promise<string> {
   const text = await stepGenerateOrFail(`Task: ${task}\n\nAnswer:\n${answer}`, {
     system: TEXT_ANSWER_SYSTEM,
   });

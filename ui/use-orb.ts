@@ -1,5 +1,6 @@
 import { useEvent, useInbox, useSession } from "@alexkroman1/aai-ui";
 import { useCallback, useEffect } from "react";
+import { isTyping } from "./sheet.ts";
 
 /** What the orb shows. */
 export type OrbState = "off" | "connecting" | "listening" | "thinking" | "speaking" | "error";
@@ -9,10 +10,9 @@ export type OrbState = "off" | "connecting" | "listening" | "thinking" | "speaki
  * mic on, and it stays open until the next press. There is no idle hang-up.
  *
  * Off is `disconnect()`, never `end()`: the browser keeps the session id, so the next
- * press RESUMES the same session (and the server replays it). A new session — a new
- * tab, a reload tomorrow — still starts from the same conversation, because every
- * connect carries the one fixed client id (client.tsx) the agent keys its history
- * and memory by (context.ts).
+ * press RESUMES the same session. A new session still starts from the same conversation:
+ * the server signs every connect in as this user (server.mjs), and the agent keys their
+ * history and memory files by that id (context.ts).
  */
 export function useOrb() {
   const session = useSession();
@@ -43,7 +43,7 @@ export function useOrb() {
   // Space toggles too, like the orb.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || e.repeat) return;
+      if (e.code !== "Space" || e.repeat || isTyping(e.target)) return;
       if ((e.target as HTMLElement | null)?.closest("button")) return; // the button's own Space
       e.preventDefault();
       toggle();
@@ -55,7 +55,7 @@ export function useOrb() {
   return { state: orbState(live, session.state, session.error != null), live, toggle };
 }
 
-export function orbState(
+function orbState(
   live: boolean,
   state: ReturnType<typeof useSession>["state"],
   failed: boolean,

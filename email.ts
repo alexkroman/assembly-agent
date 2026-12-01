@@ -2,7 +2,7 @@ import type { EnvContext } from "@alexkroman1/aai/step";
 import { apps, CONNECT_HINT } from "./apps.ts";
 import { owned, readProfile } from "./profile.ts";
 
-// Email to the household's own address (the page's Household panel, profile.ts `email`),
+// Email to the user's own address (profile.ts `email`, saved from their sign-in),
 // sent FROM the speaker's connected Gmail through Composio (apps.ts, on its voice session):
 // no mail provider of our own, and it arrives from an account they know. Unlike a text it
 // can carry links, so it is where anything with a URL, or too long for a text, goes.

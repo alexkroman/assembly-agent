@@ -26,7 +26,7 @@ export const remind = workflow({
 export const research = researchWorkflow;
 
 export const call = workflow({
-  description: "Dial a call the household approved, wait for it to end, and say how it went",
+  description: "Dial a call the user approved, wait for it to end, and say how it went",
   input: z.object({
     callId: z.string().describe("The approved calls row (tools/place_call.ts)"),
     clientId: z.string().describe("The speaker that asked, told the outcome"),
@@ -47,7 +47,7 @@ export const appEvent = workflow({
 });
 
 export const appJob = workflow({
-  description: "Do a task on the household's apps, say the answer, and text it if asked",
+  description: "Do a task on the user's apps, say the answer, and text or email it if asked",
   input: z.object({
     task: z.string().describe("The task, with every detail they gave"),
     clientId: z.string().describe("The speaker it runs for: its apps, and where it's said"),
@@ -56,6 +56,7 @@ export const appJob = workflow({
       .boolean()
       .optional()
       .describe("They said yes to this exact change (a send to someone, a post, a booking…)"),
+    watch: z.boolean().optional().describe("They asked to be told when something happens"),
     emailMe: z.boolean().optional().describe("Email the answer to their saved address when done"),
   }),
   run: appJobFlow,
@@ -64,7 +65,7 @@ export const appJob = workflow({
 });
 
 export const emailResult = workflow({
-  description: "Email something to the household's saved address, from the speaker's Gmail",
+  description: "Email something to the user's saved address, from their own Gmail",
   input: z.object({
     clientId: z.string().describe("The speaker whose connected Gmail sends it"),
     subject: z.string().describe("The subject line"),
@@ -74,11 +75,11 @@ export const emailResult = workflow({
 });
 
 export const memorize = workflow({
-  description: "After a conversation: digest it into the user's history",
+  description: "After a conversation (the dream): today's note, and MEMORY.md",
   input: z.object({
     clientId: z.string().describe("The speaker the conversation was on (its ?client= id)"),
     sessionId: z.string().describe("The session that ended"),
-    throughEvent: z.number().describe("Its last event index: the digest's watermark"),
+    throughEvent: z.number().describe("Its last event index: how far the dream has written"),
   }),
   run: memorizeFlow,
 });

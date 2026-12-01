@@ -11,7 +11,7 @@
 // everything by that id (memory files, profile, apps, reminders, history), so a browser
 // cannot name — and so cannot read — anyone else's.
 
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 
 export const SESSION_COOKIE = "aa_session";
@@ -64,23 +64,22 @@ export function createSessions(secret, now = () => Date.now()) {
   }
   const mac = (body) => createHmac("sha256", secret).update(body).digest("base64url");
   return {
-    issue(tenant, email = "") {
+    issue(tenant) {
       if (!CLIENT_ID_RE.test(tenant)) throw new Error("bad tenant id");
       const exp = Math.floor(now() / 1000) + SESSION_DAYS * 86_400;
-      const mail = Buffer.from(email).toString("base64url");
-      const body = `${tenant}.${exp}.${mail}`;
+      const body = `${tenant}.${exp}`;
       return `${body}.${mac(body)}`;
     },
-    /** `{ tenant, email }` for a good, unexpired cookie; else undefined. */
+    /** `{ tenant }` for a good, unexpired cookie; else undefined. */
     verify(value) {
       const parts = String(value ?? "").split(".");
-      if (parts.length !== 4) return;
-      const [tenant, exp, mail, sig] = parts;
-      const want = Buffer.from(mac(`${tenant}.${exp}.${mail}`));
+      if (parts.length !== 3) return;
+      const [tenant, exp, sig] = parts;
+      const want = Buffer.from(mac(`${tenant}.${exp}`));
       const got = Buffer.from(sig);
       if (want.length !== got.length || !timingSafeEqual(want, got)) return;
       if (!CLIENT_ID_RE.test(tenant) || Number(exp) * 1000 <= now()) return;
-      return { tenant, email: Buffer.from(mail, "base64url").toString() };
+      return { tenant };
     },
     maxAge: SESSION_DAYS * 86_400,
   };
@@ -130,7 +129,7 @@ export function createOAuth({ supabaseUrl, anonKey }) {
  * every other request goes through. `devLogin` (loopback only, see server.mjs) signs in a
  * fixed local user without OAuth, for running the app before a Connected App exists.
  */
-export function createAuth({ sessions, oauth, publicUrl, devLogin = false }) {
+export function createAuth({ sessions, oauth, publicUrl, devLogin = false, onSignIn }) {
   const secure = (req) =>
     req.socket.encrypted ||
     String(req.headers["x-forwarded-proto"] ?? "").startsWith("https") ||
@@ -185,7 +184,12 @@ export function createAuth({ sessions, oauth, publicUrl, devLogin = false }) {
           }
           try {
             const user = await oauth.finish(code, state);
-            const value = sessions.issue(tenantId(user.id), user.email);
+            const tenant = tenantId(user.id);
+            // Best-effort: a failure here (say, the database is down) never blocks sign-in.
+            await onSignIn?.({ tenant, email: user.email }).catch((err) =>
+              console.warn("sign-in hook failed", err),
+            );
+            const value = sessions.issue(tenant);
             redirect(res, "/", [
               clear,
               cookie(SESSION_COOKIE, value, { maxAge: sessions.maxAge, secure: secure(req) }),
@@ -199,7 +203,7 @@ export function createAuth({ sessions, oauth, publicUrl, devLogin = false }) {
         }
         case "/auth/dev": {
           if (!devLogin || req.method !== "POST") return false;
-          const value = sessions.issue("u_dev", "dev@localhost");
+          const value = sessions.issue("u_dev");
           res.writeHead(303, {
             location: "/",
             "set-cookie": cookie(SESSION_COOKIE, value, { maxAge: sessions.maxAge, secure: false }),
@@ -233,10 +237,6 @@ export function withTenant(rawUrl, tenant) {
   const url = new URL(rawUrl ?? "/", "http://x");
   url.searchParams.set("client", tenant);
   return `${url.pathname}${url.search}`;
-}
-
-export function newSecret() {
-  return randomBytes(32).toString("hex");
 }
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);

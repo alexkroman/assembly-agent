@@ -3,9 +3,8 @@ import "@alexkroman1/aai-ui/styles.css";
 import { mountClient } from "@alexkroman1/aai-ui";
 import { ORB_CSS, Orb } from "./ui/orb.tsx";
 
-// The agent keys its conversation history, compacted digests and household memory by
-// client id (context.ts). ONE fixed id for every browser makes this page one long
-// conversation, wherever and whenever it is opened.
+// A placeholder: server.mjs overwrites ?client= on every request and socket with the
+// signed-in user's id, which is what the agent keys their history and memory by.
 const CLIENT_ID = "web";
 
 // Connecting an app (ui/apps.tsx) opens Composio in a tab of its own, which comes back

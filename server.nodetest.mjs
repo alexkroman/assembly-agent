@@ -167,8 +167,8 @@ test("two users never share an id", async () => {
 test("a forged or edited session cookie is refused", async () => {
   const alice = await signIn(ALICE);
   const value = alice.split("=")[1];
-  const [, exp, mail, sig] = decodeURIComponent(value).split(".");
-  const forged = `${SESSION_COOKIE}=${encodeURIComponent(["u_99999999888877776666555555555555", exp, mail, sig].join("."))}`;
+  const [, exp, sig] = decodeURIComponent(value).split(".");
+  const forged = `${SESSION_COOKIE}=${encodeURIComponent(["u_99999999888877776666555555555555", exp, sig].join("."))}`;
   assert.equal((await get("/api/profile", { cookie: forged })).status, 401);
   assert.equal((await get("/api/profile", { cookie: `${SESSION_COOKIE}=garbage` })).status, 401);
 });
@@ -244,4 +244,50 @@ test("dev login works only when enabled on loopback", async () => {
     "agent:/api/x?client=u_dev",
   );
   dev.close();
+});
+
+test("signing in saves the account's email as the profile email, never overwriting one", async () => {
+  const writes = [];
+  const pg = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => {
+      body += c;
+    });
+    req.on("end", () => {
+      writes.push({ url: req.url, prefer: req.headers.prefer, body: JSON.parse(body) });
+      res.writeHead(201).end();
+    });
+  });
+  await new Promise((r) => pg.listen(0, "127.0.0.1", r));
+  const { server: s } = await createServer({
+    env: {
+      SESSION_SECRET: SECRET,
+      HOST: "127.0.0.1",
+      SUPABASE_URL: `http://127.0.0.1:${pg.address().port}`,
+      SUPABASE_SECRET_KEY: "sb_secret_test",
+    },
+    agent: inner,
+    oauth,
+  });
+  await new Promise((r) => s.listen(0, "127.0.0.1", r));
+  const at = `http://127.0.0.1:${s.address().port}`;
+  const start = await fetch(`${at}/auth/start`, { redirect: "manual" });
+  const pkce = start.headers
+    .getSetCookie()
+    .map((c) => c.split(";")[0])
+    .join("; ");
+  const done = await fetch(`${at}/auth/callback?code=${ALICE}`, {
+    redirect: "manual",
+    headers: { cookie: pkce },
+  });
+  assert.equal(done.status, 302);
+  assert.deepEqual(writes, [
+    {
+      url: "/rest/v1/profile?on_conflict=client_id,key",
+      prefer: "resolution=ignore-duplicates,return=minimal",
+      body: { client_id: tenantId(ALICE), key: "email", value: "1111@example.com" },
+    },
+  ]);
+  s.close();
+  pg.close();
 });

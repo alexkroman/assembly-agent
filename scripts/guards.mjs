@@ -14,20 +14,15 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { parseEnv } from "node:util";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const MAX_CODE_LINES = 500;
 
-/** Tables whose every row belongs to one user (supabase/migrations). */
-const PER_USER_TABLES = [
-  "memory_files",
-  "memory_sessions",
-  "profile",
-  "phone_verification",
-  "composio_sessions",
-  "app_watches",
-  "calls",
-];
+/** Tables whose every row belongs to one user (supabase/migrations); shared with evals. */
+const PER_USER_TABLES = JSON.parse(
+  readFileSync(new URL("../supabase/per-user-tables.json", import.meta.url), "utf8"),
+);
 /** Tables read by another key on purpose, with the reason. */
 const TENANCY_EXEMPT = {
   // A call row is addressed by its unguessable id (Twilio's parameter); its owner is
@@ -57,7 +52,14 @@ function files(dir = ROOT, out = []) {
   return out;
 }
 
-const source = () => files().filter((f) => /\.(ts|tsx|mjs)$/.test(f) && !f.endsWith(".d.ts"));
+let sources;
+/** Every source file and its text, read once for all the guards. */
+const source = () => {
+  sources ??= files()
+    .filter((f) => /\.(ts|tsx|mjs)$/.test(f) && !f.endsWith(".d.ts"))
+    .map((f) => ({ f, text: readFileSync(f, "utf8") }));
+  return sources;
+};
 const rel = (f) => relative(ROOT, f);
 const failures = [];
 const fail = (msg) => failures.push(msg);
@@ -85,29 +87,26 @@ function codeLines(text) {
 
 const guards = {
   length() {
-    for (const f of source()) {
-      const n = codeLines(readFileSync(f, "utf8"));
+    for (const { f, text } of source()) {
+      const n = codeLines(text);
       if (n > MAX_CODE_LINES) fail(`${rel(f)}: ${n} code lines (max ${MAX_CODE_LINES}) — split it`);
     }
   },
 
   hatches() {
     const hatch = /\bas any\b|@ts-ignore|@ts-expect-error|@ts-nocheck|biome-ignore|eslint-disable/;
-    for (const f of source()) {
+    for (const { f, text } of source()) {
       if (rel(f) === "scripts/guards.mjs") continue;
-      readFileSync(f, "utf8")
-        .split("\n")
-        .forEach((line, i) => {
-          if (hatch.test(line)) fail(`${rel(f)}:${i + 1}: escape hatch: ${line.trim()}`);
-        });
+      text.split("\n").forEach((line, i) => {
+        if (hatch.test(line)) fail(`${rel(f)}:${i + 1}: escape hatch: ${line.trim()}`);
+      });
     }
   },
 
   tenancy() {
     const call = /\brest(?:<[^>]*>)?\(\s*[^,]+,\s*(`[^`]*`|"[^"]*")/g;
-    for (const f of source()) {
+    for (const { f, text } of source()) {
       if (/\.test\.ts$|test-|_eval|\.eval\./.test(rel(f))) continue;
-      const text = readFileSync(f, "utf8");
       for (const m of text.matchAll(call)) {
         const path = m[1].slice(1, -1);
         const table = path.match(/^\/([a-z_]+)/)?.[1];
@@ -178,11 +177,9 @@ const guards = {
 function envValues() {
   const path = join(ROOT, ".env");
   if (!existsSync(path)) return [];
-  return readFileSync(path, "utf8")
-    .split("\n")
-    .map((l) => l.match(/^([A-Z_][A-Z0-9_]*)=(.*)$/))
-    .filter((m) => m && m[2].length >= 12 && !/^https?:\/\//.test(m[2]))
-    .map((m) => [m[1], m[2]]);
+  return Object.entries(parseEnv(readFileSync(path, "utf8"))).filter(
+    ([, v]) => v.length >= 12 && !/^https?:\/\//.test(v),
+  );
 }
 
 const asked = process.argv.slice(2);

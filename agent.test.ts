@@ -10,7 +10,7 @@ import { installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { assemblyAITts } from "@alexkroman1/aai/tts";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import agentDef from "./agent.ts";
-import { VERBATIM_WINDOW_MS } from "./history-window.ts";
+import { VERBATIM_WINDOW_MS } from "./context.ts";
 import { appEvent, appJob, call, emailResult, memorize, remind, research } from "./shared.ts";
 import { installFetchRoutes } from "./test-fetch.ts";
 

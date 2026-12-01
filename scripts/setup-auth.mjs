@@ -10,19 +10,15 @@
 // /auth/callback, which must be allowed in the project's Auth URL configuration.
 
 import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 
-const dotenv = Object.fromEntries(
-  (() => {
-    try {
-      return readFileSync(new URL("../.env", import.meta.url), "utf8").split("\n");
-    } catch {
-      return [];
-    }
-  })()
-    .filter((l) => /^[A-Z_][A-Z0-9_]*=/.test(l))
-    .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
-);
+let dotenv = {};
+try {
+  dotenv = parseEnv(readFileSync(new URL("../.env", import.meta.url), "utf8"));
+} catch {
+  // No .env: the environment alone.
+}
 const env = (k) => process.env[k] || dotenv[k] || "";
 
 const url = env("SUPABASE_URL");

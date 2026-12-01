@@ -2,7 +2,7 @@ import type { McpServers } from "@alexkroman1/aai";
 import { type ComposioSessionStore, composio } from "@alexkroman1/aai/experimental";
 import { rest } from "./supabase.ts";
 
-// The household's own apps (Gmail, Calendar, Slack, Notion…), through Composio sessions,
+// Each user's own apps (Gmail, Calendar, Slack, Notion…), through Composio sessions,
 // by the SDK's composio() client: Composio holds the OAuth tokens and runs the actions;
 // this file is which sessions a speaker has and where their ids live.
 //
@@ -29,7 +29,7 @@ import { rest } from "./supabase.ts";
 // reaches this speaker's account, and Composio's error detail with the key scrubbed.
 
 /** What a tool says when an app isn't connected: the page is the one place to connect it. */
-export const CONNECT_HINT = "Connect it under Apps on the speaker's page.";
+export const CONNECT_HINT = "Connect it under Apps (the grid icon on the page).";
 
 /** Which of a speaker's two sessions (above). */
 export type SessionKind = "voice" | "background";

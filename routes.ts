@@ -41,7 +41,7 @@ import { MAX_EVENT_CHARS, unwatch, watches, watchFor } from "./watches.ts";
 /** Sessions listed for the page to pick from, newest first. */
 export const MAX_LISTED_SESSIONS = 50;
 
-/** Finished runs stay in the Running panel this long, so a reminder that just rang shows it. */
+/** Finished runs stay in GET /api/tasks this long, so a reminder that just rang shows it. */
 export const RECENTLY_FINISHED_MS = 10 * 60 * 1000;
 
 /** A memory file's path from the request, or a 400. */
@@ -62,7 +62,7 @@ function app(req: Pick<RouteRequest, "params">): string {
 const text = (max: number) => z.string().max(max).trim().nullish();
 
 /**
- * The Running panel's choices over the SDK's clientRunsRoutes (the list, the recent
+ * GET /api/tasks' choices over the SDK's clientRunsRoutes (the list, the recent
  * window, the spoken failure reason and the cancel that only reaches this speaker's own
  * runs are the SDK's).
  */
@@ -99,7 +99,7 @@ async function profileView(ctx: RouteContext, clientId: string) {
 }
 
 export const routes: Record<string, RouteHandler> = {
-  // --- The household profile: the one address everything uses --------------------------
+  // --- The profile: the one address everything uses --------------------------
   "GET /profile": route({
     requireClient: true,
     handler: (req, ctx) => profileView(ctx, req.clientId),
@@ -108,26 +108,25 @@ export const routes: Record<string, RouteHandler> = {
     body: z.object({ name: text(80), home_address: text(300), email: text(254) }),
     requireClient: true,
     handler: async ({ body, clientId }, routeCtx) => {
-      const ctx = owned(routeCtx, clientId);
       const { name, home_address: address, email } = body;
-      if (name != null) await writeProfile(ctx, { name: name || null });
+      // Validate and geocode first, then ONE write: a bad field saves nothing.
+      const fields: Parameters<typeof writeProfile>[1] = {};
+      if (name != null) fields.name = name || null;
       if (email != null) {
-        // The page is the one place it is set (profile.ts `email`).
         const valid = email ? normalizeEmail(email) : null;
         if (valid === undefined) throw routeError(400, "That isn't an email address.");
-        await writeProfile(ctx, { email: valid });
+        fields.email = valid;
       }
-      if (address === "") await writeProfile(ctx, { home_address: null, home_coords: null });
+      if (address === "") Object.assign(fields, { home_address: null, home_coords: null });
       else if (address != null) {
         // As update_profile saves it: Google's formatting, so a wrong match is visible.
         const found = await geocode(address, routeCtx);
         if (isToolFailure(found))
           throw routeError(400, `Couldn't find that address: ${found.error}`);
-        await writeProfile(ctx, {
-          home_address: found.formattedAddress,
-          home_coords: `${found.latitude},${found.longitude}`,
-        });
+        fields.home_address = found.formattedAddress;
+        fields.home_coords = `${found.latitude},${found.longitude}`;
       }
+      await writeProfile(owned(routeCtx, clientId), fields);
       return await profileView(routeCtx, clientId);
     },
   }),

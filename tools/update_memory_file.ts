@@ -1,7 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { isCoreFile, MAX_CORE_CHARS, writeFile } from "../memory.ts";
+import { CORE_FILES, isCoreFile, MAX_CORE_CHARS, writeFile } from "../memory.ts";
 import { sessionOwner } from "../profile.ts";
 
 // Rewriting a root file when they ask: "call yourself Juniper" (IDENTITY.md), "be more
@@ -14,12 +14,13 @@ export default tool({
     "something you remember (MEMORY.md). Give the WHOLE new file: start from its current " +
     "content and change only what they asked.",
   inputSchema: z.object({
-    path: z.enum(["SOUL.md", "IDENTITY.md", "USER.md", "MEMORY.md"]),
+    path: z.enum(CORE_FILES),
     content: z.string().max(MAX_CORE_CHARS).describe("The whole new file, Markdown"),
   }),
   async execute({ path, content }, ctx) {
     const me = sessionOwner(ctx);
     if (isToolFailure(me)) return me;
+    // The schema already says so; checked again because a direct call skips the schema.
     if (!isCoreFile(path)) return toolFailure(`${path} can't be rewritten.`);
     if (!content.trim())
       return toolFailure("That would empty the file; keep at least its heading.");

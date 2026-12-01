@@ -3,7 +3,7 @@ import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { appJob } from "../shared.ts";
 
-// EVERYTHING on the household's apps goes through here: "what's on my calendar", "email Sam
+// EVERYTHING on the user's apps goes through here: "what's on my calendar", "email Sam
 // I'm running late", "summarize my last 50 emails", "tell me when Sam emails". A Composio
 // action is round trips too slow to hold the turn for, so this starts a durable run
 // (workflows/app-job.ts) and answers now; the run SAYS the answer on the speaker when it
@@ -24,8 +24,8 @@ export default tool({
     "summarizing needs no yes, even when the answer is to be texted to them: call it " +
     "straight away. Before an email or message to someone else, a post, booking, " +
     "purchase, deletion or change, say exactly what you'll do and call this only after " +
-    "they say yes, with confirmed: true. Asking you to watch for something ('tell me " +
-    "when Sam emails') is itself the yes: set confirmed: true. 'Email me the answer' " +
+    "they say yes, with confirmed: true. To watch for something ('tell me when Sam " +
+    "emails'), set watch: true, not confirmed. 'Email me the answer' " +
     "needs no yes: set email_me: true and leave confirmed out. A Slack DM or other " +
     "message to themselves is a send like any other: say it and confirm it first. " +
     "text is only for an SMS: set it to true when they asked to " +
@@ -46,8 +46,13 @@ export default tool({
       .optional()
       .describe(
         "true ONLY when they said yes to exactly this send, post, booking, purchase, " +
-          "deletion or change, or asked you to watch for something. Without it the job " +
-          "can only read.",
+          "deletion or change. Without it the job can only read.",
+      ),
+    watch: z
+      .boolean()
+      .optional()
+      .describe(
+        "true when they asked to be told when something happens ('tell me when Sam emails')",
       ),
     email_me: z
       .boolean()
@@ -62,13 +67,13 @@ export default tool({
           " or 'slack me' (a send to confirm). Else leave it out; the answer is said.",
       ),
   }),
-  async execute({ task, text = false, confirmed = false, email_me = false }, ctx) {
-    const clientId = requireSessionClient(ctx, "Apps work on a speaker or its linked page only.");
+  async execute({ task, text = false, confirmed = false, watch = false, email_me = false }, ctx) {
+    const clientId = requireSessionClient(ctx, "Apps only work when you're signed in.");
     if (isToolFailure(clientId)) return clientId;
-    // Keyed by the speaker, so its Running panel can find the run (GET /api/tasks).
+    // Keyed by the user, so their runs can be listed (GET /api/tasks).
     await ctx.workflows.start(
       appJob,
-      { task, clientId, text, confirmed, emailMe: email_me },
+      { task, clientId, text, confirmed, watch, emailMe: email_me },
       { key: clientId, label: task },
     );
     return {

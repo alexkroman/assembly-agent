@@ -39,7 +39,7 @@ export default tool({
     if (dueAt - now.getTime() > MAX_REMINDER_MS) {
       return { error: "Reminders can be at most a week away." };
     }
-    // The label is what the page's Running panel shows for the run.
+    // The label is what GET /api/tasks lists for the run.
     await ctx.workflows.start(
       remind,
       { clientId, text, dueAt },

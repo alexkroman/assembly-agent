@@ -10,7 +10,7 @@ import { emailResult } from "../shared.ts";
 // the speaker says so only if it didn't go.
 export default tool({
   description:
-    "Email something to their own saved address (it is set on the speaker's page, never " +
+    "Email something to their own saved address (the email they signed in with, never " +
     "chosen here): search results with links, a recipe, directions, a list, anything too " +
     "long to say or with links a text can't carry. Offer first (\"Want me to email you " +
     "that?\") and send when they agree or ask to be emailed; then just say it's on its " +
@@ -25,9 +25,9 @@ export default tool({
       .describe("The full version, written to be read: plain text, links as full URLs"),
   }),
   async execute({ subject, body }, ctx) {
-    const clientId = requireSessionClient(ctx, "Email works on a speaker or its linked page only.");
+    const clientId = requireSessionClient(ctx, "Email only works when you're signed in.");
     if (isToolFailure(clientId)) return clientId;
-    // Keyed by the speaker, so its Running panel shows it (GET /api/tasks).
+    // Keyed by the user, so their runs can be listed (GET /api/tasks).
     await ctx.workflows.start(
       emailResult,
       { clientId, subject, body },

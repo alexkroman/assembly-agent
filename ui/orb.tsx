@@ -249,8 +249,9 @@ export const ORB_CSS = `
 /* Thinking: the core tightens while the swirl races. */
 .orb-stage[data-state="thinking"] .orb-sphere { animation: orb-think var(--breath) ease-in-out infinite; }
 
-/* Off and error sit still and dim. */
-.orb-stage[data-state="off"] .orb-sphere, .orb-stage[data-state="error"] .orb-sphere { animation: none; }
+/* Off and error sit still: the page is open all day, and an idle orb should cost nothing. */
+.orb-stage[data-state="off"] :is(.orb-sphere, .orb-plasma, .orb-halo),
+.orb-stage[data-state="error"] :is(.orb-sphere, .orb-plasma, .orb-halo) { animation-play-state: paused; }
 
 @keyframes orb-spin { to { rotate: 1turn; } }
 @keyframes orb-breathe { 50% { scale: 1.035; } }

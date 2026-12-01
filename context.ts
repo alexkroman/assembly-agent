@@ -1,14 +1,17 @@
 import type { EnvContext } from "@alexkroman1/aai/step";
-import { VERBATIM_WINDOW_MS } from "./history-window.ts";
 import {
   CORE_FILES,
   dailyNotePaths,
   FILE_PURPOSE,
+  latestNotes,
   RECENT_DAILY_NOTES,
   readable,
   readFiles,
 } from "./memory.ts";
 import { describeProfile, owned, type Profile, readProfile } from "./profile.ts";
+
+/** Conversation this recent is replayed word for word (the SDK's `historySince`). */
+export const VERBATIM_WINDOW_MS = 6 * 60 * 60 * 1000;
 
 // What the model is told at the start of every session, before the first word: the
 // user's memory files (memory.ts) — SOUL.md, IDENTITY.md, USER.md and MEMORY.md whole,
@@ -26,19 +29,29 @@ export async function sessionContext(
   const since = now.getTime() - VERBATIM_WINDOW_MS;
   // No client, no user: server.mjs signs every connect in, so this is a test or a probe.
   if (!ctx.clientId) return { historySince: since };
-  const mine = owned(ctx, ctx.clientId);
-  const [profile, notes] = await Promise.allSettled([readProfile(mine), dailyNotePaths(mine)]);
-  const recent = notes.status === "fulfilled" ? notes.value.slice(0, RECENT_DAILY_NOTES) : [];
-  const older = notes.status === "fulfilled" ? notes.value.slice(RECENT_DAILY_NOTES) : [];
-  const files = await readFiles(mine, [...CORE_FILES, ...recent]).catch(() => undefined);
+  const user = owned(ctx, ctx.clientId);
+  // ONE wave of reads, all in parallel: this is before the first word of every session.
+  const [profile, notes, core, latest] = await Promise.allSettled([
+    readProfile(user),
+    dailyNotePaths(user),
+    readFiles(user, CORE_FILES),
+    latestNotes(user, RECENT_DAILY_NOTES),
+  ]);
+  const value = <T>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : undefined);
+  const paths = value(notes) ?? [];
+  const recent = value(latest) ?? [];
+  const files =
+    core.status === "fulfilled"
+      ? new Map([...core.value, ...recent.map((n) => [n.path, n.content] as const)])
+      : undefined;
   const instructions = renderContext({
     now,
-    profile: profile.status === "fulfilled" ? profile.value : undefined,
+    profile: value(profile),
     files,
-    recent,
-    older,
+    recent: recent.map((n) => n.path),
+    older: paths.slice(RECENT_DAILY_NOTES),
   });
-  const home = profile.status === "fulfilled" ? profile.value.home_address : undefined;
+  const home = value(profile)?.home_address;
   return {
     instructions,
     historySince: since,

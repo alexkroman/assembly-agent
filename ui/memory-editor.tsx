@@ -8,22 +8,20 @@
 // (the studio's file-drafts.ts lesson). A file the agent rewrote while you had unsaved
 // changes is flagged rather than silently replaced.
 
-import { routeFetch, useFlash, useRoute } from "@alexkroman1/aai-ui";
+import { errorMessage, routeFetch, useFlash, useRoute } from "@alexkroman1/aai-ui";
 import { markdown } from "@codemirror/lang-markdown";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
+// Type-only: erased from the bundle, so no server code reaches the page.
+import type { MemoryEntry, MemoryFile } from "../memory.ts";
+import { sheetButton as btn, useEscapeToClose } from "./sheet.ts";
 
-type Entry = { path: string; updated_at: string | null; chars: number };
-type FileBody = { path: string; content: string; updated_at: string | null };
-type Listing = { files: Entry[]; purposes: Record<string, string> };
+type Listing = { files: MemoryEntry[]; purposes: Record<string, string> };
 
 /** One file's editor state: what the server last had, and what the editor shows. */
 type Buffer = { base: string; draft: string; conflict: boolean };
 
 const extensions = [markdown(), EditorView.lineWrapping];
-
-const btn =
-  "px-3 py-1 rounded-lg border border-aai-border text-xs hover:border-aai-primary disabled:opacity-40";
 
 export default function MemoryEditor({ onClose }: { onClose: () => void }): ReactNode {
   const listing = useRoute<Listing>("/memory", { pollMs: 10_000 });
@@ -37,7 +35,7 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   useEffect(() => {
     let live = true;
     // `v` is the list's updated_at for this file: a new one means the agent wrote it.
-    routeFetch<FileBody>(
+    routeFetch<MemoryFile>(
       "GET",
       `/memory/file?path=${encodeURIComponent(current)}&v=${encodeURIComponent(stamp ?? "")}`,
     )
@@ -62,17 +60,11 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
           };
         });
       })
-      .catch((err: unknown) => live && setLoadError(String((err as Error)?.message ?? err)));
+      .catch((err: unknown) => live && setLoadError(errorMessage(err)));
     return () => {
       live = false;
     };
   }, [current, stamp]);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const edit = useCallback((path: string, draft: string) => {
     setBuffers((all) => {
@@ -106,6 +98,12 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
       .filter(([, b]) => b.draft !== b.base)
       .map(([p]) => p),
   );
+  // Done and Escape both come through here, so neither drops unsaved text unasked.
+  const close = () => {
+    if (dirty.size && !confirm("Close without saving your changes?")) return;
+    onClose();
+  };
+  useEscapeToClose(close);
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col bg-aai-bg text-aai-text">
@@ -119,14 +117,7 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
                 : "")}
           </p>
         </div>
-        <button
-          type="button"
-          className={btn}
-          onClick={() => {
-            if (dirty.size && !confirm("Close without saving your changes?")) return;
-            onClose();
-          }}
-        >
+        <button type="button" className={btn} onClick={close}>
           Done
         </button>
       </header>
@@ -150,7 +141,7 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
 }
 
 /** File navigation: a directory-grouped list, root files first (studio FileNav). */
-export function FileNav({
+function FileNav({
   paths,
   dirty,
   currentFile,
@@ -231,7 +222,7 @@ function FileBuffer({
       await onSave(path, draft);
       flash("saved");
     } catch (err) {
-      flash(String((err as Error)?.message ?? "save failed"));
+      flash(errorMessage(err) || "save failed");
     }
   };
   const reset = async () => {
@@ -241,7 +232,7 @@ function FileBuffer({
       await onDelete(path);
       flash(daily ? "deleted" : "reset");
     } catch (err) {
-      flash(String((err as Error)?.message ?? "failed"));
+      flash(errorMessage(err) || "failed");
     }
   };
 

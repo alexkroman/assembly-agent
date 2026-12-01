@@ -10,7 +10,7 @@ import {
 import { throwStepError } from "@alexkroman1/aai/step-errors";
 import { CALL_TIME_LIMIT_S, callerUrl, RING_TIMEOUT_S, readCall, updateCall } from "../calls.ts";
 
-// A call the household approved (tools/place_call.ts): dial it through Twilio, wait for
+// A call the user approved (tools/place_call.ts): dial it through Twilio, wait for
 // it to end, and say how it went on the speaker that asked. The call itself is run by the
 // calling agent (caller/), which writes its transcript and outcome to the calls row.
 //

@@ -47,6 +47,7 @@ describe("app_task", () => {
         clientId: "kitchen",
         text: false,
         confirmed: false,
+        watch: false,
         emailMe: false,
       },
       { key: "kitchen", label: "summarize my last 50 emails" },
@@ -85,7 +86,7 @@ describe("the appJob worker", () => {
   afterEach(() => vi.unstubAllEnvs());
 
   test("has Composio's MCP tools, the watch tools and run_code", () => {
-    const w = worker("kitchen", mcpTools);
+    const w = worker("kitchen", mcpTools, { confirmed: true });
     expect(Object.keys(w.tools ?? {}).sort()).toEqual(
       [...Object.keys(mcpTools), "find_app_trigger", "stop_watching", "watch_app"].sort(),
     );

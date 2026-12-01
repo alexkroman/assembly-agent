@@ -36,7 +36,7 @@ export default tool({
         "There's no speaker here to say the results on. Ask whether to text them the report.",
       );
     }
-    // Keyed by the speaker, so its Running panel can find the run (GET /api/tasks).
+    // Keyed by the user, so their runs can be listed (GET /api/tasks).
     await ctx.workflows.start(
       research,
       { topic, clientId, text },

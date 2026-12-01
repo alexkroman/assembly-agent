@@ -1,6 +1,7 @@
 import { useRoute, useRouteMutation } from "@alexkroman1/aai-ui";
 import { type ReactNode, useEffect, useState } from "react";
 import { MIN_APP_SEARCH } from "../app-search.ts";
+import { sheetButton as small, useEscapeToClose } from "./sheet.ts";
 
 // The integrations the agent acts on (apps.ts, Composio): Gmail, Calendar, Slack… Opened
 // from the corner of the orb page, or straight from the link /#apps. Connecting opens
@@ -10,15 +11,8 @@ import { MIN_APP_SEARCH } from "../app-search.ts";
 type AppRow = { slug: string; name: string; logo: string; description: string; connected: boolean };
 type WatchRow = { id: string; app: string; instruction: string; createdAt: string };
 
-const small =
-  "px-3 py-1 rounded-lg border border-aai-border text-xs hover:border-aai-primary disabled:opacity-40";
-
 export function AppsSheet({ onClose }: { onClose: () => void }): ReactNode {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useEscapeToClose(onClose);
 
   return (
     <div className="fixed inset-0 z-10 flex justify-end bg-black/50" onClick={onClose}>
@@ -44,7 +38,13 @@ export function AppsSheet({ onClose }: { onClose: () => void }): ReactNode {
 }
 
 function Apps(): ReactNode {
-  const connected = useRoute<{ apps: AppRow[] }>("/apps", { pollMs: 5000 });
+  const connected = useRoute<{ apps: AppRow[] }>("/apps", { pollMs: 30_000 });
+  // A connection is made in Composio's tab, which hands focus back here: re-read then.
+  useEffect(() => {
+    const reload = () => connected.reload();
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  }, [connected.reload]);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const { run, busy, error: failed } = useRouteMutation({ onSettled: connected.reload });
@@ -59,6 +59,7 @@ function Apps(): ReactNode {
   );
   const searching = search.trim().length >= MIN_APP_SEARCH && query.length >= MIN_APP_SEARCH;
   const found = searching ? results.data?.apps : undefined;
+  const problem = failed ?? connected.error ?? (searching ? results.error : undefined);
 
   const connect = (slug: string) => {
     // Opened in the click so a popup blocker lets it through, pointed at the link after.
@@ -128,11 +129,7 @@ function Apps(): ReactNode {
         </ul>
       )}
       <Watches />
-      {(failed ?? connected.error ?? (searching ? results.error : undefined)) && (
-        <p className="text-sm text-red-400">
-          {failed ?? connected.error ?? (searching ? results.error : undefined)}
-        </p>
-      )}
+      {problem && <p className="text-sm text-red-400">{problem}</p>}
     </>
   );
 }

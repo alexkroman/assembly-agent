@@ -1,5 +1,5 @@
 import type { EnvContext } from "@alexkroman1/aai/step";
-import type { Owned } from "./profile.ts";
+import { mine, type Owned } from "./profile.ts";
 import { rest } from "./supabase.ts";
 
 // Memory as Markdown files, one set per user, in the `memory_files` table — the layout
@@ -16,7 +16,7 @@ import { rest } from "./supabase.ts";
 // (tools/read_memory_file.ts). The assistant writes during a conversation
 // (tools/remember.ts, tools/update_memory_file.ts), and after each one the "dream"
 // (workflows/memorize.ts) adds it to today's note and folds what lasts into MEMORY.md.
-// Every file can be read and edited on the page (ui/memory.tsx, routes.ts).
+// Every file can be read and edited on the page (ui/memory-editor.tsx, routes.ts).
 
 export const CORE_FILES = ["SOUL.md", "IDENTITY.md", "USER.md", "MEMORY.md"] as const;
 export type CoreFile = (typeof CORE_FILES)[number];
@@ -85,7 +85,6 @@ export type MemoryFile = { path: string; content: string; updated_at: string | n
 export type MemoryEntry = { path: string; updated_at: string | null; chars: number };
 
 const enc = encodeURIComponent;
-const mine = (ctx: Owned) => `client_id=eq.${enc(ctx.clientId)}`;
 
 /** Every file: the four root files always (their defaults when unwritten), then daily notes, newest first. */
 export async function listFiles(ctx: Owned): Promise<MemoryEntry[]> {
@@ -176,6 +175,17 @@ export async function dailyNotePaths(ctx: Owned, limit = MAX_LISTED_NOTES + RECE
     `/memory_files?${mine(ctx)}&path=like.${enc("memory/*")}&select=path&order=path.desc&limit=${limit}`,
   );
   return rows.map((r) => r.path).filter((p) => DAILY_RE.test(p));
+}
+
+/** The newest `n` daily notes, whole, newest first: what a session starts with. */
+export async function latestNotes(
+  ctx: Owned,
+  n: number,
+): Promise<{ path: string; content: string }[]> {
+  return await rest<{ path: string; content: string }[]>(
+    ctx,
+    `/memory_files?${mine(ctx)}&path=like.${enc("memory/*")}&select=path,content&order=path.desc&limit=${n}`,
+  );
 }
 
 // --- A conversation's section of its day's note ------------------------------------------

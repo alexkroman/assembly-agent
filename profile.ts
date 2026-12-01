@@ -41,7 +41,8 @@ export function sessionOwner(ctx: ToolContext): Owned | ToolFailure {
 }
 
 const enc = encodeURIComponent;
-const mine = (ctx: Owned) => `client_id=eq.${enc(ctx.clientId)}`;
+/** The PostgREST filter that scopes a query to `ctx`'s user. Every per-user query uses it. */
+export const mine = (ctx: Owned) => `client_id=eq.${enc(ctx.clientId)}`;
 
 /** The fields a person can set, and what each is for (shown to the model). */
 export const PROFILE_FIELDS = {
@@ -102,7 +103,6 @@ export async function writeProfile(
   if (cleared.length) {
     await rest(ctx, `/profile?${mine(ctx)}&key=in.(${cleared.join(",")})`, { method: "DELETE" });
   }
-  await readProfile(ctx);
 }
 
 /** The failure a tool returns when a field it needs is not saved: it tells the model to ask. */

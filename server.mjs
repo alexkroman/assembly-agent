@@ -34,24 +34,35 @@ export async function createServer({
   if (!(signIn || devLogin)) {
     throw new Error("Sign-in needs SUPABASE_URL and SUPABASE_ANON_KEY (see README: Sign in)");
   }
-  const auth = createAuth({ sessions, oauth: signIn, publicUrl: env.PUBLIC_URL, devLogin });
+  const auth = createAuth({
+    sessions,
+    oauth: signIn,
+    publicUrl: env.PUBLIC_URL,
+    devLogin,
+    onSignIn: saveSignInEmail(env),
+  });
   const inner = agent ?? (await createProjectServer({ cwd })).node;
 
   const server = http.createServer((req, res) => {
     // Nothing a request carries may take the process down: a throw here would be an
     // unhandled rejection, which ends a Node process.
-    handleRequest(req, res).catch((err) => {
+    let url;
+    try {
+      url = new URL(req.url ?? "/", "http://x");
+    } catch {
+      res.writeHead(400, { "content-type": "application/json" });
+      return res.end('{"error":"bad request"}');
+    }
+    handleRequest(req, res, url).catch((err) => {
       console.error("request error", err);
       // Mid-response, a body can't be fixed up: drop the connection instead.
       if (res.headersSent) return res.destroy();
-      const bad = err instanceof TypeError; // new URL() on a malformed path
-      res.writeHead(bad ? 400 : 500, { "content-type": "application/json" });
-      res.end(bad ? '{"error":"bad request"}' : '{"error":"server error"}');
+      res.writeHead(500, { "content-type": "application/json" });
+      res.end('{"error":"server error"}');
     });
   });
 
-  async function handleRequest(req, res) {
-    const url = new URL(req.url ?? "/", "http://x");
+  async function handleRequest(req, res, url) {
     try {
       if (await auth.handle(req, res, url)) return;
     } catch (err) {
@@ -105,6 +116,31 @@ export async function createServer({
   });
 
   return { server, host };
+}
+
+/**
+ * On sign-in, keep the AssemblyAI account's email as the user's profile email unless one
+ * is saved: it is where "email me" sends (email.ts), and no page asks for it. Needs the
+ * agent's Supabase secret key; without it, nothing is saved.
+ */
+function saveSignInEmail(env) {
+  const url = env.SUPABASE_URL?.replace(/\/+$/, "");
+  const key = env.SUPABASE_SECRET_KEY;
+  if (!(url && key)) return;
+  return async ({ tenant, email }) => {
+    if (!email) return;
+    const res = await fetch(`${url}/rest/v1/profile?on_conflict=client_id,key`, {
+      method: "POST",
+      headers: {
+        apikey: key,
+        authorization: `Bearer ${key}`,
+        "content-type": "application/json",
+        prefer: "resolution=ignore-duplicates,return=minimal",
+      },
+      body: JSON.stringify({ client_id: tenant, key: "email", value: email.toLowerCase() }),
+    });
+    if (!res.ok) throw new Error(`profile email not saved: ${res.status}`);
+  };
 }
 
 if (import.meta.main) {

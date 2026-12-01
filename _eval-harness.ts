@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
 import type { EvalSession, EvalWorkflows } from "@alexkroman1/aai-runtime/eval";
 import { evalNetwork } from "@alexkroman1/aai-runtime/testing/vitest";
+import { dailyPath } from "./memory.ts";
+import PER_USER_TABLES from "./supabase/per-user-tables.json" with { type: "json" };
 import { isReadAction } from "./workflows/app-job.ts";
 
 // Shared by agent.eval.test.ts: the eval tenant, the REAL hosted Supabase it is seeded
@@ -15,19 +18,15 @@ import { isReadAction } from "./workflows/app-job.ts";
 // and cleanup are the harness's, not the agent's, and must not appear in its log.
 const realFetch = globalThis.fetch.bind(globalThis);
 
-function dotenv(): Record<string, string> {
+/** A dotenv file, parsed by Node (quotes, `export`, comments); {} when it's missing. */
+function envFile(name: string): Record<string, string> {
   try {
-    return Object.fromEntries(
-      readFileSync(new URL("./.env", import.meta.url), "utf8")
-        .split("\n")
-        .filter((l) => /^[A-Z_][A-Z0-9_]*=/.test(l))
-        .map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]),
-    );
+    return parseEnv(readFileSync(new URL(name, import.meta.url), "utf8")) as Record<string, string>;
   } catch {
     return {};
   }
 }
-const env = { ...dotenv(), ...process.env } as Record<string, string | undefined>;
+const env = { ...envFile("./.env"), ...process.env } as Record<string, string | undefined>;
 
 /**
  * The agent's env, as `aai dev` would build it: every name `.env.example` declares, with
@@ -35,10 +34,8 @@ const env = { ...dotenv(), ...process.env } as Record<string, string | undefined
  * credentials, so a suite whose tools read Supabase passes the rest itself.
  */
 export const AGENT_ENV: Record<string, string> = Object.fromEntries(
-  readFileSync(new URL("./.env.example", import.meta.url), "utf8")
-    .split("\n")
-    .map((l) => l.match(/^([A-Z_][A-Z0-9_]*)=/)?.[1])
-    .filter((k): k is string => Boolean(k && env[k]))
+  Object.keys(envFile("./.env.example"))
+    .filter((k) => env[k])
     .map((k) => [k, env[k] as string]),
 );
 export const SUPABASE_URL = (env.SUPABASE_URL ?? "").replace(/\/+$/, "");
@@ -101,15 +98,8 @@ export async function readProfile(): Promise<Record<string, string>> {
 
 /** Every row the eval tenant wrote, everywhere. */
 export async function cleanup(): Promise<void> {
-  for (const table of [
-    "memory_files",
-    "memory_sessions",
-    "profile",
-    "phone_verification",
-    "calls",
-    "composio_sessions",
-    "app_watches",
-  ]) {
+  // The same list the tenancy guard checks (scripts/guards.mjs), so a new table is both.
+  for (const table of PER_USER_TABLES) {
     await db(`/${table}?${mine}`, { method: "DELETE" }).catch((err: unknown) =>
       console.warn(`cleanup ${table}: ${String(err)}`),
     );
@@ -195,7 +185,7 @@ export async function finish(session: EvalSession, workflows: EvalWorkflows | un
   return (await workflows?.settleAll({ timeoutMs: 240_000 })) ?? [];
 }
 
-/** Today's daily note path, as the agent names it (memory.ts dailyPath, server zone). */
+/** Today's daily note path, as the agent names it. */
 export function todayNote(at = new Date()): string {
-  return `memory/${at.toLocaleDateString("en-CA")}.md`;
+  return dailyPath(at);
 }

@@ -4,11 +4,8 @@
 # working directory name when running `supabase init`.
 project_id = "assembly-agent"
 
-# The speaker agent's local database: the household profile and the compacted
-# conversation history (migrations/), and the database and upload
-# bucket `aai dev` keeps durable runs in (it creates those tables itself). Ports are the
-# CLI defaults + 1000 (554xx, not 543xx) so this stack runs beside the SDK repo's
-# own `aai-platform` stack. `make supabase` starts it; see supabase/README.md.
+# assembly-agent's local Supabase stack (`supabase start`); the hosted project is the
+# one deployed. Schema: migrations/.
 
 [api]
 enabled = true
@@ -384,7 +381,7 @@ authorization_url_path = "/oauth/consent"
 allow_dynamic_registration = false
 
 [edge_runtime]
-# No functions: memory is on the mem0 platform (agent/memory.ts).
+# No functions: memory is Markdown files in the memory_files table (memory.ts).
 enabled = false
 # Supported request policies: `oneshot`, `per_worker`.
 # `per_worker` (default) — enables hot reload during local development.
