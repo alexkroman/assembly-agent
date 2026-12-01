@@ -71,7 +71,6 @@ describe("the agent", () => {
       "google_places",
       "calculate",
       "visit_webpage",
-      "run_code",
     ]);
   });
 
@@ -113,13 +112,14 @@ describe("the agent", () => {
       "brave_search",
       "calculate",
       "open_meteo",
-      "run_code",
+      "remember",
       "text_me",
       "visit_webpage",
     ]);
     const named = new Set(prompt.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? []);
     // Words the prompt quotes from tool inputs and results, not tool names.
-    for (const word of ["in_seconds", "read_back", "say_if_not_said"]) named.delete(word);
+    for (const word of ["about_them", "in_seconds", "read_back", "say_if_not_said"])
+      named.delete(word);
     // The scan above only sees snake_case; these are named by a single word.
     for (const word of ["pollen", "stop"]) {
       expect(prompt).toMatch(new RegExp(`\\b${word}\\b`));
@@ -136,13 +136,13 @@ describe("the agent", () => {
     // No texting mid-conversation: there is no text_me.
     expect(prompt).toContain("call text_me right away");
     // Calls and app writes are the two things that act in the world: both wait for a yes.
-    expect(prompt).toContain("call place_call only after\na clear yes");
-    expect(prompt).toContain("Never place a\ncall they did not just approve");
+    expect(prompt).toMatch(/call place_call only after\s+a clear yes/);
+    expect(prompt).toMatch(/Never place a\s+call they did not just approve/);
     expect(prompt).toMatch(/a\s+post, a booking, a purchase, a deletion or a change/);
     expect(prompt).toMatch(/wait for a yes,\s+and do not call\s+app_task yet/);
     // …and a read never waits, texted or not: asking first made "text me what you find" stall.
     expect(prompt).toMatch(/Reading, searching or summarizing their accounts never needs a yes/);
-    expect(prompt).toMatch(/call the stop\s+tool and say nothing at all/);
+    expect(prompt).toMatch(/call the stop\s+tool\s+and\s+say\s+nothing\s+at\s+all/);
   });
 
   test("its workflows are the shared.ts definitions the tools start", () => {

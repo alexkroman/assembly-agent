@@ -17,7 +17,8 @@ export const TEXT_HANDOFF_LINE = "On it. I'll text it to you when it's done.";
 export default tool({
   description:
     "Do anything in their own apps (email, calendar, Slack, documents, tasks, notes and " +
-    "more): look something up, summarize, send, create, update, or tell them later when " +
+    "more; never your own memory or past conversations with them, which is " +
+    "read_memory_file): look something up, summarize, send, create, update, or tell them later when " +
     "something happens (e.g. 'tell me when Sam emails'). It runs in the background and " +
     "the speaker says the answer when it's done, usually within a minute. Call it, then " +
     "say only the say_if_not_said line it returns, nothing more. Reading, searching or " +

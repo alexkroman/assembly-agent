@@ -13,6 +13,7 @@ import {
   describeEval,
   evalRunOf,
   expectCalled,
+  lastToolResultIn,
   toolArgsIn,
   toolResultIn,
 } from "@alexkroman1/aai-runtime/testing/vitest";
@@ -159,7 +160,8 @@ describeEval(
       async ({ session, workflows }) => {
         const turn = await session.say("What is 17.5 percent of 2,340? Use the calculator.");
         expectCalled(turn, builtinTool("calculate"));
-        expect(JSON.stringify(toolResultIn(turn.toolCalls, builtinTool("calculate")))).toMatch(
+        // A model may fix a malformed expression and retry: the settled result counts.
+        expect(JSON.stringify(lastToolResultIn(turn.toolCalls, builtinTool("calculate")))).toMatch(
           /409\.5/,
         );
         expect(turn.text).toMatch(/409|four hundred (and )?nine/i);
@@ -218,6 +220,25 @@ describeEval(
         expectCalled(turn, remember);
         expect(toolArgsIn(turn.toolCalls, remember)[0]).toMatchObject({ about_them: true });
         expect(await readFile("USER.md")).toMatch(/nurse/i);
+        await finish(session, workflows);
+        await reset("memory_files", "memory_sessions");
+      },
+      LIVE,
+    );
+
+    test(
+      "a lasting fact said in passing is written right away, a one-off request is not",
+      async ({ session, workflows }) => {
+        // No "remember": the fact comes up while they ask for something else.
+        const turn = await session.say(
+          "I'm vegetarian, so what's a good quick dinner I could make tonight?",
+        );
+        expectCalled(turn, remember);
+        const memory = `${await readFile("USER.md")}\n${await readFile("MEMORY.md")}`;
+        expect(memory).toMatch(/vegetarian/i);
+        // Written before the session ended: the dream has not run yet.
+        const quick = await session.say("And what's 15 percent of 80?");
+        expect(quick.toolCalls.map((c) => c.name)).not.toContain("remember");
         await finish(session, workflows);
         await reset("memory_files", "memory_sessions");
       },

@@ -8,8 +8,9 @@ import { sessionOwner } from "../profile.ts";
 // an older day's note is listed there by path and read here when it would help.
 export default tool({
   description:
-    "Read one of your memory files, usually an older daily note listed at the start, " +
-    "e.g. memory/2026-11-03.md, when they ask about something from that day.",
+    "Read one of your memory files: usually an older daily note listed at the start, " +
+    "e.g. memory/2026-11-03.md, when they ask what you talked about or what they asked " +
+    "you on that day ('what recipe did I ask you about on November 3rd?').",
   inputSchema: z.object({
     path: z.string().max(40).describe("e.g. 'memory/2026-11-03.md' or 'MEMORY.md'"),
   }),

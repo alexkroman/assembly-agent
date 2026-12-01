@@ -85,13 +85,14 @@ const mcpTools = Object.fromEntries(
 describe("the appJob worker", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  test("has Composio's MCP tools, the watch tools and run_code", () => {
+  test("has Composio's MCP tools and the watch tools, and no run_code", () => {
     const w = worker("kitchen", mcpTools, { confirmed: true });
     expect(Object.keys(w.tools ?? {}).sort()).toEqual(
       [...Object.keys(mcpTools), "find_app_trigger", "stop_watching", "watch_app"].sort(),
     );
     expect(Object.keys(mcpTools)).toContain("mcp_composio_composio_search_tools");
-    expect(w.builtinTools).toEqual(["run_code"]);
+    // run_code needs a Deno sandbox a plain deploy lacks: never offered.
+    expect(w.builtinTools ?? []).toEqual([]);
   });
 
   test("work connects Composio for this speaker and hands its tools to the worker", async () => {

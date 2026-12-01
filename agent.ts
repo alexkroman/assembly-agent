@@ -23,7 +23,8 @@ export default agent({
   // Host-side tools, enabled by name. Setting this REPLACES the default
   // (`["think"]`), so `think` is listed to keep it. `open_meteo`, `calculate`
   // and `visit_webpage` are keyless; the rest read their keys from `.env`.
-  // No `text_me`: it can only text the server owner's number, and every user shares this
+  // No `run_code`: it runs only in a Deno sandbox (AAI_RUN_CODE=deno), which a plain
+  // Node deploy doesn't have, so every call was a refusal. No `text_me`: it can only text the server owner's number, and every user shares this
   // server. Texts go to the user's own verified phone, from a run (workflows/text.ts).
   // "near me" and "the weather" mean the user's saved home_address (context.ts).
   builtinTools: [
@@ -33,10 +34,6 @@ export default agent({
     "google_places",
     "calculate",
     "visit_webpage",
-    // Model-written JavaScript, run in a zero-permission Deno sandbox (no network, files,
-    // env or subprocesses; 5 s): `make agent` sets AAI_RUN_CODE=deno. Without it the
-    // SDK refuses every call rather than run the code in this process.
-    "run_code",
   ],
   // Reminders (tools/remind_me.ts): a durable run per reminder that sleeps until it is due
   // and pushes the spoken reminder to the speaker's inbox socket. Under `aai dev` without a

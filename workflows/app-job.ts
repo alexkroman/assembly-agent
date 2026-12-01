@@ -84,9 +84,7 @@ const WORKBENCH = mcpToolName("composio", "COMPOSIO_REMOTE_WORKBENCH");
 function workerSystem(confirmed: boolean, watch = confirmed): string {
   const tools =
     `through Composio. ${SEARCH} finds the ready-made tools for what you need; ` +
-    `${SCHEMAS} gives a tool's full inputs; ${EXECUTE} runs one or more of them. ` +
-    "run_code runs JavaScript locally with no network, for arithmetic or reshaping what " +
-    "you already have. ";
+    `${SCHEMAS} gives a tool's full inputs; ${EXECUTE} runs one or more of them. `;
   const writes = confirmed
     ? `For anything big (many emails, events, rows or pages) use ${WORKBENCH}: Python in a ` +
       "sandbox where run_composio_tool(tool_slug, arguments) runs any tool and returns its " +
@@ -183,9 +181,6 @@ export function worker(
     systemPrompt: workerSystem(confirmed, canWatch),
     expectedOutput: "The answer to the task, complete, in plain prose.",
     maxSteps: WORK_BUDGET,
-    // Local arithmetic and reshaping on what the tools returned, in the same zero-permission
-    // Deno sandbox the speaker's run_code uses (AAI_RUN_CODE=deno under `make agent`).
-    builtinTools: ["run_code"],
     tools: {
       // Composio's meta tools on the user's background session (stepMcp in `work`).
       ...tools,
