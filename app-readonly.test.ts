@@ -70,6 +70,13 @@ test("reads go through untouched", async () => {
     "GOOGLECALENDAR_FIND_EVENT",
     "NOTION_SEARCH_PAGES",
     "GITHUB_GET_A_REPOSITORY",
+    "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID",
+    "MICROSOFT_TEAMS_LIST_CHATS",
+    // Noun first: Google Calendar's own names.
+    "GOOGLECALENDAR_EVENTS_LIST",
+    "GOOGLECALENDAR_EVENTS_LIST_ALL_CALENDARS",
+    "GOOGLECALENDAR_LIST_CALENDARS",
+    "GOOGLECALENDAR_FIND_FREE_SLOTS",
   ]) {
     expect(isReadAction(slug), slug).toBe(true);
   }
@@ -79,6 +86,8 @@ test("reads go through untouched", async () => {
     "SLACK_LIST_AND_DELETE_MESSAGES",
     "BROWSERLESS_FETCH_URL",
     "SUPABASE_QUERY_DATABASE",
+    "GOOGLECALENDAR_EVENTS_DELETE",
+    "GOOGLECALENDAR_EVENTS_LIST_AND_DELETE",
     "COMPOSIO_SEARCH_TOOLS",
     "GITHUB_GET_AND_SEND",
     "FIRECRAWL_SEARCH",

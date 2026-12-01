@@ -398,7 +398,9 @@ export function isReadAction(slug: unknown): boolean {
     .slice(toolkit.length + 1)
     .split("_")
     .filter(Boolean);
-  if (!READ_VERBS.has(words[0] ?? "")) return false;
+  // The verb is not always first: GMAIL_FETCH_EMAILS, but GOOGLECALENDAR_EVENTS_LIST.
+  // A read verb anywhere, and no change or network word anywhere.
+  if (!words.some((w) => READ_VERBS.has(w))) return false;
   return words.every((w) => !UNSAFE_WORDS.has(w));
 }
 
