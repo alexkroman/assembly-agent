@@ -169,6 +169,7 @@ describe("the agent", () => {
       "GET /watches",
       "POST /apps/:app/connect",
       "POST /composio/webhook",
+      "POST /say",
       "PUT /memory/file",
       "PUT /profile",
       "PUT /timezone",

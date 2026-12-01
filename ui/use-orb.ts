@@ -1,4 +1,4 @@
-import { useEvent, useInbox, useSession } from "@alexkroman1/aai-ui";
+import { routeFetch, useEvent, useInbox, useSession, useSessionId } from "@alexkroman1/aai-ui";
 import { useCallback, useEffect } from "react";
 import { locationBeforeLive } from "./location.ts";
 import { isTyping } from "./sheet.ts";
@@ -19,9 +19,27 @@ export function useOrb() {
   const session = useSession();
   const live = session.running;
 
-  // Reminders and finished research jobs arrive here after a session ends, and play
-  // aloud. Busy (held back for later) while live, so they never talk over a reply.
-  const inbox = useInbox();
+  // Reminders and finished jobs (calendar answers, research) arrive on the inbox. Off:
+  // played aloud. LIVE: handed to the live agent (POST /api/say), which says it in the
+  // conversation and remembers it. Held back only while the agent is mid-reply.
+  const sessionId = useSessionId();
+  const inbox = useInbox({
+    busy: () =>
+      session.running &&
+      (session.state === "speaking" ||
+        session.state === "thinking" ||
+        session.state === "connecting"),
+    play: !session.running,
+    onNotice: (notice) => {
+      const said = notice.data?.said;
+      if (!(session.running && sessionId) || typeof said !== "string" || !said.trim()) return;
+      void routeFetch<{ said: boolean }>("POST", "/say", { sessionId, text: said })
+        .then((r) => {
+          if (!r.said) console.warn("notice not said in the live session", notice.id);
+        })
+        .catch((err: unknown) => console.warn("notice not said in the live session", err));
+    },
+  });
   const { stopPlayback } = inbox;
 
   const toggle = useCallback(async () => {

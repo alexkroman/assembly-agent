@@ -101,6 +101,25 @@ async function profileView(ctx: RouteContext, clientId: string) {
 
 export const routes: Record<string, RouteHandler> = {
   // --- The profile: the one address everything uses --------------------------
+  // A finished job's answer (or a due reminder), said INSIDE their live conversation:
+  // the page hands over a notice that arrived while the orb was live (ui/use-orb.ts), and
+  // the live agent says it verbatim and keeps it in the history, so "move it to four"
+  // works next. Only into one of THIS user's own sessions: ctx.speech reaches a call only
+  // for the request's own ?client= (forced by server.mjs), and the id is checked against
+  // their transcript too.
+  "POST /say": route({
+    body: z.object({ sessionId: z.string().max(100), text: z.string().trim().min(1).max(2000) }),
+    requireClient: true,
+    handler: async ({ body, clientId }, ctx) => {
+      const { sessions } = await ctx.clientTranscript(clientId);
+      if (!sessions.some((s) => s.sessionId === body.sessionId)) return { said: false };
+      const speech = ctx.speech(body.sessionId);
+      if (!speech) return { said: false };
+      speech.say(body.text);
+      return { said: true };
+    },
+  }),
+
   // The page's browser zone, sent on every load (client.tsx): what "at five" and "now"
   // mean for this user (local-time.ts). Written only when it changed.
   "PUT /timezone": route({
