@@ -214,23 +214,88 @@ export const READ_VERBS = new Set([
   "SEARCH",
   "FIND",
   "READ",
-  "QUERY",
   "RETRIEVE",
   "LOOKUP",
   "DESCRIBE",
   "VIEW",
   "COUNT",
-  "CHECK",
   "SHOW",
   "BROWSE",
 ]);
 
-/** Whether a Composio action slug only reads: its action words include a read verb and no other verb. */
+/**
+ * Words that make an action unsafe for an unconfirmed job wherever they appear in its
+ * slug: a change (SLACK_LIST_AND_DELETE…), or a way to send data out or run something
+ * (BROWSERLESS_FETCH_URL, *_HTTP_REQUEST, SUPABASE_RUN_SQL…), which an injected
+ * instruction could use to exfiltrate what the worker read.
+ */
+const UNSAFE_WORDS = new Set([
+  "SEND",
+  "REPLY",
+  "FORWARD",
+  "POST",
+  "CREATE",
+  "ADD",
+  "INSERT",
+  "UPDATE",
+  "PATCH",
+  "EDIT",
+  "MODIFY",
+  "SET",
+  "DELETE",
+  "REMOVE",
+  "TRASH",
+  "ARCHIVE",
+  "MOVE",
+  "INVITE",
+  "SHARE",
+  "UPLOAD",
+  "BOOK",
+  "CANCEL",
+  "ACCEPT",
+  "DECLINE",
+  "PUBLISH",
+  "MERGE",
+  "CLOSE",
+  "REOPEN",
+  "ASSIGN",
+  "STAR",
+  "LABEL",
+  "MARK",
+  "AND",
+  "OR",
+  "THEN",
+  "URL",
+  "URLS",
+  "HTTP",
+  "HTTPS",
+  "PROXY",
+  "REQUEST",
+  "WEBHOOK",
+  "CURL",
+  "EXECUTE",
+  "EXEC",
+  "RUN",
+  "SQL",
+  "QUERY",
+  "SCRIPT",
+  "CODE",
+  "INVOKE",
+  "CALL",
+  "TRIGGER",
+]);
+
+/**
+ * Whether a Composio action slug only reads: TOOLKIT_VERB_OBJECT with a read verb second,
+ * no unsafe word anywhere, and not one of Composio's own meta tools. Anything else —
+ * including a toolkit whose name has an underscore — fails closed.
+ */
 export function isReadAction(slug: unknown): boolean {
   if (typeof slug !== "string") return false;
   const words = slug.trim().toUpperCase().split("_").filter(Boolean);
-  // TOOLKIT_VERB_OBJECT…: the verb is the first word after the toolkit name.
-  return words.length >= 2 && READ_VERBS.has(words[1] ?? "");
+  if (words.length < 2 || words[0] === "COMPOSIO") return false;
+  if (!READ_VERBS.has(words[1] ?? "")) return false;
+  return words.every((w) => !UNSAFE_WORDS.has(w));
 }
 
 /**

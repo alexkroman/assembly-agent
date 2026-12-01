@@ -58,10 +58,25 @@ test("reads go through untouched", async () => {
     tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }, { tool_slug: "slack_list_channels" }],
   };
   expect(await run(tools[EXECUTE], args)).toEqual({ ok: true });
-  for (const slug of ["GOOGLECALENDAR_FIND_EVENT", "NOTION_SEARCH_PAGES", "GITHUB_GET_REPO"]) {
+  for (const slug of [
+    "GOOGLECALENDAR_FIND_EVENT",
+    "NOTION_SEARCH_PAGES",
+    "GITHUB_GET_A_REPOSITORY",
+  ]) {
     expect(isReadAction(slug), slug).toBe(true);
   }
-  for (const slug of ["GMAIL_REPLY_TO_THREAD", "SLACK_POST_MESSAGE", "X", 42, null]) {
+  for (const slug of [
+    "GMAIL_REPLY_TO_THREAD",
+    "SLACK_POST_MESSAGE",
+    "SLACK_LIST_AND_DELETE_MESSAGES",
+    "BROWSERLESS_FETCH_URL",
+    "SUPABASE_QUERY_DATABASE",
+    "COMPOSIO_SEARCH_TOOLS",
+    "GITHUB_GET_AND_SEND",
+    "X",
+    42,
+    null,
+  ]) {
     expect(isReadAction(slug), String(slug)).toBe(false);
   }
 });
