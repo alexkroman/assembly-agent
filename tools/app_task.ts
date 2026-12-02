@@ -26,8 +26,10 @@ export default tool({
     "straight away. Before an email or message to someone else, a post, booking, " +
     "purchase, deletion or change, say exactly what you'll do and call this only after " +
     "they say yes, with confirmed: true. To watch for something ('tell me when Sam " +
-    "emails'), set watch: true, not confirmed. 'Email me the answer' " +
-    "needs no yes: set email_me: true and leave confirmed out. A Slack DM or other " +
+    "emails'), set watch: true, not confirmed. 'Email me the answer' to a task on " +
+    "their apps needs no yes: set email_me: true and leave confirmed out. To email them " +
+    "something you already have (a note they dictated, what you just found), call " +
+    "email_me instead: that needs no app task. A Slack DM or other " +
     "message to themselves is a send like any other: say it and confirm it first. " +
     "text is only for an SMS: set it to true when they asked to " +
     "be texted the answer (writing 'text me' in the task sends nothing); otherwise never " +
@@ -58,7 +60,10 @@ export default tool({
     email_me: z
       .boolean()
       .optional()
-      .describe("true when they asked for the answer by email ('email me the summary')"),
+      .describe(
+        "true when they asked for this task's answer by email ('email me the summary of " +
+          "my unread mail'). Not for a note or text to email: that is the email_me tool.",
+      ),
     text: z
       .boolean()
       .optional()

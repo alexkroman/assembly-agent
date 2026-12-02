@@ -11,8 +11,9 @@ import { emailResult } from "../shared.ts";
 export default tool({
   description:
     "Email something to their own saved address (the email they signed in with, never " +
-    "chosen here): search results with links, a recipe, directions, a list, anything too " +
-    "long to say or with links a text can't carry. Offer first (\"Want me to email you " +
+    "chosen here): a note they dictate ('email me a note that…'), search results with " +
+    "links, a recipe, directions, a list, anything too long to say or with links a text " +
+    "can't carry. Use this, not app_task, for anything you can write yourself. Offer first (\"Want me to email you " +
     "that?\") and send when they agree or ask to be emailed; then just say it's on its " +
     "way. The speaker tells them if it couldn't be sent.",
   inputSchema: z.object({
