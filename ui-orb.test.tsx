@@ -9,7 +9,6 @@ import { userEvent } from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { called, ui } from "./test-ui-session.ts";
 import { ORB_CSS, Orb } from "./ui/orb.tsx";
-import { START_CHIME_MS } from "./ui/sounds.ts";
 
 vi.mock(import("@alexkroman1/aai-ui"), async (original) => ({
   ...(await original()),
@@ -58,8 +57,6 @@ describe("the orb", () => {
     expect(orb().getAttribute("aria-label")).toBe("Start talking");
     expect(orb().getAttribute("aria-pressed")).toBe("false");
     await userEvent.click(orb());
-    // The session opens once the start chime has finished (ui/sounds.ts).
-    await act(() => new Promise((r) => setTimeout(r, START_CHIME_MS + 10)));
     expect(called("start")).toBe(1);
   });
 

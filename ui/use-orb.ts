@@ -44,18 +44,16 @@ export function useOrb() {
   const { stopPlayback } = inbox;
 
   const toggle = useCallback(async () => {
-    // The chimes never overlap the session opening or closing, which reconfigures iOS
-    // output and clicks a chime mid-play (ui/sounds.ts): off goes quiet first and chimes
-    // after, on chimes first and connects after.
     if (session.running) {
+      playStop();
       session.disconnect();
-      void playStop();
       return;
     }
     stopPlayback();
+    playStart();
     // First time: the browser asks to share location, and this connect waits for the
-    // answer so it already carries it (ui/location.ts). Later: no wait, beyond the chime.
-    await Promise.all([playStart(), locationBeforeLive()]);
+    // answer so it already carries it (ui/location.ts). Later: no wait.
+    await locationBeforeLive();
     if (session.started) session.toggle();
     else session.start();
   }, [session, stopPlayback]);
@@ -64,9 +62,8 @@ export function useOrb() {
   useEvent("stop", () => {
     stopPlayback();
     session.cancel();
-    const wasLive = session.running;
+    if (session.running) playStop();
     session.disconnect();
-    if (wasLive) void playStop();
   });
 
   // Space toggles too, like the orb.

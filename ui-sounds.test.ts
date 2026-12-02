@@ -43,35 +43,10 @@ test("each press plays its own chime from the start", async () => {
   const [start, stop] = FakeAudio.made;
   if (!(start && stop)) throw new Error("chimes not loaded");
   start.currentTime = 1.2;
-  void sounds.playStart();
+  sounds.playStart();
   expect([start.plays, start.currentTime, stop.plays]).toEqual([1, 0, 0]);
-  await sounds.playStop();
+  sounds.playStop();
   expect(stop.plays).toBe(1);
-});
-
-test("the start chime resolves once it has run, the stop chime plays only after a settle", async () => {
-  vi.useFakeTimers();
-  try {
-    vi.stubGlobal("Audio", FakeAudio);
-    const sounds = await load();
-    const stop = FakeAudio.made[1];
-    if (!stop) throw new Error("chime not loaded");
-    let started = false;
-    void sounds.playStart().then(() => {
-      started = true;
-    });
-    await vi.advanceTimersByTimeAsync(sounds.START_CHIME_MS - 1);
-    expect(started).toBe(false);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(started).toBe(true);
-    void sounds.playStop();
-    await vi.advanceTimersByTimeAsync(sounds.STOP_SETTLE_MS - 1);
-    expect(stop.plays).toBe(0);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(stop.plays).toBe(1);
-  } finally {
-    vi.useRealTimers();
-  }
 });
 
 test("a chime the browser refuses to play is swallowed", async () => {
@@ -90,7 +65,10 @@ test("with no Audio at all (a headless render) pressing is silent", async () => 
   vi.stubGlobal("Audio", undefined);
   const sounds = await load();
   expect(FakeAudio.made).toEqual([]);
-  await expect(Promise.all([sounds.playStart(), sounds.playStop()])).resolves.toBeDefined();
+  expect(() => {
+    sounds.playStart();
+    sounds.playStop();
+  }).not.toThrow();
 });
 
 test("on iOS Safari the audio session is pinned to play-and-record when the page loads", async () => {
