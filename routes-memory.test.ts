@@ -40,7 +40,14 @@ describe("GET /memory", () => {
     const out = await callRoute("GET /memory", { clientId: "u_me" }, ctx);
     expect(out).toMatchObject({ purposes: FILE_PURPOSE });
     const paths = (out as { files: { path: string }[] }).files.map((f) => f.path);
-    expect(paths).toEqual(["SOUL.md", "IDENTITY.md", "USER.md", "MEMORY.md", DAY]);
+    expect(paths).toEqual([
+      "SOUL.md",
+      "IDENTITY.md",
+      "USER.md",
+      "MEMORY.md",
+      "NOTIFICATIONS.md",
+      DAY,
+    ]);
   });
 });
 

@@ -7,11 +7,10 @@ import {
 import {
   installStubClientInbox,
   installStubFetchRoutes,
-  installStubGateway,
   installStubSpeech,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { dailyPath, MAX_DAILY_CHARS, MAX_ROUTINE_CHARS } from "./memory.ts";
+import { DEFAULT_CONTENT, dailyPath, MAX_DAILY_CHARS, MAX_ROUTINE_CHARS } from "./memory.ts";
 import { MAX_ROUTINES } from "./routines.ts";
 import { installFakeSupabase, profileRows, stubSupabaseEnv } from "./test-supabase.ts";
 import { appEventFlow, JUDGE_SYSTEM, judge } from "./workflows/app-event.ts";
@@ -262,7 +261,8 @@ describe("a watched app's event", () => {
   };
 
   test("the judge is asked with what they wanted and the event, under its own rules", async () => {
-    const calls = installStubGateway('{"tell":true,"say":"Sam emailed about dinner."}');
+    // No NOTIFICATIONS.md written: the prompt is the request and the event, nothing more.
+    const { gateway: calls } = world({}, ['{"tell":true,"say":"Sam emailed about dinner."}']);
     expect(await judge(input)).toEqual({ tell: true, say: "Sam emailed about dinner." });
     expect(calls[0]?.system).toContain(JUDGE_SYSTEM);
     expect(calls[0]?.prompt).toBe(
@@ -270,8 +270,38 @@ describe("a watched app's event", () => {
     );
   });
 
+  test("their notification preferences go to the judge, once they've written any", async () => {
+    const prefs =
+      "# Notifications\n\n## Never tell me about\n\n- Newsletters\n\n## How\n\n- One line\n";
+    const { gateway: calls } = world(
+      { memory_files: [{ client_id: "kitchen", path: "NOTIFICATIONS.md", content: prefs }] },
+      ['{"tell":false,"say":""}'],
+    );
+    expect(await judge(input)).toEqual({ tell: false, say: "" });
+    expect(calls[0]?.prompt).toContain(
+      `Their notification preferences (NOTIFICATIONS.md):\n${prefs.trim()}`,
+    );
+  });
+
+  test("a preferences file that is only its headings says nothing to the judge", async () => {
+    const { gateway: calls } = world(
+      {
+        memory_files: [
+          {
+            client_id: "kitchen",
+            path: "NOTIFICATIONS.md",
+            content: DEFAULT_CONTENT["NOTIFICATIONS.md"],
+          },
+        ],
+      },
+      ['{"tell":true,"say":"Sam emailed."}'],
+    );
+    await judge(input);
+    expect(calls[0]?.prompt).not.toContain("NOTIFICATIONS.md");
+  });
+
   test("a verdict to tell with nothing to say, or garbled, says nothing", async () => {
-    installStubGateway(['{"tell":true,"say":"   "}', '{"tell":"yes","say":42}']);
+    world({}, ['{"tell":true,"say":"   "}', '{"tell":"yes","say":42}']);
     const inbox = installStubClientInbox();
     expect(await appEventFlow(input, createWorkflowContext())).toEqual({ told: false });
     expect(await appEventFlow(input, createWorkflowContext())).toEqual({ told: false });

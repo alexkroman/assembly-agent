@@ -115,9 +115,10 @@ async function newTurns({ clientId, sessionId }: MemorizeInput): Promise<Turns> 
   // A resumed session stays in the note of the day it started.
   const tz = (await readProfile(owned(env, clientId)).catch(() => undefined))?.timezone;
   const day = held?.day ?? dailyPath(startedAt, tz);
-  const messages = (session?.messages ?? []).flatMap((m) =>
+  const spoken = (session?.messages ?? []).flatMap((m) =>
     isSpoken(m.role) && m.text.trim() ? [{ role: m.role, content: m.text, at: m.at }] : [],
   );
+  const messages = withoutForgotten(spoken, session?.tools ?? []);
   const note = held ? (await readFile(owned(env, clientId), day))?.content : undefined;
   const soFar = note ? sessionSection(note, sessionId) : undefined;
   return {
@@ -127,6 +128,39 @@ async function newTurns({ clientId, sessionId }: MemorizeInput): Promise<Turns> 
     ...(soFar ? { soFar } : {}),
     ...(tz ? { tz } : {}),
   };
+}
+
+/**
+ * The conversation without what it asked to forget (tools/forget.ts): every line holding
+ * a quoted word, the request itself (their last line before the call) and the reply
+ * after it, which may name the thing in other words. Otherwise the note, the dream and
+ * the saved lines would write it straight back.
+ */
+export function withoutForgotten(
+  messages: readonly Message[],
+  tools: readonly {
+    name: string | undefined;
+    args?: Readonly<Record<string, unknown>> | undefined;
+    at: number;
+  }[],
+): Message[] {
+  const calls = tools.filter((t) => t.name === "forget");
+  if (!calls.length) return [...messages];
+  const quotes = calls
+    .flatMap((t) => (Array.isArray(t.args?.quotes) ? t.args.quotes : []))
+    .filter((q): q is string => typeof q === "string" && q.trim().length > 0)
+    .map((q) => q.trim().toLowerCase());
+  const drop = new Set<number>();
+  for (const call of calls) {
+    const asked = messages.findLastIndex((m) => m.role === "user" && (m.at ?? 0) <= call.at);
+    if (asked >= 0) drop.add(asked);
+    const reply = messages.findIndex((m) => m.role === "assistant" && (m.at ?? 0) >= call.at);
+    if (reply >= 0) drop.add(reply);
+  }
+  return messages.filter((m, i) => {
+    const text = m.content.toLowerCase();
+    return !(drop.has(i) || quotes.some((q) => text.includes(q)));
+  });
 }
 
 /** Save the turns as searchable lines; only those that know when they were said. */

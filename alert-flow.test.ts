@@ -6,9 +6,14 @@ import {
   installStubStepDelegate,
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
-import { describe, expect, test } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 import { alert } from "./shared.ts";
-import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
+import {
+  installFakeSupabase,
+  profileRows,
+  SUPABASE_ENV,
+  stubSupabaseEnv,
+} from "./test-supabase.ts";
 import alertMe from "./tools/alert_me.ts";
 import { alertFlow } from "./workflows/alert.ts";
 
@@ -30,6 +35,24 @@ function said(inbox: ReturnType<typeof installStubClientInbox>) {
 }
 
 describe("the alert checker", () => {
+  test("is handed their notification preferences when they've written any", async () => {
+    stubSupabaseEnv();
+    const prefs = "# Notifications\n\n## How\n\n- Keep it to one short sentence\n";
+    installFakeSupabase({
+      memory_files: [{ client_id: "u_me", path: "NOTIFICATIONS.md", content: prefs }],
+    });
+    installStubClientInbox();
+    const delegate = installStubStepDelegate({ reply: JSON.stringify({ met: false, say: "" }) });
+    await alertFlow(
+      { clientId: "u_me", condition: "snow", firstCheckAt, days: 1 },
+      createWorkflowContext(),
+    );
+    expect(delegate.calls[0]?.options.context).toContain(
+      `Their notification preferences (NOTIFICATIONS.md):\n${prefs.trim()}`,
+    );
+    vi.unstubAllEnvs();
+  });
+
   test("is told the condition, the local time and where, and a met verdict is said", async () => {
     installStubSpeech({ pcmBytes: 3200 });
     const inbox = installStubClientInbox();
