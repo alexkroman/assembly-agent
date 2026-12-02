@@ -107,7 +107,7 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col bg-aai-bg text-aai-text">
-      <header className="flex items-center justify-between gap-4 px-4 py-3 border-b border-aai-border">
+      <header className="flex items-center justify-between gap-4 px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))] border-b border-aai-border">
         <div className="min-w-0">
           <h2 className="text-base font-semibold">Memory</h2>
           <p className="text-xs opacity-60 truncate">
@@ -248,7 +248,8 @@ function FileBuffer({
           extensions={extensions}
           theme="dark"
           height="100%"
-          style={{ height: "100%", fontSize: 14 }}
+          // 16px: anything smaller and iOS zooms the page when the editor takes focus.
+          style={{ height: "100%", fontSize: 16 }}
           basicSetup={{ lineNumbers: false, foldGutter: false, highlightActiveLine: false }}
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === "s") {
@@ -258,7 +259,7 @@ function FileBuffer({
           }}
         />
       </div>
-      <div className="flex items-center gap-2 border-t border-aai-border px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-t border-aai-border px-3 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <button type="button" className={btn} onClick={() => void save()} disabled={!dirty}>
           Save
         </button>

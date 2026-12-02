@@ -20,7 +20,7 @@ export function AppsSheet({ onClose }: { onClose: () => void }): ReactNode {
         role="dialog"
         aria-modal="true"
         aria-labelledby="apps-title"
-        className="flex flex-col gap-4 w-full max-w-sm h-full p-6 overflow-y-auto bg-aai-surface border-l border-aai-border text-aai-text"
+        className="flex flex-col gap-4 w-full max-w-sm h-full p-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] overflow-y-auto overscroll-contain bg-aai-surface border-l border-aai-border text-aai-text"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between">
@@ -111,7 +111,7 @@ function Apps(): ReactNode {
       </label>
       <input
         id="app-search"
-        className="px-3 py-2 rounded-lg bg-aai-bg border border-aai-border text-sm outline-none focus:border-aai-primary"
+        className="px-3 py-2 rounded-lg bg-aai-bg border border-aai-border text-base sm:text-sm outline-none focus:border-aai-primary"
         value={search}
         placeholder="Find an app to connect, e.g. Gmail"
         autoComplete="off"
