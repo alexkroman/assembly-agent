@@ -1,0 +1,32 @@
+# Every gate check.sh runs (lint, length, escape hatches, tenancy, secrets, types, tests,
+# build, bundle), on every pull request and on main. No secrets are needed: the specs
+# stub every network call, and the live evals (`npm run eval`) stay a local step.
+name: check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The secrets gate reads every tracked file; full history isn't needed.
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: ./check.sh
