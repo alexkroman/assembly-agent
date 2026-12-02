@@ -32,7 +32,14 @@ const LocateResponse = z.object({
 export const locationField = z
   .string()
   .optional()
-  .describe("A city or place name, e.g. 'Austin, TX'. Omit for the caller's home.");
+  .describe(
+    "A city or place name, e.g. 'Austin, TX'. Omit for where they are now (their home " +
+      "when the page shared no location).",
+  );
+
+/** "41.8789,-87.6359" (a browser's fix) as its two numbers; null for a place name. */
+const coordinatePair = (text: string | undefined) =>
+  text?.trim().match(/^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/) ?? null;
 
 export type Located = { latitude: number; longitude: number; place: string };
 
@@ -111,6 +118,11 @@ export async function locate(
   location: string | undefined,
   ctx: ToolContext,
 ): Promise<Located | ToolFailure> {
+  // Coordinates as given: the model may read back the ones the prompt says they are at,
+  // and Places text search refuses a coordinate pair with a 400.
+  const given = coordinatePair(location);
+  if (given)
+    return { latitude: Number(given[1]), longitude: Number(given[2]), place: "those coordinates" };
   if (location) {
     const found = await geocode(location, ctx);
     if (isToolFailure(found)) return found;
@@ -118,7 +130,7 @@ export async function locate(
   }
 
   // Where they are now, when the page shared it (context.ts), before the home address.
-  const live = sessionClientLocation(ctx)?.match(/^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/);
+  const live = coordinatePair(sessionClientLocation(ctx));
   if (live)
     return { latitude: Number(live[1]), longitude: Number(live[2]), place: "where you are" };
 
