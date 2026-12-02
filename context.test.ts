@@ -15,6 +15,36 @@ const files = (entries: Record<string, string>) =>
     ...Object.entries(entries),
   ]);
 
+test("each root file says how full it is, so a nearly full one is tidied in time", () => {
+  const text = renderContext({
+    now,
+    files: files({ "USER.md": `# User\n${"- x\n".repeat(1500)}` }),
+    recent: [],
+    older: [],
+  });
+  expect(text).toMatch(/### USER\.md \([^)]*; 75% full, 6,006 of 8,000 characters\)/);
+});
+
+test("routines: only the index is in the prompt, never their steps", () => {
+  const text = renderContext({
+    now,
+    files: files({}),
+    recent: [],
+    older: [],
+    routines: [
+      {
+        path: "routines/booking-a-restaurant.md",
+        content: "# Booking a restaurant\nWhen: they ask to book a table\n\n1. Ask for a booth.\n",
+      },
+    ],
+  });
+  expect(text).toContain(
+    "- routines/booking-a-restaurant.md: Booking a restaurant (they ask to book a table)",
+  );
+  expect(text).toContain("open it with read_memory_file first");
+  expect(text).not.toContain("Ask for a booth");
+});
+
 test("puts every remembered fact in front of the model, as notes not orders", () => {
   const text = renderContext({
     now,

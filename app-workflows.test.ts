@@ -22,8 +22,11 @@ import { appEventFlow } from "./workflows/app-event.ts";
 import {
   appJobFailure,
   appJobFlow,
+  checkDone,
   emailedLine,
+  recording,
   spokenAnswer,
+  UNVERIFIED_CHANGE,
   work,
   worker,
 } from "./workflows/app-job.ts";
@@ -136,6 +139,64 @@ describe("the appJob worker", () => {
       await work({ task: "email sam I'm late", clientId: "kitchen", confirmed: true });
       expect(Object.keys(delegate.calls[0]?.subagent.tools ?? {})).toEqual(
         expect.arrayContaining(Object.keys(mcpTools)),
+      );
+    } finally {
+      mcp.restore();
+    }
+  });
+});
+
+describe("a confirmed change is checked, not taken on the worker's word", () => {
+  test("DONE with an id the app really returned: the answer, without the bookkeeping line", () => {
+    const seen = ['{"successful":true,"data":{"id":"18c2f9a0b1"}}'];
+    expect(checkDone("Emailed Sam that you're late.\nDONE: 18c2f9a0b1", seen)).toBe(
+      "Emailed Sam that you're late.",
+    );
+  });
+
+  test("an id the apps never returned, or none at all: said to be unconfirmed", () => {
+    const seen = ['{"successful":false,"error":"rate limited"}'];
+    expect(checkDone("Emailed Sam.\nDONE: 18c2f9a0b1", seen)).toBe(
+      `Emailed Sam.\n${UNVERIFIED_CHANGE}`,
+    );
+    expect(checkDone("Emailed Sam.", seen)).toBe(`Emailed Sam.\n${UNVERIFIED_CHANGE}`);
+  });
+
+  test("NOT DONE keeps its reason", () => {
+    expect(checkDone("Tried to post.\nNOT DONE: Slack isn't connected", [])).toBe(
+      "Tried to post.\nIt wasn't done: Slack isn't connected.",
+    );
+  });
+
+  test("recording passes results through and keeps them as text", async () => {
+    const seen: string[] = [];
+    const tools = recording(
+      {
+        t: tool({ description: "t", inputSchema: z.object({}), execute: () => ({ id: "abc123" }) }),
+      },
+      seen,
+    );
+    const run = tools.t?.execute as (a: unknown, c: unknown) => Promise<unknown>;
+    expect(await run({}, {})).toEqual({ id: "abc123" });
+    expect(seen).toEqual(['{"id":"abc123"}']);
+  });
+
+  test("work: a confirmed job whose worker only claims success is said to be unconfirmed", async () => {
+    vi.stubEnv("COMPOSIO_API_KEY", "ak_test");
+    const mcp = stubStepMcp(mcpTools);
+    try {
+      installStubReporter();
+      installStubStepDelegate({ reply: "Sent Sam the email.\nDONE: msg_made_up" });
+      const answer = await work({
+        task: "email sam I'm late",
+        clientId: "kitchen",
+        confirmed: true,
+      });
+      expect(answer).toBe(`Sent Sam the email.\n${UNVERIFIED_CHANGE}`);
+      // A read-only job is not checked: there is no change to prove.
+      installStubStepDelegate({ reply: "You have 3 unread emails." });
+      expect(await work({ task: "unread count", clientId: "kitchen" })).toBe(
+        "You have 3 unread emails.",
       );
     } finally {
       mcp.restore();

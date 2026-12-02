@@ -6,11 +6,13 @@ import {
   deleteFile,
   isMemoryPath,
   listFiles,
+  MemoryFullError,
   MemoryPathError,
   readable,
   readFile,
   readFiles,
   sessionSection,
+  usage,
   withSessionSection,
   writeFile,
 } from "./memory.ts";
@@ -112,10 +114,30 @@ describe("the files", () => {
     expect(db.requests()).toEqual([]);
   });
 
-  test("a file is capped at its limit", async () => {
+  test("a write past the limit is refused and saves nothing (never cut)", async () => {
     const db = installFakeSupabase();
-    await writeFile(sam, "MEMORY.md", "x".repeat(9000));
-    expect(String(db.tables.memory_files?.[0]?.content).length).toBe(8000);
+    await expect(writeFile(sam, "MEMORY.md", "x".repeat(9000))).rejects.toBeInstanceOf(
+      MemoryFullError,
+    );
+    expect(db.tables.memory_files ?? []).toEqual([]);
+    // Exactly at the limit, with the trailing newline every writer adds, still fits.
+    await writeFile(sam, "MEMORY.md", `${"x".repeat(8000)}\n`);
+    expect(db.tables.memory_files).toHaveLength(1);
+  });
+
+  test("appendLine to a full file throws with the file as it is, and the file is unchanged", async () => {
+    const full = `# User\n${"- a fact worth keeping\n".repeat(347)}`;
+    const db = installFakeSupabase({
+      memory_files: [{ client_id: "u_sam", path: "USER.md", content: full }],
+    });
+    const err = await appendLine(sam, "USER.md", "- the newest fact").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(MemoryFullError);
+    expect((err as MemoryFullError).current).toBe(full);
+    expect(db.tables.memory_files?.[0]?.content).toBe(full);
+  });
+
+  test("usage says how full a file is", () => {
+    expect(usage("MEMORY.md", `${"x".repeat(2000)}\n`)).toBe("25% full, 2,000 of 8,000 characters");
   });
 
   test("appendLine adds a bullet after the default of an unwritten file", async () => {

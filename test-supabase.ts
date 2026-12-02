@@ -6,7 +6,7 @@ import type {
 import { installFetchRoutes } from "./test-fetch.ts";
 
 // A tiny in-memory PostgREST for specs: tables as row arrays, the filters this agent
-// uses (eq., in.(…), like. with *), order, limit, upsert on POST and DELETE. Enough to
+// uses (eq., in.(…), like. with *, is.null), order, limit, upsert on POST and DELETE. Enough to
 // run memory.ts, the dream and the tools against real reads and writes, and to check
 // that every request is scoped to one user's client_id.
 
@@ -36,6 +36,7 @@ function matches(row: Row, params: URLSearchParams): boolean {
     const arg = value.slice(dot + 1);
     if (op === "eq" && cell !== arg) return false;
     if (op === "neq" && cell === arg) return false;
+    if (op === "is" && arg === "null" && cell !== "") return false;
     if (op === "in" && !parseList(arg).includes(cell)) return false;
     if (op === "like") {
       const re = new RegExp(`^${arg.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
@@ -43,6 +44,12 @@ function matches(row: Row, params: URLSearchParams): boolean {
     }
   }
   return true;
+}
+
+/** A request header, whatever case it was sent in. */
+function header(req: FetchRouteRequest, name: string): string {
+  const hit = Object.entries(req.headers).find(([k]) => k.toLowerCase() === name);
+  return hit?.[1] ?? "";
 }
 
 export type FakeSupabase = {
@@ -91,8 +98,13 @@ export function installFakeSupabase(
       return { status: 201, body: Array.isArray(body) ? body : [body] };
     }
     if (req.method === "PATCH") {
-      for (const r of rows) if (matches(r, p)) Object.assign(r, req.json as Row);
-      return { status: 204 };
+      const hit = rows.filter((r) => matches(r, p));
+      for (const r of hit) Object.assign(r, req.json as Row);
+      // `prefer: return=representation` answers with the rows it changed (a conditional
+      // update's "did I win?"), as PostgREST does.
+      return /return=representation/i.test(header(req, "prefer"))
+        ? { status: 200, body: hit.map((r) => computed(table, r)) }
+        : { status: 204 };
     }
     if (req.method === "DELETE") {
       tables[table] = rows.filter((r) => !matches(r, p));

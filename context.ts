@@ -8,8 +8,10 @@ import {
   RECENT_DAILY_NOTES,
   readable,
   readFiles,
+  usage,
 } from "./memory.ts";
 import { describeProfile, owned, type Profile, readProfile } from "./profile.ts";
+import { indexLine, listRoutines, type Routine } from "./routines.ts";
 
 /** Conversation this recent is replayed word for word (the SDK's `historySince`). */
 export const VERBATIM_WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -32,11 +34,12 @@ export async function sessionContext(
   if (!ctx.clientId) return { historySince: since };
   const user = owned(ctx, ctx.clientId);
   // ONE wave of reads, all in parallel: this is before the first word of every session.
-  const [profile, notes, core, latest] = await Promise.allSettled([
+  const [profile, notes, core, latest, kept] = await Promise.allSettled([
     readProfile(user),
     dailyNotePaths(user),
     readFiles(user, CORE_FILES),
     latestNotes(user, RECENT_DAILY_NOTES),
+    listRoutines(user),
   ]);
   const value = <T>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : undefined);
   const paths = value(notes) ?? [];
@@ -54,6 +57,7 @@ export async function sessionContext(
     files,
     recent: recent.map((n) => n.path),
     older: paths.slice(RECENT_DAILY_NOTES),
+    routines: value(kept) ?? [],
     live,
   });
   const home = value(profile)?.home_address;
@@ -73,6 +77,8 @@ export function renderContext(parts: {
   files: ReadonlyMap<string, string> | undefined;
   recent: readonly string[];
   older: readonly string[];
+  /** Their routines, whole: only the index of them is rendered. */
+  routines?: readonly Routine[];
   /** The page's live location, "lat,lng", when it shared one. */
   live?: string | undefined;
 }): string {
@@ -100,12 +106,20 @@ export function renderContext(parts: {
     );
     for (const path of CORE_FILES) {
       const body = parts.files.get(path)?.trim();
-      if (body) sections.push(`### ${path} (${FILE_PURPOSE[path]})\n${body}`);
+      // How full it is, so a nearly full file is tidied before a fact won't fit (Hermes).
+      if (body) sections.push(`### ${path} (${FILE_PURPOSE[path]}; ${usage(path, body)})\n${body}`);
     }
     for (const path of parts.recent) {
       const body = parts.files.get(path);
       if (body?.trim()) sections.push(`### ${path}\n${readable(body)}`);
     }
+  }
+  if (parts.files && parts.routines?.length) {
+    sections.push(
+      "### Routines (how they like these done; when a request matches one, open it with " +
+        "read_memory_file first and follow it)\n" +
+        parts.routines.map(indexLine).join("\n"),
+    );
   }
   if (parts.older.length) {
     sections.push(

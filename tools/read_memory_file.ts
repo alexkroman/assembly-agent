@@ -12,7 +12,10 @@ export default tool({
     "e.g. memory/2026-11-03.md, when they ask what you talked about or what they asked " +
     "you on that day ('what recipe did I ask you about on November 3rd?').",
   inputSchema: z.object({
-    path: z.string().max(40).describe("e.g. 'memory/2026-11-03.md' or 'MEMORY.md'"),
+    path: z
+      .string()
+      .max(60)
+      .describe("e.g. 'memory/2026-11-03.md', 'routines/booking-a-table.md' or 'MEMORY.md'"),
   }),
   async execute({ path }, ctx) {
     const me = sessionOwner(ctx);

@@ -10,12 +10,15 @@ import {
   stepSayOnClient,
 } from "@alexkroman1/aai/step";
 import { throwStepError } from "@alexkroman1/aai/step-errors";
+import { errorMessage } from "@alexkroman1/aai/utils";
 import {
   CALL_TIME_LIMIT_S,
   type CallRow,
   callerUrl,
+  claimCall,
   RING_TIMEOUT_S,
   readCall,
+  releaseCall,
   updateCall,
 } from "../calls.ts";
 
@@ -70,10 +73,23 @@ function twilioFrom(): string | undefined {
   return stepEnv("TWILIO_FROM_NUMBER")?.trim() || undefined;
 }
 
-/** Dial. A refusal that will refuse again is an answer (announced); a blip is retried. */
-async function placeCall(callId: string): Promise<Dialled> {
+/** Said when Twilio never answered the dial: the call may be ringing, so it isn't redialled. */
+export const UNCONFIRMED_DIAL = "I couldn't confirm the call went out, so I didn't dial again";
+
+/**
+ * Dial, at most once. The row is claimed (approved → dialing) before Twilio is asked, so
+ * a retry of this step, or a second run, finds it taken and never dials again. Retried
+ * only when Twilio ANSWERED with a refusal (429, 5xx): then no call exists and the claim
+ * is given back. When Twilio never answered, the call may be ringing: losing the call is
+ * safer than ringing someone twice, so that is said, not retried.
+ */
+export async function placeCall(callId: string): Promise<Dialled> {
   const db = stepEnvContext();
   const call = await readCall(db, callId);
+  if (call?.status === "dialing") {
+    // An earlier attempt claimed it: dialled (sid saved) or never confirmed.
+    return call.twilio_sid ? { sid: call.twilio_sid } : { failed: UNCONFIRMED_DIAL };
+  }
   if (call?.status !== "approved") return { failed: "the call was no longer approved" };
   // Missing setup is an answer to say, not a failure to retry three times in silence.
   const from = twilioFrom();
@@ -86,8 +102,10 @@ async function placeCall(callId: string): Promise<Dialled> {
     await updateCall(db, callId, { status: "failed", error: "calling agent not running" });
     return { failed: "the calling agent isn't running (make caller)" };
   }
+  if (!(await claimCall(db, callId))) return { failed: "the call was no longer approved" };
+  let sid: string;
   try {
-    const { callId: sid } = await stepPlaceCall({
+    ({ callId: sid } = await stepPlaceCall({
       carrier: "twilio",
       to: call.to_number,
       from,
@@ -95,16 +113,20 @@ async function placeCall(callId: string): Promise<Dialled> {
       parameters: { call: callId },
       timeLimitS: CALL_TIME_LIMIT_S,
       ringTimeoutS: RING_TIMEOUT_S,
-    });
-    await updateCall(db, callId, { status: "dialing", twilio_sid: sid });
-    return { sid };
+    }));
   } catch (err) {
-    if (err instanceof PlaceCallError && !err.retryable) {
-      await updateCall(db, callId, { status: "failed", error: err.message });
-      return { failed: err.message };
+    if (err instanceof PlaceCallError && err.retryable && err.status !== undefined) {
+      await releaseCall(db, callId);
+      return throwStepError(err);
     }
-    return throwStepError(err);
+    const why = err instanceof PlaceCallError && !err.retryable ? err.message : UNCONFIRMED_DIAL;
+    await updateCall(db, callId, { status: "failed", error: errorMessage(err) });
+    return { failed: why };
   }
+  // Dialled. Saving the sid is best effort: a failure here must not throw, or the retry
+  // would find the row claimed without one and call a ringing call unconfirmed.
+  await updateCall(db, callId, { twilio_sid: sid }).catch(() => undefined);
+  return { sid };
 }
 
 /**

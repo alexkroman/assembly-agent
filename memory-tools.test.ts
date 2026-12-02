@@ -32,6 +32,25 @@ describe("remember", () => {
     expect(file(db, "USER.md")).toBe("# User\n- I work night shifts\n");
   });
 
+  test("a full file: NOT saved, said so, with the file to make room in", async () => {
+    const full = `# User\n${"- a fact worth keeping\n".repeat(347)}`;
+    const db = installFakeSupabase({
+      memory_files: [{ client_id: "u_sam", path: "USER.md", content: full }],
+    });
+    const out = await runTool(
+      remember,
+      { fact: "Sam's birthday is May 3", about_them: true },
+      asSam(),
+    );
+    // Before: { remembered } while the fact was cut off the end. Now the model is told.
+    expect(out).not.toHaveProperty("remembered");
+    const error = String((out as { error?: unknown }).error);
+    expect(error).toContain("NOT saved");
+    expect(error).toContain("update_memory_file");
+    expect(error).toContain("- a fact worth keeping");
+    expect(file(db, "USER.md")).toBe(full);
+  });
+
   test("refuses without a signed-in session, and writes nothing", async () => {
     const db = installFakeSupabase();
     expect(

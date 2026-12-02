@@ -52,26 +52,35 @@ export const DEFAULT_CONTENT: Record<CoreFile, string> = {
   "MEMORY.md": "# Memory\n\n",
 };
 
-/** The longest a file may be: a root file is in every prompt, a daily note is read whole. */
+/**
+ * The longest a file may be: a root file is in every prompt, a daily note is read whole,
+ * a routine (routines.ts) is read whenever its kind of task comes up.
+ */
 export const MAX_CORE_CHARS = 8000;
 export const MAX_DAILY_CHARS = 20_000;
+export const MAX_ROUTINE_CHARS = 1500;
 /** Daily notes loaded whole at session start (today and yesterday), and listed beyond. */
 export const RECENT_DAILY_NOTES = 2;
 export const MAX_LISTED_NOTES = 48;
 
 const DAILY_RE = /^memory\/(\d{4})-(\d{2})-(\d{2})\.md$/;
+const ROUTINE_RE = /^routines\/[a-z0-9][a-z0-9-]{0,39}\.md$/;
 
 export function isCoreFile(path: string): path is CoreFile {
   return (CORE_FILES as readonly string[]).includes(path);
 }
 
-/** Whether `path` is one this system keeps: a root file or `memory/YYYY-MM-DD.md`. */
+export const isDailyPath = (path: string) => DAILY_RE.test(path);
+export const isRoutinePath = (path: string) => ROUTINE_RE.test(path);
+
+/** Whether `path` is one this system keeps: a root file, a daily note or a routine. */
 export function isMemoryPath(path: string): boolean {
-  return isCoreFile(path) || DAILY_RE.test(path);
+  return isCoreFile(path) || isDailyPath(path) || isRoutinePath(path);
 }
 
 export function maxChars(path: string): number {
-  return isCoreFile(path) ? MAX_CORE_CHARS : MAX_DAILY_CHARS;
+  if (isCoreFile(path)) return MAX_CORE_CHARS;
+  return isRoutinePath(path) ? MAX_ROUTINE_CHARS : MAX_DAILY_CHARS;
 }
 
 /** `memory/YYYY-MM-DD.md` for `at`, in `timeZone` (the server's by default). */
@@ -86,7 +95,10 @@ export type MemoryEntry = { path: string; updated_at: string | null; chars: numb
 
 const enc = encodeURIComponent;
 
-/** Every file: the four root files always (their defaults when unwritten), then daily notes, newest first. */
+/**
+ * Every file: the four root files always (their defaults when unwritten), then routines
+ * by name, then daily notes, newest first.
+ */
 export async function listFiles(ctx: Owned): Promise<MemoryEntry[]> {
   const rows = await rest<{ path: string; updated_at: string; chars: number }[]>(
     ctx,
@@ -101,10 +113,17 @@ export async function listFiles(ctx: Owned): Promise<MemoryEntry[]> {
       chars: row?.chars ?? DEFAULT_CONTENT[path].length,
     };
   });
-  const daily = rows
-    .filter((r) => DAILY_RE.test(r.path))
-    .map((r) => ({ path: r.path, updated_at: r.updated_at, chars: r.chars }));
-  return [...core, ...daily];
+  const entry = (r: (typeof rows)[number]) => ({
+    path: r.path,
+    updated_at: r.updated_at,
+    chars: r.chars,
+  });
+  const routines = rows
+    .filter((r) => isRoutinePath(r.path))
+    .map(entry)
+    .reverse();
+  const daily = rows.filter((r) => isDailyPath(r.path)).map(entry);
+  return [...core, ...routines, ...daily];
 }
 
 /** One file; a root file nobody has written is its default, a missing daily note undefined. */
@@ -139,27 +158,54 @@ export async function readFiles(
 
 export class MemoryPathError extends Error {}
 
-/** Save a whole file, capped at its limit. */
+/**
+ * A write that would pass the file's limit, REFUSED rather than cut: cutting the end of a
+ * file drops the newest line, the very one being written, while the writer believes it
+ * saved. `current` is the file as it stands, for whoever has to make room.
+ */
+export class MemoryFullError extends Error {
+  readonly path: string;
+  readonly limit: number;
+  readonly current: string | undefined;
+  constructor(path: string, limit: number, current?: string) {
+    super(`${path} is full (${limit} characters)`);
+    this.path = path;
+    this.limit = limit;
+    this.current = current;
+  }
+}
+
+/** Save a whole file; past its limit it throws MemoryFullError and saves nothing. */
 export async function writeFile(ctx: Owned, path: string, content: string): Promise<void> {
   if (!isMemoryPath(path)) throw new MemoryPathError(`not a memory file: ${path}`);
+  if (content.trimEnd().length > maxChars(path)) throw new MemoryFullError(path, maxChars(path));
   await rest(ctx, "/memory_files?on_conflict=client_id,path", {
     method: "POST",
     prefer: "resolution=merge-duplicates,return=minimal",
-    body: {
-      client_id: ctx.clientId,
-      path,
-      content: content.slice(0, maxChars(path)),
-      updated_at: new Date().toISOString(),
-    },
+    body: { client_id: ctx.clientId, path, content, updated_at: new Date().toISOString() },
   });
 }
 
-/** Add a line to the end of a file (its default first, for a root file not yet written). */
+/**
+ * Add a line to the end of a file (its default first, for a root file not yet written).
+ * When it won't fit, throws MemoryFullError carrying the file as it is.
+ */
 export async function appendLine(ctx: Owned, path: string, line: string): Promise<string> {
   const current = (await readFile(ctx, path))?.content ?? "";
   const next = `${current.replace(/\s*$/, "")}\n${line.trim()}\n`;
+  if (next.trimEnd().length > maxChars(path)) {
+    throw new MemoryFullError(path, maxChars(path), current);
+  }
   await writeFile(ctx, path, next);
   return next;
+}
+
+/** How full a file is, as the prompt shows it: "62% full, 4,950 of 8,000 characters". */
+export function usage(path: string, content: string): string {
+  const limit = maxChars(path);
+  const used = content.trimEnd().length;
+  const n = (x: number) => x.toLocaleString("en-US");
+  return `${Math.round((used / limit) * 100)}% full, ${n(used)} of ${n(limit)} characters`;
 }
 
 /** Delete a file: a root file goes back to its default, a daily note is gone. */

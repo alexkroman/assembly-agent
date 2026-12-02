@@ -17,6 +17,7 @@ import { isTimeZone } from "./local-time.ts";
 import {
   deleteFile,
   FILE_PURPOSE,
+  isDailyPath,
   isMemoryPath,
   listFiles,
   MAX_DAILY_CHARS,
@@ -26,6 +27,7 @@ import {
 } from "./memory.ts";
 import { normalizeEmail, owned, readProfile, writeProfile } from "./profile.ts";
 import { appEvent } from "./shared.ts";
+import { deleteDayLines } from "./turns.ts";
 import { MAX_EVENT_CHARS, unwatch, watches, watchFor } from "./watches.ts";
 
 // The agent's own JSON endpoints under /api (agent.ts `routes`): the user's profile, the
@@ -182,7 +184,7 @@ export const routes: Record<string, RouteHandler> = {
     },
   }),
   "PUT /memory/file": route({
-    body: z.object({ path: z.string().max(40), content: z.string().max(MAX_DAILY_CHARS) }),
+    body: z.object({ path: z.string().max(60), content: z.string().max(MAX_DAILY_CHARS) }),
     requireClient: true,
     handler: async (req, ctx) => {
       const path = memoryPath(req.body.path);
@@ -196,7 +198,11 @@ export const routes: Record<string, RouteHandler> = {
   "DELETE /memory/file": route({
     requireClient: true,
     handler: async (req, ctx) => {
-      await deleteFile(owned(ctx, req.clientId), memoryPath(req.query.path));
+      const path = memoryPath(req.query.path);
+      const me = owned(ctx, req.clientId);
+      await deleteFile(me, path);
+      // A day's note deleted is that day forgotten: its searchable lines go with it.
+      if (isDailyPath(path)) await deleteDayLines(me, path);
       return { deleted: true };
     },
   }),

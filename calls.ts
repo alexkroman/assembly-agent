@@ -110,6 +110,32 @@ export async function approveCall(
   return { status: "approved", call: { ...call, status: "approved" } };
 }
 
+/**
+ * Take an approved call for dialing: approved → dialing in ONE conditional update, so
+ * only one run (or one retry of one) ever dials it. True when this caller won it. The
+ * calling agent (caller/) answers a row that is dialing or approved, so a claimed row
+ * still connects.
+ */
+export async function claimCall(ctx: EnvContext, id: string): Promise<boolean> {
+  const won = await rest<{ id: string }[]>(
+    ctx,
+    `/calls?id=eq.${enc(id)}&status=eq.approved&select=id`,
+    { method: "PATCH", body: { status: "dialing" }, prefer: "return=representation" },
+  );
+  return won.length > 0;
+}
+
+/**
+ * Give a claim back (dialing → approved), ONLY when the carrier answered with a refusal,
+ * so no call exists and a retry may dial. Never after a timeout: the call may be ringing.
+ */
+export async function releaseCall(ctx: EnvContext, id: string): Promise<void> {
+  await rest(ctx, `/calls?id=eq.${enc(id)}&status=eq.dialing&twilio_sid=is.null`, {
+    method: "PATCH",
+    body: { status: "approved" },
+  });
+}
+
 /** The calling agent's public URL, published by `make caller` (it changes every run). */
 export async function callerUrl(ctx: EnvContext): Promise<string | undefined> {
   const rows = await rest<{ value: string }[]>(ctx, "/settings?key=eq.caller_url&select=value");

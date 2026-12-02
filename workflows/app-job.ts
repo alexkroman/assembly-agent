@@ -93,7 +93,9 @@ function workerSystem(confirmed: boolean, watch = confirmed): string {
       "result, and invoke_llm(prompt) summarizes text, so the bulk never passes through you. " +
       `Keep each workbench cell under ${WORKBENCH_CELL_SECONDS} seconds and print only what ` +
       "you need; variables persist between cells. They confirmed this task: do exactly the " +
-      "change it asks for, once, and nothing more. "
+      "change it asks for, once, and nothing more. End your answer with one last line: " +
+      "`DONE: <id>` with the id the app returned for the change (a message, event, post " +
+      "or file id), copied exactly, or `NOT DONE: <why>` when it didn't happen. "
     : "This job can only READ their data: every change (send, post, book, delete, create) " +
       "is refused. If the task needs one, finish by saying exactly what you would do, so " +
       "they can confirm it. ";
@@ -280,18 +282,60 @@ export async function work(input: AppJobInput): Promise<string> {
   await stepReport(`Working on: ${input.task}`);
   // Opened and closed in this one step: a connection does not survive a step boundary.
   const mcp = await stepMcp(composioMcp, { clientId: input.clientId });
+  // A confirmed change is checked, not taken on the worker's word (Hermes: a subagent's
+  // summary is a self-report): every app result it saw is kept, to check its DONE id.
+  const seen: string[] = [];
+  const tools = input.confirmed ? recording(mcp.tools, seen) : mcp.tools;
   try {
     const result = await stepDelegate(
-      worker(input.clientId, mcp.tools, {
+      worker(input.clientId, tools, {
         confirmed: Boolean(input.confirmed),
         canWatch: input.confirmed === true || input.watch === true,
       }),
       { task: input.task, context: await whenAndWhere(input.clientId) },
     );
-    return result.text;
+    return input.confirmed ? checkDone(result.text, seen) : result.text;
   } finally {
     await mcp.close();
   }
+}
+
+/** `tools` with every result they return (or throw) also pushed onto `seen`, as text. */
+export function recording(
+  tools: Readonly<Record<string, ToolDef>>,
+  seen: string[],
+): Record<string, ToolDef> {
+  const out: Record<string, ToolDef> = {};
+  for (const [name, def] of Object.entries(tools)) {
+    const run = def.execute as (args: unknown, ctx: unknown) => unknown;
+    const execute = async (args: unknown, ctx: unknown) => {
+      const result = await run(args, ctx);
+      seen.push(typeof result === "string" ? result : JSON.stringify(result ?? null));
+      return result;
+    };
+    out[name] = { ...def, execute } as ToolDef;
+  }
+  return out;
+}
+
+/** Said when a confirmed change can't be matched to anything the app answered. */
+export const UNVERIFIED_CHANGE =
+  "I couldn't confirm with the app that this went through, so please check before relying on it.";
+
+/**
+ * A confirmed job's answer, checked: its closing `DONE: <id>` must name an id that is in
+ * what the apps actually returned during the job. The line itself is bookkeeping and is
+ * removed; a `NOT DONE` keeps its reason; anything unproven says so.
+ */
+export function checkDone(answer: string, seen: readonly string[]): string {
+  const lines = answer.trimEnd().split("\n");
+  const last = lines.at(-1)?.trim().replace(/^`|`$/g, "") ?? "";
+  const body = lines.slice(0, -1).join("\n").trim();
+  const done = last.match(/^DONE:\s*(\S.*)$/i)?.[1]?.trim();
+  if (done && done.length >= 4 && seen.some((r) => r.includes(done))) return body || answer;
+  const notDone = last.match(/^NOT DONE:\s*(.*)$/i)?.[1]?.trim();
+  if (notDone !== undefined) return `${body}\nIt wasn't done: ${notDone || "no reason given"}.`;
+  return `${done ? body : answer.trim()}\n${UNVERIFIED_CHANGE}`;
 }
 
 /**
@@ -338,7 +382,8 @@ const SPOKEN_ANSWER_SYSTEM =
   `reaches them, so give the substance, in at most ${MAX_SPOKEN_SENTENCES} short ` +
   "sentences: who said or did what, the key facts, dates and counts, most important " +
   "first. Written to be heard: no lists, headings, links, email addresses, ids or " +
-  "markdown. Don't mention texting or emailing.";
+  "markdown. Don't mention texting or emailing. If the answer says a change wasn't done " +
+  "or couldn't be confirmed, say that plainly: never say it was done.";
 
 /** The answer as the speaker says it. */
 export async function writeSpoken(task: string, answer: string): Promise<string> {

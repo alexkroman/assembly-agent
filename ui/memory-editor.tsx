@@ -87,7 +87,7 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
       await routeFetch("DELETE", `/memory/file?path=${encodeURIComponent(path)}`);
       setBuffers(({ [path]: _gone, ...rest }) => rest);
       listing.reload();
-      if (path.startsWith("memory/")) setCurrent("MEMORY.md");
+      if (path.includes("/")) setCurrent("MEMORY.md");
     },
     [listing],
   );
@@ -114,7 +114,9 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
             {listing.data?.purposes[current] ??
               (current.startsWith("memory/")
                 ? "What happened that day, one section per conversation"
-                : "")}
+                : current.startsWith("routines/")
+                  ? "How you like one kind of task done, learned from your conversations"
+                  : "")}
           </p>
         </div>
         <button type="button" className={btn} onClick={close}>
@@ -215,7 +217,8 @@ function FileBuffer({
   const { draft, base, conflict } = buffer;
   const dirty = draft !== base;
   const { value: status, flash } = useFlash<string>();
-  const daily = path.startsWith("memory/");
+  // A daily note or a routine is deleted; a root file goes back to its default.
+  const daily = path.includes("/");
 
   const save = async () => {
     try {

@@ -4,6 +4,10 @@ import { orFail } from "@alexkroman1/aai/step-errors";
 import { z } from "zod";
 import {
   dailyPath,
+  isRoutinePath,
+  MAX_CORE_CHARS,
+  MAX_ROUTINE_CHARS,
+  MemoryFullError,
   readFile,
   readFiles,
   saveWatermark,
@@ -12,8 +16,16 @@ import {
   withSessionSection,
   writeFile,
 } from "../memory.ts";
+import { addOnly, checkRewrite, keepsFacts } from "../memory-guard.ts";
 import { owned, readProfile } from "../profile.ts";
-import { DREAM_SYSTEM, SESSION_NOTE_SYSTEM } from "./memorize-prompts.ts";
+import { listRoutines, MAX_ROUTINES, routinePath } from "../routines.ts";
+import { saveLines } from "../turns.ts";
+import {
+  DREAM_SYSTEM,
+  ROUTINE_SYSTEM,
+  SESSION_NOTE_SYSTEM,
+  TIDY_SYSTEM,
+} from "./memorize-prompts.ts";
 
 const stepGenerateJsonOrFail = orFail(stepGenerateJson);
 
@@ -31,19 +43,52 @@ const stepGenerateJsonOrFail = orFail(stepGenerateJson);
 export type MemorizeInput = { clientId: string; sessionId: string; throughEvent: number };
 
 const NoteReply = z.object({ note: z.string() });
-const DreamReply = z.object({ changed: z.boolean(), memory: z.string() });
+const DreamReply = z.object({
+  changed: z.boolean(),
+  memory: z.string(),
+  removed: z.array(z.string()).default([]),
+});
+const TidyReply = z.object({ user: z.string() });
+const RoutineReply = z.object({
+  action: z.enum(["none", "create", "update"]),
+  name: z.string().default(""),
+  routine: z.string().default(""),
+  removed: z.array(z.string()).default([]),
+});
+
+/** USER.md past this share of its limit is tidied after the conversation. */
+export const TIDY_AT = 0.75;
 
 export async function memorizeFlow(input: MemorizeInput, ctx: WorkflowContext) {
   const turns = await ctx.step("transcript", () => newTurns(input));
   if (turns.messages.length === 0) return { skipped: "nothing new" };
+  // The lines themselves, searchable (turns.ts): what a ~120-word note summarizes away.
+  await ctx.step("lines", () => keepLines(input, turns), { maxAttempts: 3 });
   const note = await ctx.step("note", () => writeNote(input, turns), { maxAttempts: 3 });
   const dreamt = note
     ? await ctx.step("dream", () => dream(input, note), { maxAttempts: 3 })
-    : false;
-  return { turns: turns.messages.length, noted: Boolean(note), memoryChanged: dreamt };
+    : { changed: false, kept: 0 };
+  // How they like a kind of task done, when the conversation showed it (routines.ts).
+  const routine = note
+    ? await ctx.step("routine", () => learnRoutine(input, note), { maxAttempts: 2 })
+    : undefined;
+  // Only `remember` writes USER.md, a line at a time; past TIDY_AT it is tidied here so
+  // the next fact fits. Its own step, after the dream: a new name, so a run in flight
+  // across this change just takes it fresh.
+  const tidied = await ctx.step("tidy", () => tidyUser(input), { maxAttempts: 2 });
+  return {
+    turns: turns.messages.length,
+    noted: Boolean(note),
+    memoryChanged: dreamt.changed,
+    // Old lines a refused rewrite would have dropped, kept instead (memory-guard.ts).
+    ...(dreamt.kept ? { linesKept: dreamt.kept } : {}),
+    ...(tidied ? { userTidied: true } : {}),
+    ...(routine ? { routine } : {}),
+  };
 }
 
-type Message = { role: "user" | "assistant"; content: string };
+/** `at` (epoch ms) is absent from a transcript journaled before lines were saved. */
+type Message = { role: "user" | "assistant"; content: string; at?: number };
 /** A session's turns past its watermark, and the note section an earlier run wrote. */
 type Turns = {
   startedAt: string;
@@ -67,7 +112,7 @@ async function newTurns({ clientId, sessionId }: MemorizeInput): Promise<Turns> 
   const day = held?.day ?? dailyPath(startedAt, tz);
   const messages = (session?.messages ?? [])
     .filter((m) => (m.role === "user" || m.role === "assistant") && m.text.trim())
-    .map((m) => ({ role: m.role as Message["role"], content: m.text }));
+    .map((m) => ({ role: m.role as Message["role"], content: m.text, at: m.at }));
   const note = held ? (await readFile(owned(env, clientId), day))?.content : undefined;
   const soFar = note ? sessionSection(note, sessionId) : undefined;
   return {
@@ -77,6 +122,17 @@ async function newTurns({ clientId, sessionId }: MemorizeInput): Promise<Turns> 
     ...(soFar ? { soFar } : {}),
     ...(tz ? { tz } : {}),
   };
+}
+
+/** Save the turns as searchable lines; only those that know when they were said. */
+async function keepLines(input: MemorizeInput, turns: Turns): Promise<number> {
+  const lines = turns.messages.flatMap((m) => (m.at ? [{ ...m, at: m.at }] : []));
+  await saveLines(owned(stepEnvContext(), input.clientId), {
+    sessionId: input.sessionId,
+    day: turns.day,
+    lines,
+  });
+  return lines.length;
 }
 
 /** This conversation's section of its day's note, saved; the section, or "" for nothing. */
@@ -104,7 +160,13 @@ async function writeNote(input: MemorizeInput, turns: Turns): Promise<string> {
   const section = note.trim().slice(0, 2000);
   if (section) {
     const current = (await readFile(mine, turns.day))?.content ?? `# ${turns.day.slice(7, 17)}\n`;
-    await writeFile(mine, turns.day, withSessionSection(current, input.sessionId, section));
+    try {
+      await writeFile(mine, turns.day, withSessionSection(current, input.sessionId, section));
+    } catch (err) {
+      // A day's note past its limit keeps what it has (a retry would only fail again);
+      // the section still goes to the dream, so what lasts of it reaches MEMORY.md.
+      if (!(err instanceof MemoryFullError)) throw err;
+    }
   }
   await saveWatermark(env, {
     clientId: input.clientId,
@@ -115,8 +177,14 @@ async function writeNote(input: MemorizeInput, turns: Turns): Promise<string> {
   return section;
 }
 
-/** Fold what lasts of the conversation into MEMORY.md; whether it changed. */
-async function dream(input: MemorizeInput, note: string): Promise<boolean> {
+/**
+ * Fold what lasts of the conversation into MEMORY.md: whether it changed, and how many old
+ * lines a refused rewrite would have dropped (kept instead, with its new lines added).
+ */
+async function dream(
+  input: MemorizeInput,
+  note: string,
+): Promise<{ changed: boolean; kept: number }> {
   const mine = owned(stepEnvContext(), input.clientId);
   const files = await readFiles(mine, ["MEMORY.md", "USER.md"]);
   const memory = files.get("MEMORY.md") ?? "";
@@ -128,8 +196,63 @@ async function dream(input: MemorizeInput, note: string): Promise<boolean> {
     ].join("\n\n---\n\n"),
     { system: DREAM_SYSTEM, schema: DreamReply },
   );
-  const next = reply.memory.trim();
-  if (!(reply.changed && next) || next === memory.trim()) return false;
+  let next = reply.memory.trim();
+  if (!(reply.changed && next) || next === memory.trim()) return { changed: false, kept: 0 };
+  // Nobody is there to notice a model dropping ten facts at once: a removal must be named,
+  // and only a few at a time. Past that, nothing old goes and only its additions are kept.
+  const check = checkRewrite(memory, next, reply.removed);
+  const kept = check.ok ? 0 : check.dropped.length;
+  if (!check.ok) next = addOnly(memory, next).trim();
+  if (next === memory.trim()) return { changed: false, kept };
   await writeFile(mine, "MEMORY.md", `${next}\n`);
+  return { changed: true, kept };
+}
+
+/**
+ * Create or improve one routine from the conversation, Hermes's skill review cut down: its
+ * path when one was written. An update is held to the same rule as MEMORY.md (removals
+ * named, few at a time); a new one only while they have fewer than MAX_ROUTINES.
+ */
+async function learnRoutine(input: MemorizeInput, note: string): Promise<string | undefined> {
+  const mine = owned(stepEnvContext(), input.clientId);
+  const have = await listRoutines(mine);
+  const reply = await stepGenerateJsonOrFail(
+    [
+      `Their routines:\n${have.map((r) => `## ${r.path}\n${r.content.trim()}`).join("\n\n") || "(none yet)"}`,
+      `The conversation's notes:\n${note}`,
+    ].join("\n\n---\n\n"),
+    { system: ROUTINE_SYSTEM, schema: RoutineReply },
+  );
+  if (reply.action === "none") return undefined;
+  const path = routinePath(reply.name);
+  let next = reply.routine.trim();
+  if (!(path && isRoutinePath(path) && next.startsWith("# "))) return undefined;
+  const old = have.find((r) => r.path === path);
+  if (!old && have.length >= MAX_ROUTINES) return undefined;
+  if (old) {
+    if (!checkRewrite(old.content, next, reply.removed).ok)
+      next = addOnly(old.content, next).trim();
+    if (next === old.content.trim()) return undefined;
+  }
+  if (next.length > MAX_ROUTINE_CHARS) return undefined;
+  await writeFile(mine, path, `${next}\n`);
+  return path;
+}
+
+/**
+ * USER.md tidied when it is nearly full: duplicates merged and wordy lines shortened, no
+ * fact lost (memory-guard.ts keepsFacts, checked here, not trusted). Whether it changed.
+ */
+async function tidyUser(input: MemorizeInput): Promise<boolean> {
+  const mine = owned(stepEnvContext(), input.clientId);
+  const user = (await readFile(mine, "USER.md"))?.content.trim() ?? "";
+  if (user.length < MAX_CORE_CHARS * TIDY_AT) return false;
+  const reply = await stepGenerateJsonOrFail(`USER.md:\n${user}`, {
+    system: TIDY_SYSTEM,
+    schema: TidyReply,
+  });
+  const next = reply.user.trim();
+  if (!next || next.length >= user.length || !keepsFacts(user, next)) return false;
+  await writeFile(mine, "USER.md", `${next}\n`);
   return true;
 }

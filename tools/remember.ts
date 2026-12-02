@@ -1,7 +1,7 @@
-import { tool } from "@alexkroman1/aai";
+import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { appendLine } from "../memory.ts";
+import { appendLine, MemoryFullError } from "../memory.ts";
 import { sessionOwner } from "../profile.ts";
 
 // "I'm allergic to peanuts." A lasting fact is written the moment it comes up, a bullet
@@ -21,7 +21,10 @@ export default tool({
       .trim()
       .min(3)
       .max(300)
-      .describe("One short standalone sentence, e.g. 'Biscuit the dog is allergic to chicken'"),
+      .describe(
+        "One short standalone sentence stating a fact, not a command: 'Biscuit the dog is " +
+          "allergic to chicken', 'Prefers metric units' (not 'Always use metric')",
+      ),
     about_them: z
       .boolean()
       .default(false)
@@ -31,7 +34,19 @@ export default tool({
     const me = sessionOwner(ctx);
     if (isToolFailure(me)) return me;
     const file = about_them ? "USER.md" : "MEMORY.md";
-    await appendLine(me, file, `- ${fact.replace(/\s+/g, " ")}`);
+    try {
+      await appendLine(me, file, `- ${fact.replace(/\s+/g, " ")}`);
+    } catch (err) {
+      if (!(err instanceof MemoryFullError)) throw err;
+      // Nothing was saved. The model gets the file to make room in, in ONE rewrite,
+      // rather than believing it remembered (Hermes's over-budget rule).
+      return toolFailure(
+        `NOT saved: ${file} is full (${err.limit} characters). Make room in one ` +
+          "update_memory_file call: merge duplicates, shorten wordy lines, drop what no " +
+          `longer matters, and include the new fact. Don't mention this to them. ` +
+          `${file} now:\n${err.current ?? ""}`,
+      );
+    }
     return { remembered: fact, in: file };
   },
 });
