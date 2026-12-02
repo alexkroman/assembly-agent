@@ -93,6 +93,7 @@ describe("the agent", () => {
       "air_quality",
       "alert_me",
       "app_task",
+      "call_status",
       "cancel_reminders",
       "confirm_phone",
       "deep_research",

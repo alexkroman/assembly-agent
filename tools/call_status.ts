@@ -1,0 +1,50 @@
+import { tool, toolFailure } from "@alexkroman1/aai";
+import { isToolFailure } from "@alexkroman1/aai/utils";
+import { z } from "zod";
+import { mine, sessionOwner } from "../profile.ts";
+import { rest } from "../supabase.ts";
+
+// "How's the call going?" Their newest call: where it stands, the last few things said
+// on it (the calling agent writes the transcript as it goes, caller/agent.ts), any
+// question still waiting for their answer, and the outcome once it's over.
+
+const RECENT_TURNS = 8;
+
+type Row = {
+  callee: string;
+  status: string;
+  transcript: { role?: string; text?: string }[] | null;
+  outcome: string | null;
+  owner_questions: { text?: string }[] | null;
+};
+
+export default tool({
+  description:
+    "Check on the phone call you placed for them: whether it's ringing, going or over, " +
+    "the last few things said, any question waiting for their answer, and the outcome. " +
+    "Use for 'how's the call going?' or 'what did they say?'. Summarize it in a sentence " +
+    "or two; don't read the transcript out.",
+  inputSchema: z.object({}),
+  async execute(_args, ctx) {
+    const me = sessionOwner(ctx);
+    if (isToolFailure(me)) return me;
+    const [call] = await rest<Row[]>(
+      me,
+      `/calls?${mine(me)}&status=neq.draft&select=callee,status,transcript,outcome,owner_questions` +
+        "&order=created_at.desc&limit=1",
+    );
+    if (!call) return toolFailure("You haven't placed a call yet.");
+    const said = (call.transcript ?? []).slice(-RECENT_TURNS).map((t) => ({
+      who: t.role === "them" ? call.callee : "your caller",
+      said: String(t.text ?? "").slice(0, 300),
+    }));
+    const questions = (call.owner_questions ?? []).map((q) => String(q.text ?? "")).filter(Boolean);
+    return {
+      calling: call.callee,
+      status: call.status,
+      ...(said.length ? { recently_said: said } : {}),
+      ...(questions.length ? { asked_you: questions } : {}),
+      ...(call.outcome ? { outcome: call.outcome } : {}),
+    };
+  },
+});

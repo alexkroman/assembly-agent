@@ -36,6 +36,11 @@ export type CallRow = {
   error: string | null;
   transcript: { role: string; text: string }[];
   created_at: string;
+  /** Questions the calling agent asked them mid-call (caller/tools/ask_owner.ts). */
+  owner_questions?: { text?: unknown }[];
+  questions_told?: number;
+  /** Whether "they picked up" was said to them. */
+  answered_told?: boolean;
 };
 
 const enc = encodeURIComponent;

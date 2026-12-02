@@ -38,3 +38,6 @@ npm-debug.log*
 .playwright-mcp/
 supabase/.temp/
 supabase/.branches/
+
+# tool worktrees (e.g. a security review checkout)
+.claude/worktrees/

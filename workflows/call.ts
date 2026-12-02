@@ -1,14 +1,23 @@
 import type { WorkflowContext } from "@alexkroman1/aai";
 import {
+  type EnvContext,
   isCallOver,
   PlaceCallError,
   stepCallStatus,
   stepEnv,
   stepEnvContext,
   stepPlaceCall,
+  stepSayOnClient,
 } from "@alexkroman1/aai/step";
 import { throwStepError } from "@alexkroman1/aai/step-errors";
-import { CALL_TIME_LIMIT_S, callerUrl, RING_TIMEOUT_S, readCall, updateCall } from "../calls.ts";
+import {
+  CALL_TIME_LIMIT_S,
+  type CallRow,
+  callerUrl,
+  RING_TIMEOUT_S,
+  readCall,
+  updateCall,
+} from "../calls.ts";
 
 // A call the user approved (tools/place_call.ts): dial it through Twilio, wait for
 // it to end, and say how it went on the speaker that asked. The call itself is run by the
@@ -37,7 +46,7 @@ export async function callFlow(input: CallInput, ctx: WorkflowContext) {
   const last: Checked =
     "sid" in dialled
       ? (
-          await ctx.poll("check", () => checkCall(input.callId, dialled.sid), {
+          await ctx.poll("check", () => checkCall(input.callId, dialled.sid, input.clientId), {
             everyMs: POLL_MS,
             maxMs: MAX_WAIT_MS,
             done: (checked) => checked.over,
@@ -98,7 +107,40 @@ async function placeCall(callId: string): Promise<Dialled> {
   }
 }
 
-async function checkCall(callId: string, sid: string): Promise<Checked> {
+/**
+ * What they hear WHILE the call is going, from each check (every POLL_MS): that it was
+ * answered, and each question the calling agent asked them (caller/tools/ask_owner.ts),
+ * which they answer through update_call. Said on their page or live conversation; a
+ * page that's offline or mid-reply just hears it on the next check (each has its own
+ * notice id, so a repeat is one notice).
+ */
+export async function tellLive(db: EnvContext, call: CallRow, twilio: string, clientId: string) {
+  const say = async (id: string, text: string) => {
+    try {
+      await stepSayOnClient(clientId, { id, event: "call", text });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (
+    !call.answered_told &&
+    (twilio === "in-progress" || call.status === "in_progress") &&
+    (await say(`${call.id}:answered`, `${call.callee} picked up.`))
+  ) {
+    await updateCall(db, call.id, { answered_told: true });
+  }
+  const questions = call.owner_questions ?? [];
+  for (let i = call.questions_told ?? 0; i < questions.length; i++) {
+    const q = questions[i]?.text;
+    if (typeof q !== "string" || !q.trim()) continue;
+    const text = `${call.callee} is asking: ${q.trim()} Tell me your answer and I'll pass it on.`;
+    if (!(await say(`${call.id}:q${i}`, text))) break;
+    await updateCall(db, call.id, { questions_told: i + 1 });
+  }
+}
+
+async function checkCall(callId: string, sid: string, clientId: string): Promise<Checked> {
   const db = stepEnvContext();
   const [call, status] = await Promise.all([
     readCall(db, callId),
@@ -114,6 +156,7 @@ async function checkCall(callId: string, sid: string): Promise<Checked> {
       ...(status === "completed" ? {} : { error: `the call was ${status}` }),
     });
   }
+  if (call && !over) await tellLive(db, call, status, clientId);
   return {
     over,
     twilio: status,

@@ -35,6 +35,7 @@ const TENANCY_EXEMPT = {
 };
 
 const SKIP_DIRS = new Set([
+  ".claude",
   "node_modules",
   ".aai",
   ".git",
@@ -155,7 +156,13 @@ const guards = {
     const values = envValues();
     for (const f of tracked) {
       const path = join(ROOT, f);
-      if (!existsSync(path) || statSync(path).size > 2_000_000 || /\.(png|jpg|ico)$/.test(f))
+      if (
+        f.startsWith(".claude/") ||
+        !existsSync(path) ||
+        statSync(path).isDirectory() ||
+        statSync(path).size > 2_000_000 ||
+        /\.(png|jpg|ico)$/.test(f)
+      )
         continue;
       const text = readFileSync(path, "utf8");
       for (const [re, what] of patterns) if (re.test(text)) fail(`${f}: looks like a ${what}`);
