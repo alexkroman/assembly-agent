@@ -11,7 +11,7 @@ import {
   stepReport,
 } from "@alexkroman1/aai/step";
 import { orFail } from "@alexkroman1/aai/step-errors";
-import { HttpError } from "@alexkroman1/aai/utils";
+import { HttpError, isRecord } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { apps, CONNECT_HINT, composioMcp } from "../apps.ts";
 import { type EmailResult, emailHousehold } from "../email.ts";
@@ -38,8 +38,8 @@ export type AppJobInput = {
   /**
    * They said yes to this action (or asked for it sent to themselves), decided by the
    * CONVERSATION's model, which never sees app content. Without it the worker can only
-   * read: every write-class Composio action is refused in code (the SDK's `apps.readOnlyTools`), whatever
-   * an email or document it reads tells it to do.
+   * read: every write-class Composio action is refused in code (the SDK's
+   * `apps.readOnlyTools`), whatever an email or document it reads tells it to do.
    */
   confirmed?: boolean | undefined;
   /**
@@ -97,7 +97,9 @@ function workerSystem(confirmed: boolean, watch = confirmed): string {
       "or file id), copied exactly, or `NOT DONE: <why>` when it didn't happen. "
     : "This job can only READ their data: every change (send, post, book, delete, create) " +
       "is refused. If the task needs one, finish by saying exactly what you would do, so " +
-      "they can confirm it. ";
+      "they can confirm it. There is no workbench or bash tool here: when a result says it " +
+      "was saved to a file for one, ask again for less instead (a smaller max_results, " +
+      "ids only, or the app's own count). ";
   const watching = watch
     ? "To be told when something happens (a new email from someone, a meeting starting), " +
       "use find_app_trigger then watch_app; stop_watching lists or stops watches. "
@@ -166,10 +168,11 @@ export function worker(
   appTools: Readonly<Record<string, ToolDef>> = {},
   { confirmed = false, canWatch = confirmed }: { confirmed?: boolean; canWatch?: boolean } = {},
 ): SpeakerDef {
-  // The one place the job's grant is decided. Unconfirmed: reads only, no workbench
-  // (the SDK's Composio gate, by Composio's own catalog); a watch adds only the watch tools; confirmed: everything.
+  // The one place the job's grant is decided. Unconfirmed: reads only, no workbench (the
+  // SDK's gate, by Composio's own catalog); a watch adds only the watch tools; confirmed:
+  // everything.
   const ctx = stepEnvContext();
-  const tools = confirmed ? appTools : apps.readOnlyTools(ctx, appTools);
+  const tools = confirmed ? appTools : withoutWorkbench(apps.readOnlyTools(ctx, appTools));
   const listWatches = async () => ({
     watching: (await watches(ctx, user)).map((w) => ({
       watch_id: w.trigger_id,
@@ -291,6 +294,36 @@ export async function work(input: AppJobInput): Promise<string> {
   } finally {
     await mcp.close();
   }
+}
+
+/** Said beside a result Composio parked in its sandbox, in a job that has no sandbox. */
+export const NO_WORKBENCH_NOTE =
+  "Most of that result was saved to a file for a workbench, and this job has no workbench " +
+  "or bash tool, so the file can't be read. Ask again for less: a smaller max_results " +
+  "(5 to 10), ids only, a narrower query, or the app's own count (a label's unread total).";
+
+/**
+ * A read-only job's Composio tools, where a result too large to return whole is answered
+ * with a pointer to the workbench it doesn't have: that pointer gets NO_WORKBENCH_NOTE
+ * beside it, so the worker narrows the request instead of reporting the job blocked.
+ */
+export function withoutWorkbench(tools: Record<string, ToolDef>): Record<string, ToolDef> {
+  const out: Record<string, ToolDef> = {};
+  for (const [name, def] of Object.entries(tools)) {
+    if (name !== EXECUTE) {
+      out[name] = def;
+      continue;
+    }
+    const run = def.execute as (args: unknown, ctx: unknown) => unknown;
+    const execute = async (args: unknown, ctx: unknown) => {
+      const result = await run(args, ctx);
+      const parked = JSON.stringify(result ?? null).includes("remote_file_info");
+      if (!(parked && isRecord(result) && Array.isArray(result.content))) return result;
+      return { ...result, content: [...result.content, { type: "text", text: NO_WORKBENCH_NOTE }] };
+    };
+    out[name] = { ...def, execute } as ToolDef;
+  }
+  return out;
 }
 
 /** `tools` with every result they return (or throw) also pushed onto `seen`, as text. */

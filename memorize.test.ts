@@ -4,7 +4,7 @@ import {
   stubGatewayRoute,
 } from "@alexkroman1/aai/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { DEFAULT_CONTENT } from "./memory.ts";
+import { DEFAULT_CONTENT, dailyPath } from "./memory.ts";
 import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
 import { memorizeFlow } from "./workflows/memorize.ts";
 import {
@@ -20,7 +20,7 @@ import {
 
 const CLIENT = "u_sam";
 const started = new Date("2026-12-01T17:00:00Z").getTime();
-const day = `memory/${new Date(started).toLocaleDateString("en-CA")}.md`;
+const day = dailyPath(new Date(started));
 
 let transcript: ReturnType<typeof stubClientTranscript>;
 beforeEach(() => {

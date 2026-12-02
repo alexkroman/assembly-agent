@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
+import { COMPOSIO_BASE_URL } from "@alexkroman1/aai/experimental";
 import type { EvalSession, EvalWorkflows } from "@alexkroman1/aai-runtime/eval";
 import { evalNetwork } from "@alexkroman1/aai-runtime/testing/vitest";
 import { apps } from "./apps.ts";
@@ -29,6 +30,13 @@ function envFile(name: string): Record<string, string> {
 const env = { ...envFile("./.env"), ...process.env } as Record<string, string | undefined>;
 /** What the SDK's Composio client needs to read the catalog (GETs below pass through). */
 const catalogCtx = { env: { COMPOSIO_API_KEY: env.COMPOSIO_API_KEY ?? "" } };
+/**
+ * The catalog entry route, `GET <base>/tools/<SLUG>`, under the SDK's own base path (it is
+ * versioned: `/api/v3.1` today), so the gate's lookups never loop back into the gate.
+ */
+const CATALOG_PATH = new RegExp(
+  `^${new URL(COMPOSIO_BASE_URL).pathname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/tools/[A-Za-z0-9_]+$`,
+);
 
 /**
  * The agent's env, as `aai dev` would build it: every name `.env.example` declares, with
@@ -157,11 +165,11 @@ export function network({ openWeb = false }: { openWeb?: boolean } = {}) {
       // live eval never changes the real account.
       "https://backend.composio.dev": async (request, info, state) => {
         // A catalog read (the gate below asking what an action is) changes nothing.
-        if (info.method === "GET" && info.url.pathname.includes("/tools/")) {
+        if (info.method === "GET" && CATALOG_PATH.test(info.url.pathname)) {
           return await realFetch(request);
         }
         const where = `${info.url.pathname} ${info.text}`;
-        const slugs = where.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g) ?? [];
+        const slugs = [...new Set(where.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g) ?? [])];
         const reads = await Promise.all(
           slugs.map((s) => s.startsWith("COMPOSIO_") || apps.isReadAction(catalogCtx, s)),
         );

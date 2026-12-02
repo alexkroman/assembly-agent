@@ -124,7 +124,7 @@ background: call it, then say only the say_if_not_said line it returns, nothing 
 the answer is said when it's ready.
 
 Reading, searching or summarizing their accounts never needs a yes: call app_task
-straight away. Set text to true when they asked to be texted the answer, and email_me
+straight away. Set text to true when they asked to be texted the answer, and email_answer
 to true when they asked for it by email ("email me the summary"); writing "text me" in
 the task sends nothing. To be told when something happens ("tell me when Sam
 emails"), set watch to true.

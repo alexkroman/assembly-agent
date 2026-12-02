@@ -34,8 +34,7 @@ export async function remindFlow(input: RemindInput, ctx: WorkflowContext) {
       text: `Reminder: ${input.text}`,
       data: { text: input.text },
     });
-    if (!input.repeat) break;
-    due = nextOccurrence(due, input.repeat, input.tz);
+    if (input.repeat) due = nextOccurrence(due, input.repeat, input.tz);
   }
   return { delivered: true };
 }

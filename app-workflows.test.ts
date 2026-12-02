@@ -127,7 +127,9 @@ describe("the appJob worker", () => {
     // The list-only form takes no watch_id at all.
     expect(await parseToolInput(w.tools?.stop_watching as ToolDef, { watch_id: "t1" })).toEqual({});
     expect(w.systemPrompt).toMatch(/can only READ/);
-    expect(w.systemPrompt).not.toMatch(/WORKBENCH|workbench/);
+    // Never pointed at the workbench tool; told it has none, so a parked result is narrowed.
+    expect(w.systemPrompt).not.toMatch(/remote_workbench|REMOTE_WORKBENCH/i);
+    expect(w.systemPrompt).toMatch(/no workbench/);
   });
 
   test("a confirmed job gets every Composio tool, the workbench included", async () => {

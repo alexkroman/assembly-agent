@@ -1,8 +1,8 @@
 import type { WorkflowContext } from "@alexkroman1/aai";
-import { addDays, speaker } from "@alexkroman1/aai";
-import { civilDateIn, clockTimeIn, zonedInstant } from "@alexkroman1/aai/experimental";
+import { speaker } from "@alexkroman1/aai";
 import { stepDelegate } from "@alexkroman1/aai/step";
 import { z } from "zod";
+import { nextOccurrence } from "./remind.ts";
 
 // "Tell me if it's going to rain tomorrow", "let me know if it drops below freezing this
 // week". A conditional alert (tools/alert_me.ts): at the time they chose, each day for up
@@ -58,9 +58,7 @@ export async function alertFlow(input: AlertInput, ctx: WorkflowContext) {
       });
       fired++;
     }
-    // The same clock time tomorrow, in their zone (so 7 AM stays 7 AM across DST).
-    const next = addDays(civilDateIn(at, input.tz), 1);
-    at = zonedInstant(next, clockTimeIn(at, input.tz), input.tz);
+    at = nextOccurrence(at, "daily", input.tz);
   }
   return { fired };
 }

@@ -26,10 +26,8 @@ export default tool({
     "straight away. Before an email or message to someone else, a post, booking, " +
     "purchase, deletion or change, say exactly what you'll do and call this only after " +
     "they say yes, with confirmed: true. To watch for something ('tell me when Sam " +
-    "emails'), set watch: true, not confirmed. 'Email me the answer' to a task on " +
-    "their apps needs no yes: set email_me: true and leave confirmed out. To email them " +
-    "something you already have (a note they dictated, what you just found), call " +
-    "email_me instead: that needs no app task. A Slack DM or other " +
+    "emails'), set watch: true, not confirmed. 'Email me the answer' needs no yes: set " +
+    "email_answer: true and leave confirmed out. A Slack DM or other " +
     "message to themselves is a send like any other: say it and confirm it first. " +
     "text is only for an SMS: set it to true when they asked to " +
     "be texted the answer (writing 'text me' in the task sends nothing); otherwise never " +
@@ -57,29 +55,29 @@ export default tool({
       .describe(
         "true when they asked to be told when something happens ('tell me when Sam emails')",
       ),
-    email_me: z
+    email_answer: z
       .boolean()
       .optional()
-      .describe(
-        "true when they asked for this task's answer by email ('email me the summary of " +
-          "my unread mail'). Not for a note or text to email: that is the email_me tool.",
-      ),
+      .describe("true when they asked for this task's answer by email ('email me the summary')"),
     text: z
       .boolean()
       .optional()
       .describe(
         "REQUIRED true whenever they said 'text me' or asked for the answer by text: the " +
-          "task wording alone does not send a text. Never for 'email me' (that is email_me)" +
+          "task wording alone does not send a text. Never for 'email me' (that is email_answer)" +
           " or 'slack me' (a send to confirm). Else leave it out; the answer is said.",
       ),
   }),
-  async execute({ task, text = false, confirmed = false, watch = false, email_me = false }, ctx) {
+  async execute(
+    { task, text = false, confirmed = false, watch = false, email_answer = false },
+    ctx,
+  ) {
     const clientId = requireSessionClient(ctx, "Apps only work when you're signed in.");
     if (isToolFailure(clientId)) return clientId;
     // Keyed by the user, so their runs can be listed (GET /api/tasks).
     await ctx.workflows.start(
       appJob,
-      { task, clientId, text, confirmed, watch, emailMe: email_me },
+      { task, clientId, text, confirmed, watch, emailMe: email_answer },
       { key: clientId, label: task },
     );
     return {

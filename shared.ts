@@ -1,4 +1,11 @@
-import { addDays, isClockTime, spokenDate, spokenTime, workflow } from "@alexkroman1/aai";
+import {
+  addDays,
+  daysBetween,
+  isClockTime,
+  spokenDate,
+  spokenTime,
+  workflow,
+} from "@alexkroman1/aai";
 import { civilDateIn, clockTimeIn, zonedInstant } from "@alexkroman1/aai/experimental";
 import { z } from "zod";
 import { alertFlow } from "./workflows/alert.ts";
@@ -139,13 +146,12 @@ export function spokenDue(now: Date, dueAt: number, tz?: string): string {
   const due = new Date(dueAt);
   const time = spokenTime(clockTimeIn(due, tz));
   const day = civilDateIn(due, tz);
-  const today = civilDateIn(now, tz);
-  const on = (days: number) => addDays(today, days);
-  if (day === on(0)) return time;
-  if (day === on(1)) return `tomorrow at ${time}`;
+  // Counted by calendar DAY: next Monday at 9 is under seven days from Monday at 2 but is
+  // still a Monday.
+  const days = daysBetween(civilDateIn(now, tz), day);
+  if (days === 0) return time;
+  if (days === 1) return `tomorrow at ${time}`;
   // spokenDate is "Monday, June 8": its weekday is everything before the comma.
   const date = spokenDate(day);
-  // YYYY-MM-DD compares as a string, and by DAY: next Monday at 9 is under seven days from
-  // Monday at 2 but is still a Monday.
-  return `${day < on(7) ? date.split(",")[0] : date} at ${time}`;
+  return `${days < 7 ? date.split(",")[0] : date} at ${time}`;
 }
