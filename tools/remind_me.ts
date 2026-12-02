@@ -1,10 +1,11 @@
 import { clockTime, requireSessionClient, tool } from "@alexkroman1/aai";
+import { firstOccurrence, spokenWhen } from "@alexkroman1/aai/experimental";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { owned, readProfile } from "../profile.ts";
 import { reminderLabel } from "../reminder-runs.ts";
-import { MAX_REMINDER_MS, remind, reminderDueAt, spokenDue } from "../shared.ts";
-import { firstOccurrence, WEEKDAYS } from "../workflows/remind.ts";
+import { MAX_REMINDER_MS, remind, reminderDueAt } from "../shared.ts";
+import { WEEKDAYS } from "../workflows/remind.ts";
 
 // "Remind me to call the plumber at five." Held by the AGENT, not the speaker, so it outlives
 // the session and a reboot: a durable run sleeps until it is due, speaks the reminder, and pushes the audio to
@@ -54,7 +55,7 @@ export default tool({
     if (!repeat && dueAt - now.getTime() > MAX_REMINDER_MS) {
       return { error: "Reminders can be at most a week away." };
     }
-    const due = spokenDue(now, dueAt, tz);
+    const due = spokenWhen(now, dueAt, tz);
     const every = repeat
       ? repeat === "weekly" && weekday
         ? `every ${weekday[0]?.toUpperCase()}${weekday.slice(1)}`

@@ -4,7 +4,6 @@ import { orFail } from "@alexkroman1/aai/step-errors";
 import { z } from "zod";
 import { notificationPreferences } from "../memory.ts";
 import { owned } from "../profile.ts";
-import { speakable } from "../speakable.ts";
 
 const stepGenerateJsonOrFail = orFail(stepGenerateJson);
 
@@ -46,7 +45,7 @@ export async function appEventFlow(input: AppEventInput, ctx: WorkflowContext) {
   // As reminders do: one "tell" step under the run id, so a redelivery is a repeat.
   await ctx.sayOnClient("tell", input.clientId, {
     event: "app",
-    text: speakable(verdict.say),
+    text: verdict.say,
     data: { app: input.app },
   });
   return { told: true, said: verdict.say };

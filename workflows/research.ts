@@ -6,7 +6,6 @@ import {
 } from "@alexkroman1/aai/experimental";
 import { sayFailureOnClient } from "@alexkroman1/aai/step";
 import { z } from "zod";
-import { speakable } from "../speakable.ts";
 import { BRIEF_SYSTEM, reportSystem, SPOKEN_SUMMARY_SYSTEM } from "./research-prompts.ts";
 import { TEXT_STEP, type Texted, textOwner } from "./text.ts";
 
@@ -117,5 +116,5 @@ export function readyText(topic: string, summary: string, texted: Texted): strin
     : texted.why
       ? ` I couldn't text you the full report: ${texted.why}`
       : "";
-  return `Your research on ${topic} is ready. ${speakable(summary)}${delivery}`;
+  return `Your research on ${topic} is ready. ${summary}${delivery}`;
 }

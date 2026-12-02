@@ -21,7 +21,6 @@ import {
   releaseCall,
   updateCall,
 } from "../calls.ts";
-import { speakable } from "../speakable.ts";
 
 // A call the user approved (tools/place_call.ts): dial it through Twilio, wait for
 // it to end, and say how it went on the speaker that asked. The call itself is run by the
@@ -206,7 +205,7 @@ export function callReport(callee: string, dialled: Dialled, last: Checked): str
   if (!last.over)
     return `The call to ${callee} is taking too long to finish; check the page for the transcript.`;
   return last.outcome
-    ? `I called ${callee}. ${speakable(last.outcome)}`
+    ? `I called ${callee}. ${last.outcome}`
     : `I called ${callee}, but the call ended before I could get an answer.`;
 }
 

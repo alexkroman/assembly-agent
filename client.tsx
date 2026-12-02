@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import "@alexkroman1/aai-ui/styles.css";
 import { mountClient, routeFetch } from "@alexkroman1/aai-ui";
-import { currentLocation, refreshLocationQuietly } from "./ui/location.ts";
+import { here } from "./ui/location.ts";
 import { ORB_CSS, Orb } from "./ui/orb.tsx";
 
 // A placeholder: server.mjs overwrites ?client= on every request and socket with the
@@ -22,7 +22,7 @@ mountClient({
   component: Orb,
   client: CLIENT_ID,
   // Read on every connect: their live location when they shared it (ui/location.ts).
-  location: currentLocation,
+  location: here.current,
   css: ORB_CSS,
   theme: {
     bg: "#070a14",
@@ -36,4 +36,4 @@ mountClient({
 // What "now" and "at five" mean for them: the browser's zone, every load.
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 void routeFetch("PUT", "/timezone", { timezone }, { client: CLIENT_ID }).catch(() => {});
-void refreshLocationQuietly();
+void here.refresh();

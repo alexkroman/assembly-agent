@@ -17,7 +17,7 @@ import {
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { appJob } from "./shared.ts";
-import appTask, { HANDOFF_LINE, TEXT_HANDOFF_LINE } from "./tools/app_task.ts";
+import appTask from "./tools/app_task.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
 import {
   appJobFailure,
@@ -40,8 +40,9 @@ describe("app_task", () => {
     const workflows = installStubWorkflows({ runId: "wrun_1" });
     const ctx = createToolContext({ clientId: "kitchen", workflows });
     const result = await runTool(appTask, { task: "summarize my last 50 emails" }, ctx);
-    // The handoff line the agent says if it didn't already: the answer comes later, spoken.
-    expect(result).toMatchObject({ started: true, say_if_not_said: HANDOFF_LINE });
+    // No scripted handoff line: the SDK's TOOLS rule has the agent word it for the task.
+    expect(result).toMatchObject({ started: true });
+    expect(result).not.toHaveProperty("say_if_not_said");
     expect(JSON.stringify(result)).toContain("nothing is texted");
     expect(workflows.start).toHaveBeenCalledWith(
       appJob,
@@ -57,11 +58,12 @@ describe("app_task", () => {
     );
   });
 
-  test("texts the answer only when they asked, and says so as it hands off", async () => {
+  test("texts the answer only when they asked, and tells the agent so", async () => {
     const workflows = installStubWorkflows({ runId: "wrun_1" });
     const ctx = createToolContext({ clientId: "kitchen", workflows });
     const result = await runTool(appTask, { task: "summarize #general", text: true }, ctx);
-    expect(result).toMatchObject({ started: true, say_if_not_said: TEXT_HANDOFF_LINE });
+    expect(result).toMatchObject({ started: true });
+    expect(JSON.stringify(result)).toContain("and texts it");
     expect(workflows.start).toHaveBeenCalledWith(
       appJob,
       expect.objectContaining({ task: "summarize #general", text: true }),
