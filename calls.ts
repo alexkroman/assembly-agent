@@ -61,8 +61,17 @@ export async function draftCall(
   return id;
 }
 
-export async function readCall(ctx: EnvContext, id: string): Promise<CallRow | undefined> {
-  const rows = await rest<CallRow[]>(ctx, `/calls?id=eq.${enc(id)}&select=*`);
+/**
+ * A call row by its id; with `clientId`, only if it is that user's, so another user's row
+ * reads as no row at all (the call workflow reads every row this way).
+ */
+export async function readCall(
+  ctx: EnvContext,
+  id: string,
+  clientId?: string,
+): Promise<CallRow | undefined> {
+  const owner = clientId === undefined ? "" : `&client_id=eq.${enc(clientId)}`;
+  const rows = await rest<CallRow[]>(ctx, `/calls?id=eq.${enc(id)}${owner}&select=*`);
   return rows[0];
 }
 

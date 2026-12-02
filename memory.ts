@@ -126,6 +126,8 @@ export async function listFiles(ctx: Owned): Promise<MemoryEntry[]> {
 }
 
 /** One file; a root file nobody has written is its default, a missing daily note undefined. */
+export async function readFile(ctx: Owned, path: CoreFile): Promise<MemoryFile>;
+export async function readFile(ctx: Owned, path: string): Promise<MemoryFile | undefined>;
 export async function readFile(ctx: Owned, path: string): Promise<MemoryFile | undefined> {
   if (!isMemoryPath(path)) return undefined;
   const [row] = await rest<MemoryFile[]>(
@@ -160,16 +162,23 @@ export class MemoryPathError extends Error {}
 /**
  * A write that would pass the file's limit, REFUSED rather than cut: cutting the end of a
  * file drops the newest line, the very one being written, while the writer believes it
- * saved. `current` is the file as it stands, for whoever has to make room.
+ * saved.
  */
 export class MemoryFullError extends Error {
   readonly path: string;
   readonly limit: number;
-  readonly current: string | undefined;
-  constructor(path: string, limit: number, current?: string) {
+  constructor(path: string, limit: number) {
     super(`${path} is full (${limit} characters)`);
     this.path = path;
     this.limit = limit;
+  }
+}
+
+/** appendLine's MemoryFullError: `current` is the file as it stands, to make room in. */
+export class AppendFullError extends MemoryFullError {
+  readonly current: string;
+  constructor(path: string, limit: number, current: string) {
+    super(path, limit);
     this.current = current;
   }
 }
@@ -187,13 +196,13 @@ export async function writeFile(ctx: Owned, path: string, content: string): Prom
 
 /**
  * Add a line to the end of a file (its default first, for a root file not yet written).
- * When it won't fit, throws MemoryFullError carrying the file as it is.
+ * When it won't fit, throws AppendFullError carrying the file as it is.
  */
 export async function appendLine(ctx: Owned, path: string, line: string): Promise<string> {
   const current = (await readFile(ctx, path))?.content ?? "";
   const next = `${current.replace(/\s*$/, "")}\n${line.trim()}\n`;
   if (next.trimEnd().length > maxChars(path)) {
-    throw new MemoryFullError(path, maxChars(path), current);
+    throw new AppendFullError(path, maxChars(path), current);
   }
   await writeFile(ctx, path, next);
   return next;

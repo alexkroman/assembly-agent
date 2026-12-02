@@ -1,6 +1,8 @@
-# Every gate check.sh runs (lint, length, escape hatches, tenancy, secrets, types, tests,
-# build, bundle, and the calling agent's own), on every pull request and on main. No secrets are needed: the specs
-# stub every network call, and the live evals (`npm run eval`) stay a local step.
+# Every gate check.sh runs, on every pull request and on main: lint and format for every
+# file kind, the guards, types, tests with their coverage floors, build, bundle, and the
+# calling agent's own. pipx, which the sql and yaml gates use, comes with the runner.
+# No secrets are needed: the specs stub every network call, and the live evals
+# (`npm run eval`) stay a local step.
 name: check
 
 on:
@@ -35,4 +37,12 @@ jobs:
       # The calling agent is its own project with its own lockfile (check.sh's caller gate).
       - run: npm ci
         working-directory: caller
-      - run: ./check.sh
+      # hadolint's pinned binary and the pipx environments for sqlfluff and yamllint, kept
+      # between runs. check.sh pins every version, so its hash is the key.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/hadolint
+            ~/.cache/pipx
+          key: lint-tools-${{ runner.os }}-${{ hashFiles('check.sh') }}
+      - run: PIPX_HOME="$HOME/.cache/pipx" ./check.sh

@@ -18,8 +18,8 @@ small Node server that holds every API key.
 
 ```sh
 npm install
-cp .env.example .env        # fill it in; see "Keys" below
-npm run start:dev           # builds, then http://127.0.0.1:3000 with a local dev sign-in
+cp .env.example .env # fill it in; see "Keys" below
+npm run start:dev    # builds, then http://127.0.0.1:3000 with a local dev sign-in
 ```
 
 `start:dev` adds a "Local dev sign-in" button (one fixed local user), so the app runs
@@ -38,15 +38,15 @@ before the AssemblyAI Connected App exists. It refuses to start unless bound to
 
 ## Deploy (Fly.io)
 
-Live at https://assembly-agent.fly.dev: ONE always-on machine (`fly.toml`), because the
+Live at <https://assembly-agent.fly.dev>: ONE always-on machine (`fly.toml`), because the
 voice sessions, the inbox socket that plays reminders and the reminder timers all live
 in that process (durable in Postgres via `DATABASE_URL`). Serverless hosts freeze idle
 instances and cap WebSocket lifetimes, which breaks exactly those.
 
 ```sh
-fly deploy --remote-only --ha=false     # builds the Dockerfile on Fly's builder
-fly logs                                # what the server prints
-fly secrets set NAME=value              # every name in .env.example; restarts the machine
+fly deploy --remote-only --ha=false # builds the Dockerfile on Fly's builder
+fly logs                            # what the server prints
+fly secrets set NAME=value          # every name in .env.example; restarts the machine
 ```
 
 Secrets are set from `.env` (plus `PUBLIC_URL=https://assembly-agent.fly.dev` and a
@@ -61,10 +61,23 @@ All are server-side and read from the environment; none reaches the browser
 ## Checks
 
 ```sh
-./check.sh          # lint, length, escape hatches, tenancy, secrets, types, tests, build, bundle
+./check.sh          # every gate below, fastest first; CI runs exactly this
 ./check.sh --fix    # format and lint-fix first
+./check.sh sql yaml # just those gates
 npm run eval        # agent.eval.test.ts: real sessions against a live model (spends money)
 ```
+
+Every file is linted and formatted. Biome covers TypeScript, JavaScript, JSON and CSS;
+`format` runs Prettier over Markdown, YAML, shell, dotfiles, Dockerfiles and HTML; and
+`markdown`, `yaml`, `shell`, `toml`, `sql`, `dockerfile` and `html` lint them with
+markdownlint, yamllint, ShellCheck, Taplo, sqlfluff, hadolint and html-validate.
+`.env.example` and the ignore files are formatted only. `filetypes` fails on any file
+whose kind no gate reads. Coverage has floors too: `coverage` for the agent and browser
+(vitest.config.ts), `server` for the sign-in server.
+
+Locally that needs, beyond `npm install`, **pipx** (sqlfluff and yamllint run pinned
+through it) and **curl** once (hadolint's native binary, checksum-pinned, cached in
+`~/.cache/hadolint`; no Docker). GitHub's runners have both.
 
 The `tenancy` gate fails any Supabase query on a per-user table that isn't scoped by
 `client_id`; the `server` specs prove the browser can't choose its own user.

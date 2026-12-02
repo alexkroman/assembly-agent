@@ -4,6 +4,11 @@
 app = "assembly-agent"
 primary_region = "ord" # Chicago, next to Supabase us-east-2
 
+# server.mjs drains on SIGTERM (closes sessions and sockets, at most 3 s).
+# Top level: inside [[vm]] Fly ignores them.
+kill_signal = "SIGTERM"
+kill_timeout = "30s"
+
 [build]
 
 [env]
@@ -21,17 +26,13 @@ primary_region = "ord" # Chicago, next to Supabase us-east-2
     soft_limit = 200
     hard_limit = 250
 
-[[http_service.checks]]
-  grace_period = "20s"
-  interval = "30s"
-  method = "GET"
-  path = "/health"
-  timeout = "5s"
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
 
 [[vm]]
   size = "shared-cpu-1x"
   memory = "1gb"
-
-# server.mjs drains on SIGTERM (closes sessions and sockets, at most 3 s).
-kill_signal = "SIGTERM"
-kill_timeout = "30s"

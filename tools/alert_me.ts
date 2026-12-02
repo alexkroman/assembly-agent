@@ -32,7 +32,7 @@ export default tool({
       .describe("How many days to keep checking: 1 for tomorrow, 7 for this week"),
   }),
   async execute({ condition, check_at, days: asked }, ctx) {
-    const days = Math.min(Math.max(asked ?? 1, 1), MAX_DAYS);
+    const days = Math.min(Math.max(asked, 1), MAX_DAYS);
     const me = sessionOwner(ctx);
     if (isToolFailure(me)) return me;
     const profile = await readProfile(me).catch(() => ({

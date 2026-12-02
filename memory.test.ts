@@ -1,4 +1,5 @@
 import {
+  type AppendFullError,
   appendLine,
   DEFAULT_CONTENT,
   dailyNotePaths,
@@ -132,7 +133,7 @@ describe("the files", () => {
     });
     const err = await appendLine(sam, "USER.md", "- the newest fact").catch((e: unknown) => e);
     expect(err).toBeInstanceOf(MemoryFullError);
-    expect((err as MemoryFullError).current).toBe(full);
+    expect((err as AppendFullError).current).toBe(full);
     expect(db.tables.memory_files?.[0]?.content).toBe(full);
   });
 

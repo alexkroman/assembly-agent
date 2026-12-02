@@ -28,17 +28,21 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   const [current, setCurrent] = useState<string>("MEMORY.md");
   const [buffers, setBuffers] = useState<Record<string, Buffer>>({});
   const [loadError, setLoadError] = useState<string>();
+  // Held here, not in the file's pane, and addressed to a file: a delete replaces its pane
+  // (MEMORY.md opens), and what happened is said there, never on whichever file is next.
+  const { value: status, flash } = useFlash<{ path: string; text: string }>();
 
-  // Load a file the first time it is opened, and re-read it on every poll of the list
-  // whose updated_at moved: the agent writes these during and after conversations.
+  // Load a file the first time it is opened, re-read it on every poll of the list whose
+  // updated_at moved (the agent writes these during and after conversations), and again
+  // whenever `reread` is bumped: after a reset, whose updated_at may not move at all.
   const stamp = listing.data?.files.find((f) => f.path === current)?.updated_at ?? null;
+  const [reread, setReread] = useState(0);
   useEffect(() => {
     let live = true;
-    // `v` is the list's updated_at for this file: a new one means the agent wrote it.
-    routeFetch<MemoryFile>(
-      "GET",
-      `/memory/file?path=${encodeURIComponent(current)}&v=${encodeURIComponent(stamp ?? "")}`,
-    )
+    // `v` is the list's updated_at for this file, a new one meaning the agent wrote it, and
+    // `r` the re-read count: either changing is a fresh read, never a cached one.
+    const query = `path=${encodeURIComponent(current)}&v=${encodeURIComponent(stamp ?? "")}`;
+    routeFetch<MemoryFile>("GET", `/memory/file?${query}&r=${reread}`)
       .then((file) => {
         if (!live) return;
         setLoadError(undefined);
@@ -64,7 +68,7 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
     return () => {
       live = false;
     };
-  }, [current, stamp]);
+  }, [current, stamp, reread]);
 
   const edit = useCallback((path: string, draft: string) => {
     setBuffers((all) => {
@@ -85,11 +89,17 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   const remove = useCallback(
     async (path: string) => {
       await routeFetch("DELETE", `/memory/file?path=${encodeURIComponent(path)}`);
+      // Gone on the server, so gone here: the old text can't stay open for a Save to write
+      // back. The load effect reads what replaces it.
       setBuffers(({ [path]: _gone, ...rest }) => rest);
       listing.reload();
-      if (path.includes("/")) setCurrent("MEMORY.md");
+      // A daily note or routine: MEMORY.md opens in its place. A root file: its default.
+      const next = path.includes("/") ? "MEMORY.md" : path;
+      setCurrent(next);
+      setReread((n) => n + 1);
+      flash({ path: next, text: next === path ? "reset" : `deleted ${path}` });
     },
-    [listing],
+    [listing, flash],
   );
 
   const paths = listing.data?.files.map((f) => f.path) ?? [];
@@ -130,6 +140,8 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
             key={current}
             path={current}
             buffer={buffers[current]}
+            status={status?.path === current ? status.text : null}
+            flash={(text) => flash({ path: current, text })}
             onEdit={edit}
             onSave={save}
             onDelete={remove}
@@ -204,19 +216,22 @@ function FileNav({
 function FileBuffer({
   path,
   buffer,
+  status,
+  flash,
   onEdit,
   onSave,
   onDelete,
 }: {
   path: string;
   buffer: Buffer;
+  status: string | null;
+  flash: (message: string) => void;
   onEdit: (path: string, value: string) => void;
   onSave: (path: string, content: string) => Promise<void>;
   onDelete: (path: string) => Promise<void>;
 }): ReactNode {
   const { draft, base, conflict } = buffer;
   const dirty = draft !== base;
-  const { value: status, flash } = useFlash<string>();
   // A daily note or a routine is deleted; a root file goes back to its default.
   const daily = path.includes("/");
 
@@ -225,17 +240,17 @@ function FileBuffer({
       await onSave(path, draft);
       flash("saved");
     } catch (err) {
-      flash(errorMessage(err) || "save failed");
+      flash(errorMessage(err));
     }
   };
   const reset = async () => {
     const what = daily ? `Delete ${path}?` : `Reset ${path} to its default?`;
     if (!confirm(what)) return;
     try {
+      // What happened is said by the editor (MemoryEditor's remove), on the file it shows.
       await onDelete(path);
-      flash(daily ? "deleted" : "reset");
     } catch (err) {
-      flash(errorMessage(err) || "failed");
+      flash(errorMessage(err));
     }
   };
 

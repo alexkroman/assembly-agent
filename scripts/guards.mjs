@@ -87,6 +87,20 @@ function codeLines(text) {
   return n;
 }
 
+/** Every file git sees: tracked, or new and not ignored. */
+function gitFiles() {
+  try {
+    return execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
+      cwd: ROOT,
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter(Boolean);
+  } catch {
+    return files().map(rel);
+  }
+}
+
 const guards = {
   length() {
     for (const { f, text } of source()) {
@@ -131,17 +145,7 @@ const guards = {
   },
 
   secrets() {
-    let tracked = [];
-    try {
-      tracked = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
-        cwd: ROOT,
-        encoding: "utf8",
-      })
-        .split("\n")
-        .filter(Boolean);
-    } catch {
-      tracked = files().map(rel);
-    }
+    const tracked = gitFiles();
     for (const f of tracked) {
       if (/^\.env($|\.(?!example$))/.test(f)) fail(`${f}: an env file is tracked — remove it`);
     }

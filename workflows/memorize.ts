@@ -91,6 +91,9 @@ export async function memorizeFlow(input: MemorizeInput, ctx: WorkflowContext) {
 
 /** `at` (epoch ms) is absent from a transcript journaled before lines were saved. */
 type Message = { role: "user" | "assistant"; content: string; at?: number };
+
+/** A transcript role the note is written from; the transcript's own type is open-ended. */
+const isSpoken = (role: string): role is Message["role"] => role === "user" || role === "assistant";
 /** A session's turns past its watermark, and the note section an earlier run wrote. */
 type Turns = {
   startedAt: string;
@@ -112,9 +115,9 @@ async function newTurns({ clientId, sessionId }: MemorizeInput): Promise<Turns> 
   // A resumed session stays in the note of the day it started.
   const tz = (await readProfile(owned(env, clientId)).catch(() => undefined))?.timezone;
   const day = held?.day ?? dailyPath(startedAt, tz);
-  const messages = (session?.messages ?? [])
-    .filter((m) => (m.role === "user" || m.role === "assistant") && m.text.trim())
-    .map((m) => ({ role: m.role as Message["role"], content: m.text, at: m.at }));
+  const messages = (session?.messages ?? []).flatMap((m) =>
+    isSpoken(m.role) && m.text.trim() ? [{ role: m.role, content: m.text, at: m.at }] : [],
+  );
   const note = held ? (await readFile(owned(env, clientId), day))?.content : undefined;
   const soFar = note ? sessionSection(note, sessionId) : undefined;
   return {
@@ -188,14 +191,14 @@ async function dream(
   note: string,
 ): Promise<{ changed: boolean; kept: number }> {
   const mine = owned(stepEnvContext(), input.clientId);
+  // One read for both; readFiles fills a root file nobody has written with its default.
   const files = await readFiles(mine, ["MEMORY.md", "USER.md"]);
   const memory = files.get("MEMORY.md") ?? "";
+  const user = files.get("USER.md") ?? "";
   const reply = await stepGenerateJsonOrFail(
-    [
-      `MEMORY.md:\n${memory}`,
-      `USER.md:\n${files.get("USER.md") ?? ""}`,
-      `The conversation's notes:\n${note}`,
-    ].join("\n\n---\n\n"),
+    [`MEMORY.md:\n${memory}`, `USER.md:\n${user}`, `The conversation's notes:\n${note}`].join(
+      "\n\n---\n\n",
+    ),
     { system: DREAM_SYSTEM, schema: DreamReply },
   );
   let next = reply.memory.trim();
@@ -255,7 +258,7 @@ async function learnRoutine(input: MemorizeInput, turns: Turns): Promise<string 
  */
 async function tidyUser(input: MemorizeInput): Promise<boolean> {
   const mine = owned(stepEnvContext(), input.clientId);
-  const user = (await readFile(mine, "USER.md"))?.content.trim() ?? "";
+  const user = (await readFile(mine, "USER.md")).content.trim();
   if (user.length < MAX_CORE_CHARS * TIDY_AT) return false;
   const reply = await stepGenerateJsonOrFail(`USER.md:\n${user}`, {
     system: TIDY_SYSTEM,

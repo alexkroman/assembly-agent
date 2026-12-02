@@ -1,0 +1,17 @@
+# yamllint (check.sh `files` gate). Prettier formats YAML; this is what it can't see.
+extends: default
+rules:
+  # Prettier owns layout.
+  line-length: disable
+  indentation: disable
+  comments:
+    min-spaces-from-content: 1
+  # GitHub Actions' `on:` is a key, not a boolean; no `---` header in workflows.
+  truthy:
+    check-keys: false
+  document-start: disable
+ignore: |
+  node_modules/
+  .claude/
+  .aai/
+  coverage/

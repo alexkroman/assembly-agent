@@ -3,10 +3,12 @@ import type {
   FetchRouteRequest,
   StubFetchRoutes,
 } from "@alexkroman1/aai/testing";
+import { vi } from "vitest";
 import { installFetchRoutes } from "./test-fetch.ts";
 
 // A tiny in-memory PostgREST for specs: tables as row arrays, the filters this agent
-// uses (eq., in.(…), like. with *, is.null), order, limit, upsert on POST and DELETE. Enough to
+// uses (eq., neq., gt./gte./lt./lte., in.(…), like. with *, is.null), order, limit, column
+// defaults (an identity id, say) and upsert on POST, PATCH and DELETE. Enough to
 // run memory.ts, the dream and the tools against real reads and writes, and to check
 // that every request is scoped to one user's client_id.
 
@@ -14,6 +16,11 @@ export const SUPABASE_ENV = {
   SUPABASE_URL: "http://supabase.test",
   SUPABASE_SECRET_KEY: "sb-test",
 } as const;
+
+/** Point the code under test at the fake (SUPABASE_ENV), plus any `extra` env. */
+export function stubSupabaseEnv(extra: Record<string, string> = {}): void {
+  for (const [k, v] of Object.entries({ ...SUPABASE_ENV, ...extra })) vi.stubEnv(k, v);
+}
 
 type Row = Record<string, unknown>;
 
@@ -27,6 +34,18 @@ function parseList(raw: string): string[] {
   return inner.split(",").map((v) => v.trim().replace(/^"|"$/g, ""));
 }
 
+/** Postgres's ordering for the comparisons: numbers as numbers, the rest (ISO times) as text. */
+function compare(cell: unknown, arg: string): number {
+  return typeof cell === "number" ? cell - Number(arg) : String(cell ?? "").localeCompare(arg);
+}
+
+const RANGE: Record<string, (c: number) => boolean> = {
+  gt: (c) => c > 0,
+  gte: (c) => c >= 0,
+  lt: (c) => c < 0,
+  lte: (c) => c <= 0,
+};
+
 function matches(row: Row, params: URLSearchParams): boolean {
   for (const [key, value] of params) {
     if (["select", "order", "limit", "on_conflict"].includes(key)) continue;
@@ -38,6 +57,8 @@ function matches(row: Row, params: URLSearchParams): boolean {
     if (op === "neq" && cell === arg) return false;
     if (op === "is" && arg === "null" && cell !== "") return false;
     if (op === "in" && !parseList(arg).includes(cell)) return false;
+    const range = RANGE[op];
+    if (range && !range(compare(row[key], arg))) return false;
     if (op === "like") {
       const re = new RegExp(`^${arg.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
       if (!re.test(cell)) return false;
@@ -59,13 +80,18 @@ export type FakeSupabase = {
   requests(): string[];
 };
 
+/** What Postgres fills in on insert, per table: given the rows so far, the defaults. */
+export type ColumnDefaults = Record<string, (rows: readonly Row[]) => Row>;
+
 /**
  * Install the fake as fetch, seeded with `tables`. `others` answer whatever else the code
  * under test calls (a `stubGatewayRoute(...).route` for the model, say), tried first.
+ * `defaults` stand in for a table's column defaults (see ColumnDefaults).
  */
 export function installFakeSupabase(
   seed: Record<string, Row[]> = {},
   others: readonly FetchRouteHandler[] = [],
+  defaults: ColumnDefaults = {},
 ): FakeSupabase {
   const tables: Record<string, Row[]> = { ...seed };
   const handle = (req: FetchRouteRequest) => {
@@ -88,14 +114,17 @@ export function installFakeSupabase(
     if (req.method === "POST") {
       const conflict = (p.get("on_conflict") ?? "").split(",").filter(Boolean);
       const body = req.json as Row | Row[];
+      const stored: Row[] = [];
       for (const row of Array.isArray(body) ? body : [body]) {
         const i = conflict.length
           ? rows.findIndex((r) => conflict.every((c) => r[c] === row[c]))
           : -1;
-        if (i >= 0) rows[i] = { ...rows[i], ...row };
-        else rows.push({ ...row });
+        const next = i >= 0 ? { ...rows[i], ...row } : { ...defaults[table]?.(rows), ...row };
+        if (i >= 0) rows[i] = next;
+        else rows.push(next);
+        stored.push(computed(table, next));
       }
-      return { status: 201, body: Array.isArray(body) ? body : [body] };
+      return { status: 201, body: stored };
     }
     if (req.method === "PATCH") {
       const hit = rows.filter((r) => matches(r, p));
@@ -123,4 +152,18 @@ export function installFakeSupabase(
         .filter((h) => h.host === "supabase.test")
         .map((h) => `${h.method} ${h.pathname.replace("/rest/v1", "")}${new URL(h.url).search}`),
   };
+}
+
+/** A user's profile as the `profile` table holds it: one row per field. */
+export function profileRows(clientId: string, fields: Record<string, string>): Row[] {
+  return Object.entries(fields).map(([key, value]) => ({ client_id: clientId, key, value }));
+}
+
+/** A user's profile rows in the fake, as key → value. */
+export function profileOf(fake: FakeSupabase, clientId: string): Record<string, string> {
+  return Object.fromEntries(
+    (fake.tables.profile ?? [])
+      .filter((r) => r.client_id === clientId)
+      .map((r) => [String(r.key), String(r.value)]),
+  );
 }

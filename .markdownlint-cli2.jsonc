@@ -1,0 +1,15 @@
+// markdownlint (check.sh `files` gate). Prettier formats Markdown; these rules are the
+// ones it can't fix. The system prompts are read by a model, so their top-level headings
+// are its sections, not one document title.
+{
+  "config": {
+    "default": true,
+    // Prose is never wrapped (Prettier's proseWrap: preserve): one line per paragraph.
+    "MD013": false,
+    // system-prompt.md: each `#` heading is a section of the prompt.
+    "MD025": false,
+    // A system prompt opens with its first instruction, not a title.
+    "MD041": false
+  },
+  "ignores": ["**/node_modules/**", ".claude/**", ".aai/**", "coverage/**", "supabase/.temp/**"]
+}

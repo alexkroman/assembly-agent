@@ -348,21 +348,32 @@ export function recording(
 export const UNVERIFIED_CHANGE =
   "I couldn't confirm with the app that this went through, so please check before relying on it.";
 
+/** A proven change whose answer was only its `DONE: <id>` line. */
+export const PROVEN_DONE = "Done.";
+
 /**
  * A confirmed job's answer, checked: its closing `DONE: <id>` must name an id that is in
  * what the apps actually returned during the job. The line itself is bookkeeping and is
  * removed; a `NOT DONE` keeps its reason; anything unproven says so.
  */
 export function checkDone(answer: string, seen: readonly string[]): string {
-  const lines = answer.trimEnd().split("\n");
-  const last = lines.at(-1)?.trim().replace(/^`|`$/g, "") ?? "";
-  const body = lines.slice(0, -1).join("\n").trim();
+  const text = answer.trimEnd();
+  const cut = text.lastIndexOf("\n");
+  const last = text
+    .slice(cut + 1)
+    .trim()
+    .replace(/^`|`$/g, "");
+  const body = text.slice(0, Math.max(cut, 0)).trim();
   const done = last.match(/^DONE:\s*(\S.*)$/i)?.[1]?.trim();
-  if (done && done.length >= 4 && seen.some((r) => r.includes(done))) return body || answer;
+  // Proven, with nothing else said: still never the id itself, which would be read aloud.
+  if (done && done.length >= 4 && seen.some((r) => r.includes(done))) return body || PROVEN_DONE;
   const notDone = last.match(/^NOT DONE:\s*(.*)$/i)?.[1]?.trim();
-  if (notDone !== undefined) return `${body}\nIt wasn't done: ${notDone || "no reason given"}.`;
-  return `${done ? body : answer.trim()}\n${UNVERIFIED_CHANGE}`;
+  if (notDone !== undefined) return lines(body, `It wasn't done: ${notDone || "no reason given"}.`);
+  return lines(done ? body : answer.trim(), UNVERIFIED_CHANGE);
 }
+
+/** The non-empty parts, one per line: an answer that was only its closing line adds none. */
+const lines = (...parts: string[]) => parts.filter(Boolean).join("\n");
 
 const SPOKEN_ANSWER_SYSTEM =
   "Say a finished task's answer out loud from a home speaker. This is the only way it " +

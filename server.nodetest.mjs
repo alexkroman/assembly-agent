@@ -1,22 +1,11 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import { createSessions, readCookie, SESSION_COOKIE, tenantId, withTenant } from "./auth.mjs";
 import { createServer } from "./server.mjs";
+import { ALICE, client, cookiesOf, inner, listen, SECRET } from "./test-server.mjs";
 
-const SECRET = "x".repeat(40);
-const ALICE = "11111111-2222-3333-4444-555555555555";
 const BOB = "99999999-8888-7777-6666-555555555555";
-
-// Stands in for the agent's server: echoes the URL it was handed (so the forced
-// ?client= is visible), and accepts any WebSocket upgrade, echoing the URL too.
-const inner = http.createServer((req, res) => res.end(`agent:${req.url}`));
-inner.on("upgrade", (req, socket) =>
-  socket.end(
-    "HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: upgrade\r\n" +
-      `x-url: ${req.url}\r\n\r\n`,
-  ),
-);
 
 // A fake Supabase OAuth: the "code" IS the user id, the state must round-trip.
 const oauth = {
@@ -34,23 +23,18 @@ const oauth = {
 
 let base;
 let server;
+let get;
+let upgrade;
 before(async () => {
   ({ server } = await createServer({
     env: { SESSION_SECRET: SECRET, HOST: "127.0.0.1" },
     agent: inner,
     oauth,
   }));
-  await new Promise((r) => server.listen(0, "127.0.0.1", r));
-  base = `http://127.0.0.1:${server.address().port}`;
+  base = await listen(server);
+  ({ get, upgrade } = client(base));
 });
 after(() => server.close());
-
-const get = (path, headers = {}) => fetch(`${base}${path}`, { redirect: "manual", headers });
-const cookiesOf = (res) =>
-  res.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
 
 /** The full sign-in: /auth/start → (provider) → /auth/callback?code=<user id>. */
 async function signIn(userId) {
@@ -66,21 +50,6 @@ async function signIn(userId) {
   assert.match(session, /HttpOnly/);
   assert.match(session, /SameSite=Lax/);
   return session.split(";")[0];
-}
-
-function upgrade(path, headers = {}) {
-  return new Promise((resolve, reject) => {
-    const req = http.request(`${base}${path}`, {
-      headers: { connection: "upgrade", upgrade: "websocket", ...headers },
-    });
-    req.on("upgrade", (res, socket) => {
-      socket.destroy();
-      resolve({ status: res.statusCode, url: res.headers["x-url"] });
-    });
-    req.on("response", (res) => resolve({ status: res.statusCode }));
-    req.on("error", reject);
-    req.end();
-  });
 }
 
 test("tenant ids are the Supabase uuid, prefixed and dash-free", () => {
@@ -212,9 +181,13 @@ test("a malformed cookie or URL is refused, and the server stays up", async () =
 });
 
 test("a signed-in user's malformed WebSocket path is refused, and the server stays up", async () => {
+  // The refusal is logged (server.mjs's upgrade catch), not thrown: keep it off the output.
+  const logged = mock.method(console, "error", () => {});
   const alice = await signIn(ALICE);
   const ws = await upgrade("//%%30%30", { cookie: alice });
+  logged.mock.restore();
   assert.equal(ws.status, 400);
+  assert.equal(logged.mock.calls[0].arguments[0], "upgrade error");
   assert.equal((await get("/health")).status, 200);
 });
 
@@ -297,8 +270,7 @@ test("dev login works only when enabled on loopback", async () => {
     env: { SESSION_SECRET: SECRET, HOST: "127.0.0.1", ALLOW_DEV_LOGIN: "1" },
     agent: inner,
   });
-  await new Promise((r) => dev.listen(0, "127.0.0.1", r));
-  const devBase = `http://127.0.0.1:${dev.address().port}`;
+  const devBase = await listen(dev);
   const res = await fetch(`${devBase}/auth/dev`, { method: "POST", redirect: "manual" });
   assert.equal(res.status, 303);
   const c = res.headers.getSetCookie()[0].split(";")[0];
@@ -321,24 +293,20 @@ test("signing in saves the account's email as the profile email, never overwriti
       res.writeHead(201).end();
     });
   });
-  await new Promise((r) => pg.listen(0, "127.0.0.1", r));
+  const pgUrl = await listen(pg);
   const { server: s } = await createServer({
     env: {
       SESSION_SECRET: SECRET,
       HOST: "127.0.0.1",
-      SUPABASE_URL: `http://127.0.0.1:${pg.address().port}`,
+      SUPABASE_URL: pgUrl,
       SUPABASE_SECRET_KEY: "sb_secret_test",
     },
     agent: inner,
     oauth,
   });
-  await new Promise((r) => s.listen(0, "127.0.0.1", r));
-  const at = `http://127.0.0.1:${s.address().port}`;
+  const at = await listen(s);
   const start = await fetch(`${at}/auth/start`, { redirect: "manual" });
-  const pkce = start.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
+  const pkce = cookiesOf(start);
   const done = await fetch(`${at}/auth/callback?code=${ALICE}`, {
     redirect: "manual",
     headers: { cookie: pkce },

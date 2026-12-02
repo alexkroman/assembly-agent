@@ -45,7 +45,9 @@ type Dialled = { sid: string } | { failed: string };
 type Checked = { over: boolean; twilio?: string; outcome?: string | null; status?: string };
 
 export async function callFlow(input: CallInput, ctx: WorkflowContext) {
-  const dialled = await ctx.step("dial", () => placeCall(input.callId), { maxAttempts: 3 });
+  const dialled = await ctx.step("dial", () => placeCall(input.callId, input.clientId), {
+    maxAttempts: 3,
+  });
   const last: Checked =
     "sid" in dialled
       ? (
@@ -56,7 +58,7 @@ export async function callFlow(input: CallInput, ctx: WorkflowContext) {
           })
         ).value
       : { over: false };
-  const callee = await ctx.step("callee", () => readCallee(input.callId));
+  const callee = await ctx.step("callee", () => readCallee(input.callId, input.clientId));
   const said = await ctx.sayOnClient("announce", input.clientId, {
     event: "call",
     text: callReport(callee, dialled, last),
@@ -82,10 +84,13 @@ export const UNCONFIRMED_DIAL = "I couldn't confirm the call went out, so I didn
  * only when Twilio ANSWERED with a refusal (429, 5xx): then no call exists and the claim
  * is given back. When Twilio never answered, the call may be ringing: losing the call is
  * safer than ringing someone twice, so that is said, not retried.
+ *
+ * Only the run's own user's row is read (readCall scoped by clientId), so another user's
+ * call is never dialled, whatever starts the run.
  */
-export async function placeCall(callId: string): Promise<Dialled> {
+export async function placeCall(callId: string, clientId: string): Promise<Dialled> {
   const db = stepEnvContext();
-  const call = await readCall(db, callId);
+  const call = await readCall(db, callId, clientId);
   if (call?.status === "dialing") {
     // An earlier attempt claimed it: dialled (sid saved) or never confirmed.
     return call.twilio_sid ? { sid: call.twilio_sid } : { failed: UNCONFIRMED_DIAL };
@@ -168,7 +173,7 @@ export async function tellLive(db: EnvContext, call: CallRow, twilio: string, cl
 async function checkCall(callId: string, sid: string, clientId: string): Promise<Checked> {
   const db = stepEnvContext();
   const [call, status] = await Promise.all([
-    readCall(db, callId),
+    readCall(db, callId, clientId),
     stepCallStatus({ carrier: "twilio", callId: sid }).catch((): string => "unknown"),
   ]);
   const over = isCallOver(status) || call?.status === "ended" || call?.status === "failed";
@@ -204,7 +209,7 @@ export function callReport(callee: string, dialled: Dialled, last: Checked): str
     : `I called ${callee}, but the call ended before I could get an answer.`;
 }
 
-/** Who the call was to, as the row names them. */
-async function readCallee(callId: string): Promise<string> {
-  return (await readCall(stepEnvContext(), callId))?.callee ?? "them";
+/** Who the call was to, as the row names them: only to the row's own user. */
+async function readCallee(callId: string, clientId: string): Promise<string> {
+  return (await readCall(stepEnvContext(), callId, clientId))?.callee ?? "them";
 }

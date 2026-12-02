@@ -47,7 +47,7 @@ export default tool({
     if (isToolFailure(me)) return me;
     // The schema already says so; checked again because a direct call skips the schema.
     if (!isCoreFile(path)) return toolFailure(`${path} can't be changed.`);
-    const current = (await readFile(me, path))?.content ?? "";
+    const current = (await readFile(me, path)).content;
     const result = applyEdits(current, edits);
     if (!result.ok) {
       return toolFailure(`Nothing saved. ${result.error} ${path} now:\n${current}`);

@@ -5,7 +5,7 @@ import {
 } from "@alexkroman1/aai/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { DEFAULT_CONTENT, dailyPath } from "./memory.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, stubSupabaseEnv } from "./test-supabase.ts";
 import { memorizeFlow } from "./workflows/memorize.ts";
 import {
   DREAM_SYSTEM,
@@ -24,8 +24,7 @@ const day = dailyPath(new Date(started));
 
 let transcript: ReturnType<typeof stubClientTranscript>;
 beforeEach(() => {
-  for (const [k, v] of Object.entries(SUPABASE_ENV)) vi.stubEnv(k, v);
-  vi.stubEnv("ASSEMBLYAI_API_KEY", "test-key");
+  stubSupabaseEnv({ ASSEMBLYAI_API_KEY: "test-key" });
 });
 afterEach(() => {
   transcript?.restore();

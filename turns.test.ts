@@ -1,12 +1,12 @@
-import { beforeEach, expect, test, vi } from "vitest";
+import { beforeEach, expect, test } from "vitest";
 import { owned } from "./profile.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV, stubSupabaseEnv } from "./test-supabase.ts";
 import { deleteDayLines, MAX_LINE_CHARS, redact, saveLines } from "./turns.ts";
 
 // turns.ts: a conversation's lines, kept searchable under their day's note.
 
 beforeEach(() => {
-  for (const [k, v] of Object.entries(SUPABASE_ENV)) vi.stubEnv(k, v);
+  stubSupabaseEnv();
 });
 
 const sam = owned({ env: SUPABASE_ENV }, "u_sam");

@@ -1,0 +1,18 @@
+# Taplo: TOML lint and format (check.sh `files` gate). Each file keeps the shape the CLI
+# that generates it writes, so regenerating one doesn't fight the formatter.
+include = ["**/*.toml"]
+exclude = ["**/node_modules/**", ".claude/**", ".aai/**", "supabase/.temp/**"]
+
+# `fly launch` indents a table's entries and its sub-tables.
+[[rule]]
+include = ["**/fly.toml"]
+[rule.formatting]
+indent_tables = true
+indent_entries = true
+
+# `supabase init` writes everything flush left.
+[[rule]]
+include = ["supabase/config.toml"]
+[rule.formatting]
+indent_tables = false
+indent_entries = false

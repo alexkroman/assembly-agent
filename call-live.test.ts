@@ -55,7 +55,7 @@ test("what was already said isn't said again", async () => {
 
 test("a page that can't take it now hears it on the next check", async () => {
   installStubSpeech({ pcmBytes: 3200 });
-  installStubClientInbox({ answer: "busy" } as never);
+  installStubClientInbox({ answer: "busy" });
   const net = installFetchRoutes({ "PATCH supabase.test": { status: 204 } });
   await tellLive(
     db,

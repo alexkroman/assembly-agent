@@ -36,6 +36,9 @@ const PollenResponse = z.object({
     .optional(),
 });
 
+/** A plant's pollen index, 0 when Google gave none. */
+const pollenValue = (p: { indexInfo?: { value?: number } | undefined }) => p.indexInfo?.value ?? 0;
+
 export default tool({
   description:
     "Today's pollen levels for grass, tree and weed pollen, and which plants are worst. " +
@@ -65,8 +68,8 @@ export default tool({
         level: t.indexInfo?.category ?? (t.inSeason === false ? "out of season" : "none"),
       })),
       worstPlants: (today.plantInfo ?? [])
-        .filter((p) => (p.indexInfo?.value ?? 0) > 0)
-        .sort((a, b) => (b.indexInfo?.value ?? 0) - (a.indexInfo?.value ?? 0))
+        .filter((p) => pollenValue(p) > 0)
+        .sort((a, b) => pollenValue(b) - pollenValue(a))
         .slice(0, 3)
         .map((p) => `${p.displayName} (${p.indexInfo?.category})`),
       tip: today.pollenTypeInfo?.flatMap((t) => t.healthRecommendations ?? [])[0],
