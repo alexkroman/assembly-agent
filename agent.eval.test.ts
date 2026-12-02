@@ -120,7 +120,26 @@ async function reset(...tables: string[]) {
 
 describeEval(
   agentDef,
-  (test) => {
+  (evalTest) => {
+    // A body that throws skips its own finish() and reset(). The runtime then closes the
+    // engine WITHOUT settling (it drains only for `steps` suites), so the case's runs —
+    // the memorize run remember starts — keep writing this tenant's rows into the next
+    // case. On a failure, settle them and wipe the rows here; every case seeds its own.
+    const test: typeof evalTest = (name, body, options) =>
+      evalTest(
+        name,
+        async (ctx) => {
+          try {
+            await body(ctx);
+          } catch (err) {
+            await finish(ctx.session, ctx.workflows).catch(() => undefined);
+            await cleanup();
+            throw err;
+          }
+        },
+        options,
+      );
+
     // --- Builtins, on the real services ---------------------------------------------------
 
     test(
