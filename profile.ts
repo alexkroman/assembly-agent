@@ -9,6 +9,7 @@ import { sendToChannel, textbeltChannel } from "@alexkroman1/aai/channels";
 import type { EnvContext } from "@alexkroman1/aai/step";
 import type { ToolFailure } from "@alexkroman1/aai/utils";
 import { normalizePhone as toE164 } from "@alexkroman1/aai/utils";
+import { smsBody } from "./sms.ts";
 import { rest } from "./supabase.ts";
 
 // Each user's profile: the few exact facts tools act on, kept in the `profile` table
@@ -151,7 +152,10 @@ const MAX_ATTEMPTS = 5;
 export async function sendText(ctx: EnvContext, phone: string, message: string): Promise<void> {
   const key = ctx.env.TEXTBELT_KEY;
   if (!key) throw new Error("Texting is not set up: TEXTBELT_KEY is missing from agent/.env");
-  await sendToChannel(textbeltChannel({ key, to: phone, links: "strip" }), { text: message });
+  // Plain punctuation and a length its encoding is accepted at (sms.ts).
+  await sendToChannel(textbeltChannel({ key, to: phone, links: "strip" }), {
+    text: smsBody(message),
+  });
 }
 
 export type StartResult =
