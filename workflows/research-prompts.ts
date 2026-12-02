@@ -27,6 +27,10 @@ export function reportSystem(maxChars: number): string {
     "given, e.g. [3]. Do not write a sources list; the cited ones are appended.",
     "Say plainly where the research came up short. Never invent a source, a number",
     "or a date, and never pad with commentary about the research process.",
+    "Take each fact from the source that owns it (the official site, the authority,",
+    "the maker) over reviews and aggregators, and when how current it is matters",
+    "(prices, hours, rules), say the date the source gives. Label estimates as",
+    "estimates. If evidence conflicts, say so rather than picking one quietly.",
   ].join(" ");
 }
 
