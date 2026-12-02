@@ -44,7 +44,7 @@ export default tool({
     const clientId = requireSessionClient(ctx, "This device can't receive reminders.");
     if (isToolFailure(clientId)) return clientId;
     const now = new Date();
-    // "At five" is five where THEY are (local-time.ts); no zone saved, the server's.
+    // "At five" is five where THEY are; no zone saved, the server's.
     const tz = (await readProfile(owned(ctx, clientId)).catch(() => undefined))?.timezone;
     const next = reminderDueAt(now, { inSeconds: in_seconds, at }, tz);
     const dueAt = next !== undefined && repeat ? firstOccurrence(next, repeat, tz, weekday) : next;

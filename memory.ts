@@ -1,3 +1,4 @@
+import { civilDateIn } from "@alexkroman1/aai/experimental";
 import type { EnvContext } from "@alexkroman1/aai/step";
 import { mine, type Owned } from "./profile.ts";
 import { rest } from "./supabase.ts";
@@ -85,9 +86,7 @@ export function maxChars(path: string): number {
 
 /** `memory/YYYY-MM-DD.md` for `at`, in `timeZone` (the server's by default). */
 export function dailyPath(at: Date, timeZone?: string): string {
-  // en-CA formats as YYYY-MM-DD.
-  const day = at.toLocaleDateString("en-CA", timeZone ? { timeZone } : {});
-  return `memory/${day}.md`;
+  return `memory/${civilDateIn(at, timeZone)}.md`;
 }
 
 export type MemoryFile = { path: string; content: string; updated_at: string | null };

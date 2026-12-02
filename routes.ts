@@ -7,13 +7,16 @@ import {
   route,
   routeError,
 } from "@alexkroman1/aai";
-import { composioTriggerText, composioWebhookRoute } from "@alexkroman1/aai/experimental";
+import {
+  composioTriggerText,
+  composioWebhookRoute,
+  isTimeZone,
+} from "@alexkroman1/aai/experimental";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { MIN_APP_SEARCH } from "./app-search.ts";
 import { apps } from "./apps.ts";
 import { geocode } from "./google.ts";
-import { isTimeZone } from "./local-time.ts";
 import {
   deleteFile,
   FILE_PURPOSE,
@@ -123,7 +126,7 @@ export const routes: Record<string, RouteHandler> = {
   }),
 
   // The page's browser zone, sent on every load (client.tsx): what "at five" and "now"
-  // mean for this user (local-time.ts). Written only when it changed.
+  // mean for this user. Written only when it changed.
   "PUT /timezone": route({
     body: z.object({ timezone: z.string().max(64) }),
     requireClient: true,

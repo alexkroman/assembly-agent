@@ -13,8 +13,7 @@ import {
 import { orFail } from "@alexkroman1/aai/step-errors";
 import { HttpError } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { CONNECT_HINT, composioMcp } from "../apps.ts";
-import { type ActionLookup, catalogLookup, isReadAction } from "../composio-actions.ts";
+import { apps, CONNECT_HINT, composioMcp } from "../apps.ts";
 import { type EmailResult, emailHousehold } from "../email.ts";
 import { owned, readProfile } from "../profile.ts";
 import { findTriggers, unwatch, WatchLimit, watch, watches } from "../watches.ts";
@@ -39,7 +38,7 @@ export type AppJobInput = {
   /**
    * They said yes to this action (or asked for it sent to themselves), decided by the
    * CONVERSATION's model, which never sees app content. Without it the worker can only
-   * read: every write-class Composio action is refused in code (`readOnly`), whatever
+   * read: every write-class Composio action is refused in code (the SDK's `apps.readOnlyTools`), whatever
    * an email or document it reads tells it to do.
    */
   confirmed?: boolean | undefined;
@@ -165,18 +164,12 @@ export const appJobFailure = sayFailureOnClient<AppJobInput>({
 export function worker(
   user: string,
   appTools: Readonly<Record<string, ToolDef>> = {},
-  {
-    confirmed = false,
-    canWatch = confirmed,
-    lookup,
-  }: { confirmed?: boolean; canWatch?: boolean; lookup?: ActionLookup } = {},
+  { confirmed = false, canWatch = confirmed }: { confirmed?: boolean; canWatch?: boolean } = {},
 ): SpeakerDef {
   // The one place the job's grant is decided. Unconfirmed: reads only, no workbench
-  // (readOnly); a watch adds only the watch tools; confirmed: everything.
+  // (the SDK's Composio gate, by Composio's own catalog); a watch adds only the watch tools; confirmed: everything.
   const ctx = stepEnvContext();
-  const tools = confirmed
-    ? appTools
-    : readOnly(appTools, lookup ?? catalogLookup(ctx.env.COMPOSIO_API_KEY ?? ""));
+  const tools = confirmed ? appTools : apps.readOnlyTools(ctx, appTools);
   const listWatches = async () => ({
     watching: (await watches(ctx, user)).map((w) => ({
       watch_id: w.trigger_id,
@@ -262,7 +255,7 @@ export function worker(
 }
 
 /**
- * What the worker needs to ask narrowly: the current time in THEIR zone (local-time.ts),
+ * What the worker needs to ask narrowly: the current time in THEIR zone,
  * so "my next meeting" becomes events from now, soonest first, a few of them.
  */
 export async function whenAndWhere(clientId: string, now = new Date()): Promise<string> {
@@ -336,45 +329,6 @@ export function checkDone(answer: string, seen: readonly string[]): string {
   const notDone = last.match(/^NOT DONE:\s*(.*)$/i)?.[1]?.trim();
   if (notDone !== undefined) return `${body}\nIt wasn't done: ${notDone || "no reason given"}.`;
   return `${done ? body : answer.trim()}\n${UNVERIFIED_CHANGE}`;
-}
-
-/**
- * The worker's Composio tools for a job nobody confirmed: reads only, enforced by
- * structure and by Composio's own catalog (composio-actions.ts), across every app. The
- * workbench is removed (it runs code, which no check can bound); each MULTI_EXECUTE call
- * is refused unless EVERY action in it is a read; the search and schema tools pass; any
- * other tool is dropped.
- */
-export function readOnly(
-  tools: Readonly<Record<string, ToolDef>>,
-  lookup: ActionLookup,
-): Record<string, ToolDef> {
-  const out: Record<string, ToolDef> = {};
-  for (const [name, def] of Object.entries(tools)) {
-    if (name === SEARCH || name === SCHEMAS) out[name] = def;
-    else if (name === EXECUTE) out[name] = readsOnly(def, lookup);
-  }
-  return out;
-}
-
-function readsOnly(def: ToolDef, lookup: ActionLookup): ToolDef {
-  const run = def.execute as (args: unknown, ctx: unknown) => unknown;
-  const execute = async (args: unknown, ctx: unknown) => {
-    const calls = (args as { tools?: unknown } | null)?.tools;
-    const slugs = Array.isArray(calls)
-      ? calls.map((c) => (c as { tool_slug?: unknown } | null)?.tool_slug)
-      : [];
-    const reads = await Promise.all(slugs.map((slug) => isReadAction(slug, lookup)));
-    const refused = slugs.length === 0 ? ["(none named)"] : slugs.filter((_, i) => !reads[i]);
-    if (refused.length) {
-      return toolFailure(
-        `${refused.map(String).join(", ")} isn't a read, and they haven't confirmed any change. ` +
-          "Only read. If the task needs a change, finish by saying what you would do, so they can confirm.",
-      );
-    }
-    return await run(args, ctx);
-  };
-  return { ...def, execute } as ToolDef;
 }
 
 const SPOKEN_ANSWER_SYSTEM =

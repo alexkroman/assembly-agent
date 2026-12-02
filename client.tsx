@@ -33,7 +33,7 @@ mountClient({
   },
 });
 
-// What "now" and "at five" mean for them (local-time.ts): the browser's zone, every load.
+// What "now" and "at five" mean for them: the browser's zone, every load.
 const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 void routeFetch("PUT", "/timezone", { timezone }, { client: CLIENT_ID }).catch(() => {});
 void refreshLocationQuietly();

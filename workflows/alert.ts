@@ -1,8 +1,8 @@
 import type { WorkflowContext } from "@alexkroman1/aai";
-import { speaker } from "@alexkroman1/aai";
+import { addDays, speaker } from "@alexkroman1/aai";
+import { civilDateIn, clockTimeIn, zonedInstant } from "@alexkroman1/aai/experimental";
 import { stepDelegate } from "@alexkroman1/aai/step";
 import { z } from "zod";
-import { addDays, wallClock, zonedInstant } from "../local-time.ts";
 
 // "Tell me if it's going to rain tomorrow", "let me know if it drops below freezing this
 // week". A conditional alert (tools/alert_me.ts): at the time they chose, each day for up
@@ -47,19 +47,20 @@ export async function alertFlow(input: AlertInput, ctx: WorkflowContext) {
   let at = input.firstCheckAt;
   let fired = 0;
   for (let i = 0; i < days && fired < MAX_FIRES; i++) {
-    const n = i === 0 ? "" : `-${i}`;
-    await ctx.sleep(`wait${n}`, new Date(at));
-    const verdict = await ctx.step(`check${n}`, () => check(input, at), { maxAttempts: 3 });
+    // One name per kind of step: the journal tells repeats apart by occurrence.
+    await ctx.sleep("wait", new Date(at));
+    const verdict = await ctx.step("check", () => check(input, at), { maxAttempts: 3 });
     if (verdict.met && verdict.say.trim()) {
-      await ctx.sayOnClient(`tell${n}`, input.clientId, {
+      await ctx.sayOnClient("tell", input.clientId, {
         event: "alert",
         text: verdict.say.trim(),
         data: { condition: input.condition },
       });
       fired++;
     }
-    const w = wallClock(new Date(at), input.tz);
-    at = zonedInstant({ ...addDays(w, 1), hour: w.hour, minute: w.minute }, input.tz);
+    // The same clock time tomorrow, in their zone (so 7 AM stays 7 AM across DST).
+    const next = addDays(civilDateIn(at, input.tz), 1);
+    at = zonedInstant(next, clockTimeIn(at, input.tz), input.tz);
   }
   return { fired };
 }

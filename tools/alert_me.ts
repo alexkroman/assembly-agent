@@ -1,7 +1,7 @@
-import { clockTime, sessionClientLocation, tool, toolFailure } from "@alexkroman1/aai";
+import { addDays, clockTime, sessionClientLocation, tool, toolFailure } from "@alexkroman1/aai";
+import { civilDateIn, zonedInstant } from "@alexkroman1/aai/experimental";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { addDays, wallClock, zonedInstant } from "../local-time.ts";
 import { readProfile, sessionOwner } from "../profile.ts";
 import { alert, reminderDueAt, spokenDue } from "../shared.ts";
 import { MAX_DAYS } from "../workflows/alert.ts";
@@ -55,10 +55,7 @@ export default tool({
       },
       { key: me.clientId, label: `Alert if ${condition}` },
     );
-    const last = zonedInstant(
-      { ...addDays(wallClock(new Date(firstCheckAt), tz), days - 1), hour: 0, minute: 0 },
-      tz,
-    );
+    const last = zonedInstant(addDays(civilDateIn(firstCheckAt, tz), days - 1), "00:00", tz);
     return {
       watching: condition,
       first_check: spokenDue(new Date(), firstCheckAt, tz),

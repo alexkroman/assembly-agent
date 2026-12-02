@@ -16,8 +16,8 @@ import {
 // The whole agent: this file and `system-prompt.md` beside it, which is found
 // by WHERE IT SITS rather than imported.
 //
-// The default all-AssemblyAI cascaded pipeline, billed to ASSEMBLYAI_API_KEY,
-// with only the stt stage declared (to turn Voice Focus off).
+// The default all-AssemblyAI cascaded pipeline, billed to ASSEMBLYAI_API_KEY, with
+// only the voice changed. STT and turn-taking are the SDK's defaults.
 export default agent({
   name: "Home Speaker",
   // One line for whoever is reading a LIST of agents — `aai list`, a registry

@@ -1,6 +1,6 @@
-import { isClockTime, spokenDate, spokenTime, workflow } from "@alexkroman1/aai";
+import { addDays, isClockTime, spokenDate, spokenTime, workflow } from "@alexkroman1/aai";
+import { civilDateIn, clockTimeIn, zonedInstant } from "@alexkroman1/aai/experimental";
 import { z } from "zod";
-import { addDays, clockIn, dayIn, wallClock, zonedInstant } from "./local-time.ts";
 import { alertFlow } from "./workflows/alert.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
 import { appJobFailure, appJobFlow } from "./workflows/app-job.ts";
@@ -118,12 +118,11 @@ export function reminderDueAt(
 ): number | undefined {
   if (when.inSeconds !== undefined) return now.getTime() + when.inSeconds * 1000;
   if (when.at === undefined || !isClockTime(when.at)) return undefined;
-  const [h, m] = when.at.split(":").map(Number);
-  // The time of day they said, on THEIR calendar (local-time.ts): today, or tomorrow
-  // when it has already passed there.
-  const today = { ...wallClock(now, tz), hour: h ?? 0, minute: m ?? 0 };
-  const due = zonedInstant(today, tz);
-  return due > now.getTime() ? due : zonedInstant(addDays(today, 1), tz);
+  // The time of day they said, on THEIR calendar: today, or tomorrow when it has already
+  // passed there.
+  const today = civilDateIn(now, tz);
+  const due = zonedInstant(today, when.at, tz);
+  return due > now.getTime() ? due : zonedInstant(addDays(today, 1), when.at, tz);
 }
 
 /**
@@ -138,13 +137,10 @@ export function spokenDue(now: Date, dueAt: number, tz?: string): string {
   const minutes = Math.ceil((dueAt - now.getTime()) / 60_000);
   if (minutes < 60) return minutes <= 1 ? "in a minute" : `in ${minutes} minutes`;
   const due = new Date(dueAt);
-  const time = spokenTime(clockIn(due, tz));
-  const day = dayIn(due, tz);
-  const here = wallClock(now, tz);
-  const on = (days: number) => {
-    const w = addDays(here, days);
-    return `${w.year}-${String(w.month).padStart(2, "0")}-${String(w.day).padStart(2, "0")}`;
-  };
+  const time = spokenTime(clockTimeIn(due, tz));
+  const day = civilDateIn(due, tz);
+  const today = civilDateIn(now, tz);
+  const on = (days: number) => addDays(today, days);
   if (day === on(0)) return time;
   if (day === on(1)) return `tomorrow at ${time}`;
   // spokenDate is "Monday, June 8": its weekday is everything before the comma.

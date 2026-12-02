@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import type { EvalSession, EvalWorkflows } from "@alexkroman1/aai-runtime/eval";
 import { evalNetwork } from "@alexkroman1/aai-runtime/testing/vitest";
-import { catalogLookup, isReadAction } from "./composio-actions.ts";
+import { apps } from "./apps.ts";
 import { dailyPath } from "./memory.ts";
 import PER_USER_TABLES from "./supabase/per-user-tables.json" with { type: "json" };
 
@@ -27,8 +27,8 @@ function envFile(name: string): Record<string, string> {
   }
 }
 const env = { ...envFile("./.env"), ...process.env } as Record<string, string | undefined>;
-/** Composio's catalog through the REAL network (the harness's own calls stay unlogged). */
-const catalog = catalogLookup(env.COMPOSIO_API_KEY ?? "", realFetch);
+/** What the SDK's Composio client needs to read the catalog (GETs below pass through). */
+const catalogCtx = { env: { COMPOSIO_API_KEY: env.COMPOSIO_API_KEY ?? "" } };
 
 /**
  * The agent's env, as `aai dev` would build it: every name `.env.example` declares, with
@@ -152,14 +152,18 @@ export function network({ openWeb = false }: { openWeb?: boolean } = {}) {
         return { sid: `CA${"0".repeat(32)}`, status: "queued" };
       },
       // Composio: the catalogue, sessions and reads are real; EVERY write is faked. Any
-      // action slug in the request that isReadAction wouldn't pass (a send, reply,
+      // action slug in the request that the SDK's read-only gate wouldn't pass (a send, reply,
       // create, delete…) and any trigger creation is answered here and recorded, so a
       // live eval never changes the real account.
       "https://backend.composio.dev": async (request, info, state) => {
+        // A catalog read (the gate below asking what an action is) changes nothing.
+        if (info.method === "GET" && info.url.pathname.includes("/tools/")) {
+          return await realFetch(request);
+        }
         const where = `${info.url.pathname} ${info.text}`;
         const slugs = where.match(/\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b/g) ?? [];
         const reads = await Promise.all(
-          slugs.map((s) => s.startsWith("COMPOSIO_") || isReadAction(s, catalog)),
+          slugs.map((s) => s.startsWith("COMPOSIO_") || apps.isReadAction(catalogCtx, s)),
         );
         const writes = slugs.filter((_, i) => !reads[i]);
         if (writes.length || (/trigger/i.test(info.url.pathname) && info.method !== "GET")) {
