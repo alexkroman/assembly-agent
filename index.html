@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Edge to edge on notched phones; the corners pad themselves with env(safe-area-inset-*). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- Safari tints its bars from this, and from the page behind an overscroll. -->
+    <meta name="theme-color" content="#070a14" />
+    <meta name="color-scheme" content="dark" />
+    <!-- Added to the Home Screen it opens full screen, under a see-through status bar. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Assistant" />
+    <title>Assistant</title>
+    <link rel="icon" href="./favicon.ico" />
+    <style>
+      html, body { background: #070a14; margin: 0; }
+      /* One screen, no page to scroll: no rubber band, no pull-to-refresh. */
+      html, body { overscroll-behavior: none; }
+      body { -webkit-text-size-adjust: 100%; }
+    </style>
+  </head>
+  <body>
+    <main id="app"></main>
+    <script type="module" src="./client.tsx"></script>
+  </body>
+</html>

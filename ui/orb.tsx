@@ -43,7 +43,7 @@ export function Orb(): ReactNode {
       className="orb-stage relative grid place-items-center h-dvh select-none"
       data-state={state}
     >
-      <nav aria-label="Settings" className="absolute top-4 right-4 flex gap-1">
+      <nav aria-label="Settings" className="orb-corner absolute flex gap-1">
         <a
           href="#memory"
           aria-label="Memory: view and edit what the assistant remembers"
@@ -97,7 +97,7 @@ export function Orb(): ReactNode {
 }
 
 const corner =
-  "grid place-items-center size-10 rounded-full text-aai-text opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-aai-primary";
+  "grid place-items-center size-11 rounded-full text-aai-text opacity-50 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-aai-primary";
 
 /** A page with lines: the memory files. */
 function MemoryIcon(): ReactNode {
@@ -169,6 +169,13 @@ export const ORB_CSS = `
     #070a14;
   transition: --c1 900ms ease, --c2 900ms ease, --c3 900ms ease, --glow 900ms ease;
 }
+/* Clear of the notch and the rounded corners: the page runs edge to edge (index.html). */
+.orb-corner {
+  top: max(1rem, env(safe-area-inset-top));
+  right: max(1rem, env(safe-area-inset-right));
+}
+.orb-corner a { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
 .orb-stage[data-state="connecting"] { --c1: #8fa3c8; --c2: #34405e; --c3: #e6ecff; --glow: 0.3; --spin: 6s; --breath: 1.6s; }
 .orb-stage[data-state="listening"]  { --c1: #4d7cff; --c2: #43e0c0; --c3: #9fe4ff; --glow: 0.55; --spin: 18s; --breath: 4s; }
 .orb-stage[data-state="thinking"]   { --c1: #8b5cff; --c2: #ff4fb8; --c3: #c9b6ff; --glow: 0.6; --spin: 2.4s; --breath: 1.2s; }
@@ -179,7 +186,10 @@ export const ORB_CSS = `
   position: relative; display: grid; place-items: center;
   width: min(62vw, 18rem); aspect-ratio: 1;
   background: none; border: 0; padding: 0; border-radius: 50%;
+  /* iOS: no grey tap flash, no long-press callout, no double-tap zoom delay. */
   -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
 }
 .orb > * { grid-area: 1 / 1; border-radius: 50%; pointer-events: none; }
 
@@ -193,15 +203,18 @@ export const ORB_CSS = `
 
 .orb-sphere {
   position: relative; width: 100%; height: 100%; overflow: hidden; isolation: isolate;
+  /* Safari won't clip composited children (the blurred, blended, spinning plasma) to a
+     border-radius, so they showed as a square there; a clip-path it does honour. */
+  clip-path: circle(50%);
   background: radial-gradient(circle at 50% 60%, var(--c2), color-mix(in oklab, var(--c2) 30%, #05070d) 75%);
   box-shadow:
     inset 0 -1.2rem 2.5rem color-mix(in oklab, var(--c2) 60%, black),
-    inset 0 0.6rem 1.6rem color-mix(in oklab, var(--c3) 25%, transparent),
-    0 0 0 1px color-mix(in oklab, var(--c3) 18%, transparent);
+    inset 0 0.6rem 1.6rem color-mix(in oklab, var(--c3) 25%, transparent);
   animation: orb-breathe var(--breath) ease-in-out infinite;
   transition: transform 250ms ease;
 }
-.orb:hover .orb-sphere { transform: scale(1.025); }
+/* Hover only where there is a pointer: on a phone it would stick after a tap. */
+@media (hover: hover) { .orb:hover .orb-sphere { transform: scale(1.025); } }
 .orb:active .orb-sphere { transform: scale(0.97); }
 
 .orb-plasma {
@@ -211,6 +224,7 @@ export const ORB_CSS = `
   mix-blend-mode: screen;
   opacity: calc(0.35 + var(--glow) * 0.65);
   animation: orb-spin var(--spin) linear infinite;
+  will-change: rotate;
 }
 .orb-plasma-2 {
   inset: -10% -40% -50% -10%;
@@ -226,6 +240,12 @@ export const ORB_CSS = `
     radial-gradient(38% 28% at 34% 24%, rgb(255 255 255 / 0.55), rgb(255 255 255 / 0) 70%),
     radial-gradient(circle at 50% 50%, transparent 62%, color-mix(in oklab, var(--c3) 22%, transparent) 72%, transparent 74%);
   mix-blend-mode: soft-light;
+}
+/* The hairline edge of the glass: drawn inside, since the sphere's clip-path would cut
+   an outer shadow off. Not blended, so it reads on every state. */
+.orb-sphere::after {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--c3) 22%, transparent);
 }
 
 /* Connecting: a single light travelling the rim. */
@@ -261,8 +281,7 @@ export const ORB_CSS = `
   100% { scale: 1.55; opacity: 0; }
 }
 
-.orb:focus-visible { outline: none; }
-.orb:focus-visible .orb-sphere { box-shadow: 0 0 0 3px #070a14, 0 0 0 5px var(--c3); }
+.orb:focus-visible { outline: 2px solid var(--c3); outline-offset: 3px; }
 
 @media (prefers-reduced-motion: reduce) {
   .orb-stage *, .orb-stage { animation: none !important; }
