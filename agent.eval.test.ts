@@ -45,6 +45,7 @@ import prepareCall from "./tools/prepare_call.ts";
 import readMemoryFile from "./tools/read_memory_file.ts";
 import remember from "./tools/remember.ts";
 import remindMe from "./tools/remind_me.ts";
+import searchMemory from "./tools/search_memory.ts";
 import stop from "./tools/stop.ts";
 import textMe from "./tools/text_me.ts";
 import updateMemoryFile from "./tools/update_memory_file.ts";
@@ -246,7 +247,7 @@ describeEval(
     );
 
     test(
-      "read_memory_file opens an older daily note that isn't in the prompt",
+      "an older daily note that isn't in the prompt is found and answered from",
       async ({ session, workflows }) => {
         // Two newer notes take the "recent" slots, so October 3rd is only listed by path.
         await seedFile(
@@ -259,10 +260,10 @@ describeEval(
           "# 2026-10-03\n\n### 18:20\n- Asked for a vegetarian lasagna recipe for six people.\n",
         );
         const turn = await session.say("What recipe did I ask you about on October 3rd?");
-        expectCalled(turn, readMemoryFile);
-        expect(toolArgsIn(turn.toolCalls, readMemoryFile)[0]).toMatchObject({
-          path: "memory/2026-10-03.md",
-        });
+        // Opening that day's note or searching for it are both right; the answer counts.
+        const opened = toolArgsIn(turn.toolCalls, readMemoryFile)[0];
+        if (opened) expect(opened).toMatchObject({ path: "memory/2026-10-03.md" });
+        else expectCalled(turn, searchMemory);
         expect(turn.text).toMatch(/lasagna/i);
         await finish(session, workflows);
         await reset("memory_files", "memory_sessions");
