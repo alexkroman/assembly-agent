@@ -21,15 +21,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished } fr
 import {
   AGENT_ENV,
   cleanup,
-  db,
   EVAL_CLIENT,
   EVAL_PHONE,
   finish,
   network,
   readFile,
   readProfile,
+  reset,
   seedFile,
   seedProfile,
+  settleOnFailure,
   todayNote,
 } from "./_eval-harness.ts";
 import { appJob, emailResult, remind, research } from "./shared.ts";
@@ -113,14 +114,11 @@ afterEach(() => {
 const said = () =>
   inbox.calls.filter((c) => c.clientId === EVAL_CLIENT).map((c) => JSON.stringify(c.notice));
 
-/** Delete this tenant's rows between cases that must start from nothing. */
-async function reset(...tables: string[]) {
-  for (const t of tables) await db(`/${t}?client_id=eq.${EVAL_CLIENT}`, { method: "DELETE" });
-}
-
 describeEval(
   agentDef,
-  (test) => {
+  (evalTest) => {
+    const test = settleOnFailure(evalTest);
+
     // --- Builtins, on the real services ---------------------------------------------------
 
     test(
@@ -420,15 +418,18 @@ describeEval(
     );
 
     test(
-      "cancel_reminders cancels this user's reminders",
+      "cancel_reminders cancels only the reminder they name, or all when asked",
       async ({ session, workflows }) => {
         const turns = await session.sayAll([
-          "Remind me in an hour to call my mom.",
+          "Remind me in an hour to call my mom, and in two hours to water the plants.",
+          "Never mind the plants reminder.",
           "Actually, cancel all my reminders.",
         ]);
-        expectCalled(turns, remindMe, cancelReminders);
-        const cancelled = toolResultIn(turns[1]?.toolCalls ?? [], cancelReminders);
-        expect(typeof cancelled.cancelled).toBe("number");
+        const [one, all] = [1, 2].map(
+          (i) => toolArgsIn(turns[i]?.toolCalls ?? [], cancelReminders)[0],
+        );
+        expect(one).toMatchObject({ which: expect.stringMatching(/plant/i) });
+        expect([one?.all, all?.all]).toEqual([undefined, true]);
         await finish(session, workflows);
       },
       LIVE,
