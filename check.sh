@@ -14,7 +14,7 @@ for arg in "$@"; do
     *) GATES+=("$arg") ;;
   esac
 done
-ALL=(lint markdown yaml shell toml sql dockerfile filetypes length hatches tenancy secrets types test coverage server build bundle caller)
+ALL=(lint markdown yaml shell toml sql dockerfile html filetypes length hatches tenancy secrets types test coverage server build bundle caller)
 [ ${#GATES[@]} -eq 0 ] && GATES=("${ALL[@]}")
 
 bold=$'\033[1m' red=$'\033[31m' green=$'\033[32m' dim=$'\033[2m' off=$'\033[0m'
@@ -53,6 +53,7 @@ PROSE=('*.md')
 YAML=('*.yml' '*.yaml')
 SHELL_FILES=('*.sh' '*.gitignore' '*.dockerignore' '*.env.example')
 DOCKERFILES=('*Dockerfile')
+HTML=('*.html')
 SQLFLUFF=(pipx run --spec sqlfluff==4.3.0 sqlfluff)
 YAMLLINT=(pipx run --spec yamllint==1.37.1 yamllint --strict)
 
@@ -125,6 +126,8 @@ hadolint() {
 }
 dockerfile_gate() { on_files "${DOCKERFILES[@]}" -- prettier && on_files "${DOCKERFILES[@]}" -- hadolint; }
 
+html_gate() { on_files "${HTML[@]}" -- prettier && on_files "${HTML[@]}" -- npx html-validate; }
+
 caller_gate() {
   (cd caller && npx tsc --noEmit && npx aai test && npx aai build --skip-tests > /dev/null)
 }
@@ -139,6 +142,7 @@ run() {
     yaml) gate yaml "YAML: Prettier, yamllint" yaml_gate ;;
     shell) gate shell "shell and dotfiles: Prettier (shfmt), ShellCheck" shell_gate ;;
     dockerfile) gate dockerfile "Dockerfiles: Prettier, hadolint (native binary)" dockerfile_gate ;;
+    html) gate html "HTML: Prettier, html-validate" html_gate ;;
     toml) gate toml "TOML: Taplo format and lint" toml_gate ;;
     sql) gate sql "migrations: sqlfluff (Postgres)" sql_gate ;;
     filetypes) gate filetypes "every file kind has a linter and a formatter" node scripts/guards.mjs filetypes ;;

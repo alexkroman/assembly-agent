@@ -117,6 +117,7 @@ const FILE_KINDS = [
   [/\.toml$/, "toml (Taplo)"],
   [/\.sql$/, "sql (sqlfluff)"],
   [/(^|\/)Dockerfile$/, "dockerfile (Prettier, hadolint)"],
+  [/\.html$/, "html (Prettier, html-validate)"],
   [/\.(mp3|png|jpg|ico|woff2?)$/, "binary: nothing to lint"],
 ];
 

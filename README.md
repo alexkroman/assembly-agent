@@ -68,8 +68,8 @@ npm run eval        # agent.eval.test.ts: real sessions against a live model (sp
 ```
 
 Every file is linted and formatted. Biome covers TypeScript, JavaScript, JSON and CSS.
-`markdown`, `yaml`, `shell`, `toml`, `sql` and `dockerfile` cover the rest with Prettier,
-markdownlint, yamllint, ShellCheck, Taplo, sqlfluff and hadolint (its native binary,
+`markdown`, `yaml`, `shell`, `toml`, `sql`, `dockerfile` and `html` cover the rest with
+Prettier, markdownlint, yamllint, ShellCheck, Taplo, sqlfluff, hadolint and html-validate (its native binary,
 fetched once and checksum-pinned; no Docker). `.env.example` and the ignore files are
 formatted only: nothing lints them without Docker. The `filetypes` gate fails on any file of a kind none of them reads. Coverage has floors too:
 `coverage` for the agent and browser (vitest.config.ts), `server` for the sign-in server.
