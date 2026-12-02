@@ -420,15 +420,18 @@ describeEval(
     );
 
     test(
-      "cancel_reminders cancels this user's reminders",
+      "cancel_reminders cancels only the reminder they name, or all when asked",
       async ({ session, workflows }) => {
         const turns = await session.sayAll([
-          "Remind me in an hour to call my mom.",
+          "Remind me in an hour to call my mom, and in two hours to water the plants.",
+          "Never mind the plants reminder.",
           "Actually, cancel all my reminders.",
         ]);
-        expectCalled(turns, remindMe, cancelReminders);
-        const cancelled = toolResultIn(turns[1]?.toolCalls ?? [], cancelReminders);
-        expect(typeof cancelled.cancelled).toBe("number");
+        const [one, all] = [1, 2].map(
+          (i) => toolArgsIn(turns[i]?.toolCalls ?? [], cancelReminders)[0],
+        );
+        expect(one).toMatchObject({ which: expect.stringMatching(/plant/i) });
+        expect([one?.all, all?.all]).toEqual([undefined, true]);
         await finish(session, workflows);
       },
       LIVE,

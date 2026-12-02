@@ -98,6 +98,7 @@ describe("the agent", () => {
       "confirm_phone",
       "deep_research",
       "email_me",
+      "list_reminders",
       "place_call",
       "pollen",
       "prepare_call",

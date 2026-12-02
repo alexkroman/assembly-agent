@@ -13,9 +13,8 @@ export default tool({
     "Email something to their own saved address (the email they signed in with, never " +
     "chosen here): a note they dictate ('email me a note that…'), search results with " +
     "links, a recipe, directions, a list, anything too long to say or with links a text " +
-    "can't carry. Use this, not app_task, for anything you can write yourself. Offer first (\"Want me to email you " +
-    "that?\") and send when they agree or ask to be emailed; then just say it's on its " +
-    "way. The speaker tells them if it couldn't be sent.",
+    "can't carry. Use this, not app_task, for anything you can write yourself. Then just " +
+    "say it's on its way; the speaker tells them if it couldn't be sent.",
   inputSchema: z.object({
     subject: z.string().trim().min(1).max(150).describe("A short subject line"),
     body: z

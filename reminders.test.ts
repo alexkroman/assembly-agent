@@ -1,5 +1,6 @@
 import { DEFAULT_CLIENT_DELIVERY_ATTEMPTS } from "@alexkroman1/aai/step";
 import {
+  createRecordingWorkflows,
   createRunSnapshot,
   createToolContext,
   createWorkflowContext,
@@ -11,8 +12,10 @@ import {
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { matchReminders, parseLabel, reminderLabel } from "./reminder-runs.ts";
 import { MAX_REMINDER_MS, remind, reminderDueAt, spokenDue } from "./shared.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";
+import listReminders from "./tools/list_reminders.ts";
 import remindMe from "./tools/remind_me.ts";
 import { remindFlow } from "./workflows/remind.ts";
 
@@ -76,7 +79,7 @@ describe("remind_me", () => {
     expect(workflows.start).toHaveBeenCalledWith(
       remind,
       { clientId: "kitchen", text: "call the plumber", dueAt: new Date(2026, 8, 28, 17).getTime() },
-      { key: "kitchen", label: expect.stringMatching(/ · due /) },
+      { key: "kitchen", label: "call the plumber · Mon, Sep 28 at 5 PM" },
     );
   });
 
@@ -98,8 +101,110 @@ describe("remind_me", () => {
   });
 });
 
+describe("reminder labels", () => {
+  test("say when in words that don't go stale, and read back", () => {
+    const at5 = new Date(2026, 8, 28, 17).getTime();
+    expect(reminderLabel("call the plumber", at5)).toBe("call the plumber · Mon, Sep 28 at 5 PM");
+    expect(reminderLabel("meds", at5, undefined, "every weekday")).toBe(
+      "meds · every weekday at 5 PM",
+    );
+    expect(parseLabel("call the plumber · Mon, Sep 28 at 5 PM")).toEqual({
+      text: "call the plumber",
+      when: "Mon, Sep 28 at 5 PM",
+    });
+    expect(parseLabel("written elsewhere")).toEqual({ text: "written elsewhere", when: "" });
+  });
+
+  test("a reminder is matched by the words that name it", () => {
+    const pending = [
+      { id: "a", text: "call the plumber", when: "Mon, Sep 28 at 5 PM" },
+      { id: "b", text: "take my meds", when: "every weekday at 8 AM" },
+      { id: "c", text: "your timer", when: "Mon, Sep 28 at 2:10 PM" },
+    ];
+    const ids = (which: string) => matchReminders(pending, which).map((r) => r.id);
+    expect(ids("never mind the plumber reminder")).toEqual(["a"]);
+    expect(ids("my meds one")).toEqual(["b"]);
+    expect(ids("cancel my timer")).toEqual(["c"]);
+    expect(ids("the 5 PM one")).toEqual(["a"]);
+    expect(ids("the dentist")).toEqual([]);
+    expect(ids("my reminder")).toEqual([]);
+  });
+});
+
+const run = (
+  runId: string,
+  label: string,
+  status: "running" | "pending" | "completed" = "running",
+) =>
+  status === "completed"
+    ? createRunSnapshot({ runId, workflow: "remind", key: "kitchen", label, status, output: {} })
+    : createRunSnapshot({ runId, workflow: "remind", key: "kitchen", label, status });
+
+describe("list_reminders", () => {
+  test("lists this speaker's reminders that haven't gone off, with when", async () => {
+    const workflows = createRecordingWorkflows({
+      workflows: { remind },
+      runs: [
+        run("a", "call the plumber · Mon, Sep 28 at 5 PM"),
+        run("b", "take my meds · every weekday at 8 AM", "pending"),
+        run("c", "flip the laundry · Mon, Sep 28 at 1 PM", "completed"),
+      ],
+    });
+    const ctx = createToolContext({ clientId: "kitchen", workflows });
+    expect(await runTool(listReminders, {}, ctx)).toEqual({
+      reminders: [
+        { text: "call the plumber", when: "Mon, Sep 28 at 5 PM" },
+        { text: "take my meds", when: "every weekday at 8 AM" },
+      ],
+    });
+  });
+});
+
 describe("cancel_reminders", () => {
-  test("cancels this speaker's reminders that have not fired, and counts them", async () => {
+  const world = () =>
+    createRecordingWorkflows({
+      workflows: { remind },
+      runs: [
+        run("a", "call the plumber · Mon, Sep 28 at 5 PM"),
+        run("b", "take my meds · every weekday at 8 AM", "pending"),
+        run("c", "take my vitamins · every day at 9 PM"),
+      ],
+    });
+
+  test("'never mind the plumber reminder' cancels only that one", async () => {
+    const workflows = world();
+    const ctx = createToolContext({ clientId: "kitchen", workflows });
+    expect(await runTool(cancelReminders, { which: "the plumber reminder" }, ctx)).toEqual({
+      cancelled: 1,
+      reminders: [{ text: "call the plumber", when: "Mon, Sep 28 at 5 PM" }],
+    });
+    expect(workflows.cancelled).toEqual(["a"]);
+  });
+
+  test("several matches cancel nothing and come back to ask which, unless all", async () => {
+    const workflows = world();
+    const ctx = createToolContext({ clientId: "kitchen", workflows });
+    const out = await runTool(cancelReminders, { which: "take my" }, ctx);
+    expect(out).toMatchObject({
+      cancelled: 0,
+      several_match: [{ text: "take my meds" }, { text: "take my vitamins" }],
+    });
+    expect(workflows.cancelled).toEqual([]);
+    expect(await runTool(cancelReminders, { which: "take my", all: true }, ctx)).toMatchObject({
+      cancelled: 2,
+    });
+    expect(workflows.cancelled).toEqual(["b", "c"]);
+  });
+
+  test("no match cancels nothing and lists what there is", async () => {
+    const workflows = world();
+    const ctx = createToolContext({ clientId: "kitchen", workflows });
+    const out = await runTool(cancelReminders, { which: "dentist" }, ctx);
+    expect(String((out as { error?: unknown }).error)).toContain("call the plumber");
+    expect(workflows.cancelled).toEqual([]);
+  });
+
+  test("all alone cancels every one not yet gone off, and neither is refused", async () => {
     const workflows = installStubWorkflows({
       runs: [
         createRunSnapshot({ runId: "a", workflow: "remind", status: "running" }),
@@ -108,8 +213,9 @@ describe("cancel_reminders", () => {
       ],
     });
     const ctx = createToolContext({ clientId: "kitchen", workflows });
-    expect(await runTool(cancelReminders, {}, ctx)).toEqual({ cancelled: 2 });
+    expect(await runTool(cancelReminders, { all: true }, ctx)).toEqual({ cancelled: 2 });
     expect(workflows.cancelAll).toHaveBeenCalledWith(remind, "kitchen");
+    expect(await runTool(cancelReminders, {}, ctx)).toHaveProperty("error");
   });
 });
 

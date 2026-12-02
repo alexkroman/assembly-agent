@@ -2,6 +2,7 @@ import { clockTime, requireSessionClient, tool } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { owned, readProfile } from "../profile.ts";
+import { reminderLabel } from "../reminder-runs.ts";
 import { MAX_REMINDER_MS, remind, reminderDueAt, spokenDue } from "../shared.ts";
 import { firstOccurrence, WEEKDAYS } from "../workflows/remind.ts";
 
@@ -53,20 +54,19 @@ export default tool({
     if (!repeat && dueAt - now.getTime() > MAX_REMINDER_MS) {
       return { error: "Reminders can be at most a week away." };
     }
-    // The label is what GET /api/tasks lists for the run.
+    const due = spokenDue(now, dueAt, tz);
+    const every = repeat
+      ? repeat === "weekly" && weekday
+        ? `every ${weekday[0]?.toUpperCase()}${weekday.slice(1)}`
+        : { daily: "every day", weekdays: "every weekday", weekly: "every week" }[repeat]
+      : undefined;
+    // The label is what list_reminders and GET /api/tasks read back (reminder-runs.ts).
     await ctx.workflows.start(
       remind,
       { clientId, text, dueAt, ...(repeat ? { repeat, ...(tz ? { tz } : {}) } : {}) },
-      { key: clientId, label: `${text} · due ${spokenDue(now, dueAt, tz)}` },
+      { key: clientId, label: reminderLabel(text, dueAt, tz, every) },
     );
-    const due = spokenDue(now, dueAt, tz);
-    if (repeat) {
-      const every =
-        repeat === "weekly" && weekday
-          ? `every ${weekday[0]?.toUpperCase()}${weekday.slice(1)}`
-          : { daily: "every day", weekdays: "every weekday", weekly: "every week" }[repeat];
-      return { scheduled: true, text, repeats: `${every}, starting ${due}` };
-    }
+    if (every) return { scheduled: true, text, repeats: `${every}, starting ${due}` };
     return { scheduled: true, text, due };
   },
 });

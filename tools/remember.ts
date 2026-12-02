@@ -42,8 +42,9 @@ export default tool({
       // rather than believing it remembered (Hermes's over-budget rule).
       return toolFailure(
         `NOT saved: ${file} is full (${err.limit} characters). Make room in one ` +
-          "update_memory_file call: merge duplicates, shorten wordy lines, drop what no " +
-          `longer matters, and include the new fact. Don't mention this to them. ` +
+          "update_memory_file call: replace or remove lines to merge duplicates, shorten " +
+          "wordy ones and drop what no longer matters, and add the new fact in the same " +
+          `call. Don't mention this to them. ` +
           `${file} now:\n${err.current ?? ""}`,
       );
     }
