@@ -1,0 +1,93 @@
+import { agent } from "@alexkroman1/aai";
+import { assemblyAITts } from "@alexkroman1/aai/tts";
+import { sessionContext } from "./context.ts";
+import { routes } from "./routes.ts";
+import {
+  alert,
+  appEvent,
+  appJob,
+  call,
+  emailResult,
+  memorize,
+  remind,
+  research,
+} from "./shared.ts";
+
+// The whole agent: this file and `system-prompt.md` beside it, which is found
+// by WHERE IT SITS rather than imported.
+//
+// The default all-AssemblyAI cascaded pipeline, billed to ASSEMBLYAI_API_KEY, with
+// only the voice changed. STT and turn-taking are the SDK's defaults.
+export default agent({
+  name: "Home Speaker",
+  // One line for whoever is reading a LIST of agents — `aai list`, a registry
+  // page, the studio's picker. Never the model: what the model is told is
+  // `system-prompt.md`, beside this file.
+  listing: "Voice assistant: one orb, one long conversation",
+  // The first thing a caller hears. Without one the agent waits for them to
+  // speak, which on a phone call reads as a dead line.
+  greeting: "Hi, what can I do for you?",
+  // Any name from `ASSEMBLYAI_TTS_VOICES`; replaces only the speaking stage.
+  tts: assemblyAITts({ voice: "aai-jane" }),
+  // Host-side tools, enabled by name. Setting this REPLACES the default
+  // (`["think"]`), so `think` is listed to keep it. `open_meteo`, `calculate`
+  // and `visit_webpage` are keyless; the rest read their keys from `.env`.
+  // No `run_code`: it runs only in a Deno sandbox (AAI_RUN_CODE=deno), which a plain
+  // Node deploy doesn't have, so every call was a refusal. No `text_me`: it can only text the server owner's number, and every user shares this
+  // server. Texts go to the user's own verified phone, from a run (workflows/text.ts).
+  // "near me" and "the weather" mean the user's saved home_address (context.ts).
+  builtinTools: [
+    "think",
+    "open_meteo",
+    "brave_search",
+    "google_places",
+    "calculate",
+    "visit_webpage",
+  ],
+  // Reminders (tools/remind_me.ts): a durable run per reminder that sleeps until it is due
+  // and pushes the spoken reminder to the speaker's inbox socket. Under `aai dev` without a
+  // DATABASE_URL a pending reminder lives only as long as the dev server.
+  // Deep research (tools/deep_research.ts): minutes of searching and reading, so a run
+  // that says a summary on the speaker when it is done, and texts the report if asked.
+  // After-the-conversation memory (workflows/memorize.ts), the "dream": the session goes
+  // into today's daily note and what lasts into MEMORY.md (memory.ts).
+  // The household's apps (apps.ts, watches.ts), all as runs because a Composio action is
+  // round trips too slow for a turn: appJob does every app task and says the answer,
+  // appEvent judges and says an event from a watched app, emailResult sends email_me.
+  workflows: { remind, alert, research, memorize, call, appEvent, appJob, emailResult },
+  // What the speaker plays pushed notices at (ctx.sayOnClient): the board's own rate, so
+  // the firmware needs no resampler.
+  clientInbox: { sampleRate: 16_000 },
+  // Every connect of a user (their ?client= id, set by server.mjs from their sign-in) is
+  // ONE long conversation: the SDK replays the last few hours verbatim, and this adds
+  // their memory files (context.ts). Fixed for the session.
+  sessionContext: ({ sessionId, clientId, env, signal }) =>
+    sessionContext({ sessionId, clientId, env, signal }),
+  // The page's API: profile, memory files, sessions, running tasks, apps (routes.ts),
+  // served under /api, every route scoped to the signed-in user.
+  routes,
+  // Deduped by session AND watermark: a session resumed and hung up again is memorized
+  // from where the last run stopped, and a repeated end of the same stretch starts no
+  // second run (a `key` only labels runs; it is `dedupeKey` that makes a start a no-op).
+  onSessionEnd: async ({ sessionId, clientId, workflows, lastEventIndex }) => {
+    if (!clientId || lastEventIndex < 0) return;
+    const watermark = `${sessionId}:${lastEventIndex}`;
+    await workflows.start(
+      memorize,
+      { clientId, sessionId, throughEvent: lastEventIndex },
+      { key: watermark, dedupeKey: watermark },
+    );
+  },
+  // Declared so a deploy refuses to start without them rather than the tools
+  // apologizing on every call.
+  requiredEnv: [
+    // The profile, history, reminders and calls (supabase.ts): every session start reads them.
+    "SUPABASE_URL",
+    "SUPABASE_SECRET_KEY",
+    "BRAVE_API_KEY",
+    "GOOGLE_PLACES_API_KEY",
+    "TEXTBELT_KEY",
+    // Each user's apps (apps.ts): app_task's runs (Composio over MCP) and the page's Apps.
+    "COMPOSIO_API_KEY",
+  ],
+});

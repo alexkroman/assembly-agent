@@ -1,0 +1,43 @@
+# dependencies
+node_modules/
+
+# build output (managed by CLI)
+.aai/
+
+# prebuilt deployment emitted by `aai build --target` — generated, never
+# authored, and rewritten by the host's own build, so committing it would pin
+# a stale copy. The `deno` target needs no entry here: it emits into `.aai/`,
+# which is already ignored above.
+.vercel/
+
+# local workflow runs and uploads (written by `aai dev`)
+.workflow-data/
+
+# texts captured instead of sent (`make agent SMS=outbox`)
+.sms-outbox.jsonl
+
+# env files
+.env
+.env.*
+!.env.example
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+
+# typescript
+*.tsbuildinfo
+
+# trigger events forwarded by `composio dev listen` (agent/run.sh)
+.composio-listen.log
+
+# browser screenshots and Supabase CLI state
+.playwright-mcp/
+supabase/.temp/
+supabase/.branches/
+
+# tool worktrees (e.g. a security review checkout)
+.claude/worktrees/

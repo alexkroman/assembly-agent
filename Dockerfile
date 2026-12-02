@@ -1,0 +1,21 @@
+# assembly-agent: the built agent behind server.mjs (sign-in, tenancy), one long-lived
+# process. Every key comes from the environment (fly secrets), never from the image.
+
+FROM node:24-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+# Bundle the agent and the page. The specs run in CI (./check.sh), not in the image.
+RUN npx aai build --skip-tests
+
+FROM node:24-slim
+WORKDIR /app
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --from=build /app/.aai ./.aai
+COPY server.mjs auth.mjs .env.example ./
+USER node
+EXPOSE 8080
+CMD ["node", "server.mjs"]
