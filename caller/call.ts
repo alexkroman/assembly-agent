@@ -61,6 +61,11 @@ export function taskInstructions(task: CallTask): string {
       ? `You may agree to, without checking back: ${mayAgree}. Anything else, even if they offer it, you check with ${owner} first.`
       : "",
     mustNot ? `Do not: ${mustNot}` : "",
+    // In this order, every time they offer something: measured live, the agent asked the
+    // owner about an option its own brief already allowed, and skipped a listed time.
+    "When they offer something: if it fits what you may agree to, accept it now (pick the " +
+      "option that fits, and give the name); if the task lists a time you haven't offered " +
+      `yet, offer that one; only otherwise ask ${owner} with ask_owner, once.`,
     // The greeting it actually spoke, so what it's told it said is what the callee heard.
     `You have already said: "${callGreeting(named)}" When they answer, say why you're calling.`,
   ]
@@ -80,27 +85,95 @@ export async function finishCall(ctx: Ctx, sessionId: string, fields: Record<str
 }
 
 /**
- * The owner's updates this call hasn't relayed yet (tools/update_call.ts on the
- * assistant), marked relayed. Read once per turn the other person finishes.
+ * The sessions whose outcome is recorded (report_outcome), so hang_up can refuse to hang
+ * up on a call nobody has reported. In memory: a session lives in this one process.
  */
-export async function newOwnerUpdates(
-  ctx: Ctx,
-  sessionId: string,
-): Promise<{ owner: string; updates: string[] }> {
+const reported = new Set<string>();
+export const markReported = (sessionId: string) => void reported.add(sessionId);
+export const hasReported = (sessionId: string) => reported.has(sessionId);
+/**
+ * The turn a hang_up was refused on, by session. For the rest of that turn neither closing
+ * tool runs: measured live, a model refused a hang-up would report "nothing happened" and
+ * hang up in the same breath, routing around the refusal.
+ */
+const refusedOn = new Map<string, number>();
+export const markRefused = (sessionId: string, turn: number) => void refusedOn.set(sessionId, turn);
+export const refusedThisTurn = (sessionId: string, turn: number) =>
+  refusedOn.get(sessionId) === turn;
+
+export const forgetSession = (sessionId: string) => {
+  reported.delete(sessionId);
+  waiting.delete(sessionId);
+  refusedOn.delete(sessionId);
+};
+
+/**
+ * Sessions with a question to the owner still waiting for its answer (ask_owner), so a
+ * second one isn't sent while the first is open: measured live, a model rephrased the same
+ * question three times in a row. An update relayed from the owner closes it.
+ */
+const waiting = new Map<string, string>();
+export const markAsked = (sessionId: string, question: string) =>
+  void waiting.set(sessionId, question);
+export const isWaiting = (sessionId: string) => waiting.has(sessionId);
+export const markAnswered = (sessionId: string) => void waiting.delete(sessionId);
+
+/**
+ * What to record when a call ends with nothing reported (they hung up first): the
+ * question it was waiting on, so the owner hears what was left open rather than "the call
+ * ended before I could get an answer". Undefined when nothing was pending.
+ */
+export function unreportedOutcome(sessionId: string, owner = "you"): string | undefined {
+  if (reported.has(sessionId)) return undefined;
+  const question = waiting.get(sessionId);
+  return question
+    ? `They hung up while I was checking with ${owner}: ${question} Nothing was settled.`
+    : undefined;
+}
+
+/** The owner's updates claimed for relaying, and how to give the claim back. */
+export type ClaimedUpdates = {
+  owner: string;
+  updates: string[];
+  /** Undo the claim (a line that didn't play), so the next turn relays them again. */
+  release(): Promise<void>;
+};
+
+/**
+ * The owner's updates this call hasn't relayed yet (tools/update_call.ts on the
+ * assistant), CLAIMED: the conditional PATCH only matches while `updates_said` is what was
+ * read, and only the request that changed the row gets them, so two turns finishing at
+ * once can't both relay one update. Read once per turn the other person finishes.
+ */
+export async function newOwnerUpdates(ctx: Ctx, sessionId: string): Promise<ClaimedUpdates> {
+  const none: ClaimedUpdates = { owner: "", updates: [], release: async () => {} };
   const [row] = await rest<
     { id: string; owner_name: string; owner_updates: { text?: unknown }[]; updates_said: number }[]
   >(
     ctx,
     `/calls?call_session_id=eq.${enc(sessionId)}&select=id,owner_name,owner_updates,updates_said`,
   );
-  if (!row || row.owner_updates.length <= row.updates_said) return { owner: "", updates: [] };
+  if (!row || row.owner_updates.length <= row.updates_said) return none;
+  const from = row.updates_said;
+  const to = row.owner_updates.length;
+  const won = await rest<unknown[]>(ctx, `/calls?id=eq.${enc(row.id)}&updates_said=eq.${from}`, {
+    method: "PATCH",
+    body: { updates_said: to },
+    prefer: "return=representation",
+  });
+  if (!Array.isArray(won) || won.length === 0) return none;
   const updates = row.owner_updates
-    .slice(row.updates_said)
+    .slice(from)
     .map((u) => (typeof u.text === "string" ? u.text.trim() : ""))
     .filter(Boolean);
-  await rest(ctx, `/calls?id=eq.${enc(row.id)}&updates_said=eq.${row.updates_said}`, {
-    method: "PATCH",
-    body: { updates_said: row.owner_updates.length },
-  });
-  return { owner: oneLine(row.owner_name) || "the person I'm calling for", updates };
+  return {
+    owner: oneLine(row.owner_name) || "the person I'm calling for",
+    updates,
+    release: async () => {
+      await rest(ctx, `/calls?id=eq.${enc(row.id)}&updates_said=eq.${to}`, {
+        method: "PATCH",
+        body: { updates_said: from },
+      });
+    },
+  };
 }

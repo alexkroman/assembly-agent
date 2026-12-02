@@ -5,8 +5,11 @@ import {
   callGreeting,
   claimCall,
   finishCall,
+  forgetSession,
+  markAnswered,
   newOwnerUpdates,
   taskInstructions,
+  unreportedOutcome,
 } from "./call.ts";
 
 // The agent that makes the household's phone calls. The speaker (../agent) drafts a call,
@@ -29,7 +32,8 @@ export default agent({
   greeting: callGreeting(""),
   tts: assemblyAITts({ voice: "aai-jane" }),
   telephony: ["twilio"],
-  // Only its own two tools: no search, no texting, no memory. A call does one thing.
+  // Only its own tools (ask_owner, report_outcome, hang_up): no search, no texting, no
+  // memory. A call does one thing.
   builtinTools: [],
   requiredEnv: ["SUPABASE_URL", "SUPABASE_SECRET_KEY"],
   async sessionContext({ sessionId, call, env, signal }) {
@@ -51,8 +55,17 @@ export default agent({
       // A live update from the person we're calling for ("tell them four works"): relay
       // each new one on the call, once, and it stays in the history for the model.
       newOwnerUpdates(ctx, ctx.sessionId)
-        .then(({ owner, updates }) => {
-          for (const u of updates) ctx.speech.say(`Quick update from ${owner}: ${u}`);
+        .then(async ({ owner, updates, release }) => {
+          if (updates.length === 0) return;
+          // Said NOW, cutting the reply in flight (written before the update existed), and
+          // not interruptible. A queued line is dropped by the callee's next turn; one that
+          // still doesn't play gives its claim back, so the next turn relays it again.
+          const line = updates.map((u) => `Quick update from ${owner}: ${u}`).join(" ");
+          const how = await ctx.speech.say(line, { interrupt: true, interruptible: false }).done;
+          if (how !== "played") {
+            console.warn(`caller: owner update ${how}; will retry next turn`);
+            await release();
+          } else markAnswered(ctx.sessionId);
         })
         .catch(logLost);
     },
@@ -61,6 +74,13 @@ export default agent({
     },
   },
   onSessionEnd: async ({ sessionId, env }) => {
-    await finishCall({ env }, sessionId, { status: "ended", ended_at: new Date().toISOString() });
+    // They hung up first, mid-question: say what was left open instead of nothing.
+    const outcome = unreportedOutcome(sessionId);
+    forgetSession(sessionId);
+    await finishCall({ env }, sessionId, {
+      status: "ended",
+      ended_at: new Date().toISOString(),
+      ...(outcome ? { outcome } : {}),
+    });
   },
 });

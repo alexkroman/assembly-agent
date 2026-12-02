@@ -14,7 +14,7 @@ for arg in "$@"; do
     *) GATES+=("$arg") ;;
   esac
 done
-ALL=(lint length hatches tenancy secrets types test server build bundle)
+ALL=(lint length hatches tenancy secrets types test server build bundle caller)
 [ ${#GATES[@]} -eq 0 ] && GATES=("${ALL[@]}")
 
 bold=$'\033[1m' red=$'\033[31m' green=$'\033[32m' dim=$'\033[2m' off=$'\033[0m'
@@ -29,6 +29,10 @@ gate() {
     exit 1
   fi
   printf '  %s✓ %ss%s\n' "$green" "$((SECONDS - start))" "$off"
+}
+
+caller_gate() {
+  (cd caller && npx tsc --noEmit && npx aai test && npx aai build --skip-tests >/dev/null)
 }
 
 run() {
@@ -46,6 +50,9 @@ run() {
     server) gate server "sign-in and tenancy specs (node:test)" node --test server.nodetest.mjs ;;
     build) gate build "bundle the agent and client" npx aai build --skip-tests ;;
     bundle) gate bundle "no server secret in the browser bundle" node scripts/guards.mjs bundle ;;
+    # The calling agent is its own project (caller/): its types, its specs and its build.
+    # Its evals, like these, drive a live model: `npm run eval` in caller/.
+    caller) gate caller "the calling agent: types, specs, build" caller_gate ;;
     *)
       echo "unknown gate: $1 (gates: ${ALL[*]})" >&2
       exit 2
