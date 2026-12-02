@@ -1,6 +1,6 @@
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { expect, test, vi } from "vitest";
 import { sessionContext } from "./context.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 
 // The socket's ?location= (the browser's live fix) and the saved home address both want
 // the session's location slot, and sessionContext's answer REPLACES the socket's. So it
@@ -16,7 +16,7 @@ const signal = new AbortController().signal;
 const home = [{ key: "home_address", value: "742 Evergreen Terrace, Springfield" }];
 
 function backend() {
-  installFetchRoutes({
+  installStubFetchRoutes({
     "GET supabase.test": (req) => ({ body: req.pathname.endsWith("/profile") ? home : [] }),
     "POST supabase.test": { status: 201 },
   });

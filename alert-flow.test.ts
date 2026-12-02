@@ -1,13 +1,13 @@
 import { createToolContext, createWorkflowContext, runTool } from "@alexkroman1/aai/testing";
 import {
   installStubClientInbox,
+  installStubFetchRoutes,
   installStubSpeech,
   installStubStepDelegate,
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test } from "vitest";
 import { alert } from "./shared.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
 import alertMe from "./tools/alert_me.ts";
 import { alertFlow } from "./workflows/alert.ts";
@@ -112,7 +112,7 @@ describe("alert_me", () => {
   });
 
   test("a profile that can't be read still starts it, with no place or zone invented", async () => {
-    installFetchRoutes({ "GET supabase.test": { status: 500, body: { message: "down" } } });
+    installStubFetchRoutes({ "GET supabase.test": { status: 500, body: { message: "down" } } });
     const workflows = installStubWorkflows();
     const out = await runTool(
       alertMe,

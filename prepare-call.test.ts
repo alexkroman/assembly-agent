@@ -1,6 +1,6 @@
 import { createToolContext, runTool, toolInputIssues } from "@alexkroman1/aai/testing";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { expect, test } from "vitest";
-import { installFetchRoutes } from "./test-fetch.ts";
 import prepareCall, { MAX_OFFERED_TIMES } from "./tools/prepare_call.ts";
 
 // A call that schedules something offers at most three times, and only the ones given.
@@ -22,7 +22,7 @@ test("more than three times can't even be asked for", async () => {
 });
 
 test("the brief offers only the given times, in order, and nothing else", async () => {
-  const net = installFetchRoutes({
+  const net = installStubFetchRoutes({
     "GET supabase.test": { body: [{ key: "name", value: "Robin" }] },
     "POST supabase.test": { status: 201 },
   });

@@ -4,11 +4,10 @@ import {
   expectDeployable,
   type FetchRouteRequest,
   fireEvent,
-  type StubFetchRoutes,
   sessionEvent,
-  stubFetchRoutes,
 } from "@alexkroman1/aai/testing";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
+import { describe, expect, test, vi } from "vitest";
 import agentDef from "./agent.ts";
 import { markAsked, markReported } from "./call.ts";
 
@@ -19,13 +18,10 @@ import { markAsked, markReported } from "./call.ts";
 const env = { SUPABASE_URL: "http://supabase.test", SUPABASE_SECRET_KEY: "sb-test" };
 const SESSION = "sess_1";
 
-let net: StubFetchRoutes | undefined;
-afterEach(() => net?.restore());
-
 /** The calls row the relay reads and claims, and every write it gets. */
 function calls(row: { updates_said: number; owner_updates: { text: string }[] }) {
   const patches: { path: string; body: unknown }[] = [];
-  net = stubFetchRoutes({
+  installStubFetchRoutes({
     "supabase.test": ({ url, method, body }: FetchRouteRequest) => {
       const path = decodeURIComponent(new URL(url).pathname + new URL(url).search).replace(
         "/rest/v1",
@@ -62,7 +58,6 @@ const heard = (speech: ReturnType<typeof line>["speech"]) =>
   fireEvent(agentDef, sessionEvent("userTranscript.committed", { text: "Sure, take your time." }), {
     sessionId: SESSION,
     env,
-    slots: {} as never,
     speech,
   });
 

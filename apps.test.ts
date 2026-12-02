@@ -1,8 +1,8 @@
 import { requireEnv } from "@alexkroman1/aai";
 import { COMPOSIO_BASE_URL, COMPOSIO_MCP_TOOLS } from "@alexkroman1/aai/experimental";
 import type { FetchRouteHandler, FetchRouteRequest } from "@alexkroman1/aai/testing";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { apps, composioMcp } from "./apps.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 
 // Composio behind fake routes, with the composio_sessions table beside it. The client is
 // the SDK's composio() (its sessions, refusals, catalog and disconnect are tested there);
@@ -25,7 +25,7 @@ const composioPath = (req: FetchRouteRequest) =>
 /** Composio answering `composio`, and the composio_sessions table as a map. */
 function backends(composio: FetchRouteHandler) {
   const table = new Map<string, string>();
-  const net = installFetchRoutes({
+  const net = installStubFetchRoutes({
     "supabase.test": (req) => {
       const q = req.searchParams;
       const key = `${q.get("client_id")?.replace(/^eq\./, "")}:${q.get("kind")?.replace(/^eq\./, "")}`;

@@ -1,13 +1,13 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { expect, test } from "vitest";
-import { installFetchRoutes } from "./test-fetch.ts";
 import searchMemory from "./tools/search_memory.ts";
 
 const env = { SUPABASE_URL: "http://supabase.test", SUPABASE_SECRET_KEY: "sb_secret_test" };
 
 /** The two searches: the notes' (search_memory) and the lines' (search_turns). */
 function searches(notes: unknown[], lines: unknown[] | "down" = []) {
-  return installFetchRoutes({
+  return installStubFetchRoutes({
     "POST supabase.test": (req) => {
       if (req.pathname.endsWith("/rpc/search_memory")) return { body: notes };
       if (lines === "down") return { status: 500, body: { message: "boom" } };
@@ -91,7 +91,7 @@ test("any of the words matches, not all of them", async () => {
 });
 
 test("no match is said plainly; no user, no search", async () => {
-  installFetchRoutes({ "POST supabase.test": { body: [] } });
+  installStubFetchRoutes({ "POST supabase.test": { body: [] } });
   const none = await runTool(
     searchMemory,
     { query: "zebra" },

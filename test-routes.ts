@@ -1,4 +1,9 @@
-import { RouteError, type RouteHandler, type RouteRequest } from "@alexkroman1/aai";
+import {
+  type RouteContext,
+  RouteError,
+  type RouteHandler,
+  type RouteRequest,
+} from "@alexkroman1/aai";
 import { isRecord } from "@alexkroman1/aai/utils";
 import { routes } from "./routes.ts";
 
@@ -42,7 +47,7 @@ export function request(
 export function callRoute(
   key: string,
   init: Parameters<typeof request>[1],
-  ctx: Parameters<RouteHandler>[1],
+  ctx: RouteContext,
 ): ReturnType<RouteHandler> {
   return routeAt(key)(request(key, init), ctx);
 }

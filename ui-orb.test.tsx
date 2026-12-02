@@ -3,16 +3,16 @@
 // (off → connecting → listening/thinking/speaking, or error), and two sheets that live in
 // the address (#apps, #memory) so each can be linked to, closed back to the bare page.
 
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { act, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { installFetchRoutes } from "./test-fetch.ts";
-import { fakeSession } from "./test-ui-session.ts";
+import { called, ui } from "./test-ui-session.ts";
 import { ORB_CSS, Orb } from "./ui/orb.tsx";
 
 vi.mock(import("@alexkroman1/aai-ui"), async (original) => ({
   ...(await original()),
-  ...(await import("./test-ui-session.ts")).sessionHooks,
+  ...(await import("./test-ui-session.ts")).inboxHook,
 }));
 
 vi.hoisted(() => {
@@ -33,12 +33,12 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
-  fakeSession.reset();
+  ui.reset();
   history.replaceState(null, "", "/?from=test");
   vi.stubGlobal("navigator", {
     permissions: { query: () => Promise.resolve({ state: "denied" }) },
   });
-  installFetchRoutes([
+  installStubFetchRoutes([
     (req) => {
       const path = req.pathname;
       if (path === "/api/apps") return { body: { apps: [] } };
@@ -49,19 +49,19 @@ beforeEach(() => {
   ]);
 });
 
-const orb = () => screen.getByRole("button", { pressed: fakeSession.current.running });
+const orb = () => screen.getByRole("button", { pressed: ui.session.getSnapshot().running });
 
 describe("the orb", () => {
   test("off, it invites a press; pressing goes live", async () => {
-    render(<Orb />);
+    render(<Orb />, { wrapper: ui.session.wrapper });
     expect(orb().getAttribute("aria-label")).toBe("Start talking");
     expect(orb().getAttribute("aria-pressed")).toBe("false");
     await userEvent.click(orb());
-    expect(fakeSession.current.start).toHaveBeenCalledOnce();
+    expect(called("start")).toBe(1);
   });
 
   test("its label, look and announcement follow the session", () => {
-    const { container } = render(<Orb />);
+    const { container } = render(<Orb />, { wrapper: ui.session.wrapper });
     const stage = container.querySelector("main");
     const steps = [
       [{ running: true, state: "connecting" }, "connecting", "Connecting, press to stop"],
@@ -72,7 +72,7 @@ describe("the orb", () => {
       [{ running: false, state: "disconnected" }, "off", "Start talking"],
     ] as const;
     for (const [snapshot, look, label] of steps) {
-      act(() => fakeSession.set(snapshot));
+      act(() => ui.session.update(snapshot));
       expect(stage?.dataset.state, look).toBe(look);
       expect(orb().dataset.state).toBe(look);
       expect(orb().getAttribute("aria-label")).toBe(label);
@@ -90,7 +90,7 @@ describe("the orb", () => {
 
 describe("the corner links", () => {
   test("lead to Memory, Apps and sign-out", () => {
-    render(<Orb />);
+    render(<Orb />, { wrapper: ui.session.wrapper });
     const settings = screen.getByRole("navigation", { name: "Settings" });
     expect([...settings.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       "#memory",
@@ -100,7 +100,7 @@ describe("the corner links", () => {
   });
 
   test("Apps opens its sheet, and Done closes it back to the bare address", async () => {
-    render(<Orb />);
+    render(<Orb />, { wrapper: ui.session.wrapper });
     await userEvent.click(screen.getByRole("link", { name: /^Apps/ }));
     expect(await screen.findByRole("dialog", { name: "Apps" })).toBeTruthy();
     expect(location.hash).toBe("#apps");
@@ -110,7 +110,7 @@ describe("the corner links", () => {
   });
 
   test("Memory opens the editor (loaded on demand), and Escape closes it", async () => {
-    render(<Orb />);
+    render(<Orb />, { wrapper: ui.session.wrapper });
     await userEvent.click(screen.getByRole("link", { name: /^Memory/ }));
     expect(await screen.findByRole("heading", { name: "Memory" }, { timeout: 5000 })).toBeTruthy();
     await act(async () => {
@@ -122,18 +122,18 @@ describe("the corner links", () => {
 
   test("a link straight to #apps opens with the sheet up", async () => {
     history.replaceState(null, "", "/#apps");
-    render(<Orb />);
+    render(<Orb />, { wrapper: ui.session.wrapper });
     expect(screen.getByRole("dialog", { name: "Apps" })).toBeTruthy();
     await screen.findByText("Nothing connected yet.");
   });
 
   test("a link straight to #memory opens the editor; anything else, just the orb", async () => {
     history.replaceState(null, "", "/#memory");
-    const { unmount } = render(<Orb />);
+    const { unmount } = render(<Orb />, { wrapper: ui.session.wrapper });
     expect(await screen.findByRole("heading", { name: "Memory" }, { timeout: 5000 })).toBeTruthy();
     unmount();
     history.replaceState(null, "", "/#elsewhere");
-    render(<Orb />);
+    render(<Orb />, { wrapper: ui.session.wrapper });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Memory" })).toBeNull();
   });

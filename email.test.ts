@@ -1,9 +1,8 @@
 import { createToolContext, createWorkflowContext, runTool } from "@alexkroman1/aai/testing";
-import { installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
+import { installStubFetchRoutes, installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { emailHousehold, GMAIL_SEND } from "./email.ts";
 import { normalizeEmail } from "./profile.ts";
 import { emailResult } from "./shared.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import emailMe from "./tools/email_me.ts";
 import { emailFlow } from "./workflows/email.ts";
 
@@ -19,7 +18,7 @@ const env = {
 
 /** The profile's saved address and the speaker's Gmail; returns what Gmail was asked to send. */
 function fake(opts: { email?: string; gmail?: { error: string | null } }) {
-  const net = installFetchRoutes({
+  const net = installStubFetchRoutes({
     "http://supabase.test/rest/v1/profile": {
       body: opts.email ? [{ key: "email", value: opts.email }] : [],
     },

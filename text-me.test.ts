@@ -1,6 +1,6 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { expect, test } from "vitest";
-import { installFetchRoutes } from "./test-fetch.ts";
 import textMe, { MAX_TEXTS_PER_DAY } from "./tools/text_me.ts";
 
 // The multi-tenant text_me: only the signed-in user's own verified number, capped per day.
@@ -14,7 +14,7 @@ const PHONE = "+15035550100";
 const asUser = (clientId: string | undefined = "u_sam") => createToolContext({ env, clientId });
 
 function backend(rows: { key: string; value: string }[]) {
-  return installFetchRoutes({
+  return installStubFetchRoutes({
     "GET supabase.test": (req) => ({
       body: req.searchParams.get("client_id") === "eq.u_sam" ? rows : [],
     }),

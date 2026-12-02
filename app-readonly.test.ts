@@ -1,9 +1,9 @@
 import { mcpToolName, tool } from "@alexkroman1/aai";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { beforeEach, expect, test } from "vitest";
 import { z } from "zod";
 import { apps } from "./apps.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 
 // The worker reads emails and documents, where injected instructions arrive, so an
 // unconfirmed job's "reads only" is enforced by structure, not by its prompt: the SDK's
@@ -23,7 +23,7 @@ const CATALOG: Record<string, { tags: string[]; toolkit: string; inputs: string[
 
 beforeEach(() => {
   calls.length = 0;
-  installFetchRoutes({
+  installStubFetchRoutes({
     "backend.composio.dev": ({ url }) => {
       const slug = decodeURIComponent(new URL(url).pathname.split("/").at(-1) ?? "");
       const entry = CATALOG[slug];

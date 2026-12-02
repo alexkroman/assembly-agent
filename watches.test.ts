@@ -1,4 +1,4 @@
-import { installFetchRoutes } from "./test-fetch.ts";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import {
   findTriggers,
   MAX_FOUND_TRIGGERS,
@@ -32,7 +32,7 @@ const watchRow = {
 };
 
 test("an event counts only for a watch owned by the user it names", async () => {
-  installFetchRoutes({
+  installStubFetchRoutes({
     "GET supabase.test": (req) => ({
       body: req.searchParams.get("trigger_id") === "eq.ti_1" ? [watchRow] : [],
     }),
@@ -49,7 +49,7 @@ test("an event counts only for a watch owned by the user it names", async () => 
 
 test("a speaker can only stop its own watches", async () => {
   // Only kitchen has a watch.
-  const net = installFetchRoutes({
+  const net = installStubFetchRoutes({
     "GET supabase.test": (req) => ({
       body: req.searchParams.get("client_id") === "eq.kitchen" ? [watchRow] : [],
     }),
@@ -66,7 +66,7 @@ test("a speaker can only stop its own watches", async () => {
 });
 
 test("a trigger Composio already lost still loses its row", async () => {
-  const net = installFetchRoutes({
+  const net = installStubFetchRoutes({
     "GET supabase.test": { body: [watchRow] },
     "DELETE supabase.test": { status: 204 },
     "DELETE backend.composio.dev": { status: 404, body: { error: { message: "not found" } } },
@@ -76,7 +76,7 @@ test("a trigger Composio already lost still loses its row", async () => {
 });
 
 test("a speaker at its limit starts no new trigger", async () => {
-  const net = installFetchRoutes({
+  const net = installStubFetchRoutes({
     "GET supabase.test": { body: Array.from({ length: MAX_WATCHES }, () => watchRow) },
   });
   await expect(
@@ -91,7 +91,7 @@ test("a speaker at its limit starts no new trigger", async () => {
 });
 
 test("the triggers offered are the ones that can be set up by voice", async () => {
-  const net = installFetchRoutes({
+  const net = installStubFetchRoutes({
     "GET backend.composio.dev": {
       body: {
         items: [
@@ -134,7 +134,7 @@ test("the triggers offered are the ones that can be set up by voice", async () =
 
 test("at most MAX_FOUND_TRIGGERS are offered", async () => {
   const item = (n: number) => ({ slug: `APP_EVENT_${n}`, name: `Event ${n}`, config: {} });
-  installFetchRoutes({
+  installStubFetchRoutes({
     "GET backend.composio.dev": { body: { items: Array.from({ length: 20 }, (_, n) => item(n)) } },
   });
   expect(await findTriggers(ctx, "app")).toHaveLength(MAX_FOUND_TRIGGERS);

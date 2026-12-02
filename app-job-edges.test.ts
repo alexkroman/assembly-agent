@@ -9,13 +9,13 @@ import {
 } from "@alexkroman1/aai/testing";
 import {
   installStubClientInbox,
+  installStubFetchRoutes,
   installStubReporter,
   installStubSpeech,
   installStubStepDelegate,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { installFetchRoutes } from "./test-fetch.ts";
 import {
   installFakeSupabase,
   profileRows,
@@ -112,7 +112,7 @@ describe("the worker's watch tools", () => {
   });
 
   test("find_app_trigger hands over what an app can report, by the name watch_app takes", async () => {
-    installFetchRoutes({
+    installStubFetchRoutes({
       "GET backend.composio.dev": {
         body: {
           items: [
