@@ -1,12 +1,5 @@
-import {
-  addDays,
-  daysBetween,
-  isClockTime,
-  spokenDate,
-  spokenTime,
-  workflow,
-} from "@alexkroman1/aai";
-import { civilDateIn, clockTimeIn, zonedInstant } from "@alexkroman1/aai/experimental";
+import { isClockTime, workflow } from "@alexkroman1/aai";
+import { nextClockTime } from "@alexkroman1/aai/experimental";
 import { z } from "zod";
 import { alertFlow } from "./workflows/alert.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
@@ -113,10 +106,11 @@ export const MAX_REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * When a reminder is due: `inSeconds` from now, or the next `at` ("17:30", 24-hour,
- * zero-padded: the tool's `clockTime` field) in this machine's time zone — the agent runs
- * on a computer in the home, so its clock is the speaker's. The model does not know the
- * time, so it passes what they SAID and this does the arithmetic. Undefined when neither
- * (or an `at` isClockTime refuses, like "9:30" or "24:00") was given.
+ * zero-padded: the tool's `clockTime` field) on THEIR calendar — today, or tomorrow when
+ * it has already passed there. The model does not know the time, so it passes what they
+ * SAID and the SDK's nextClockTime does the arithmetic. Undefined when neither (or an
+ * `at` isClockTime refuses, like "9:30" or "24:00", which nextClockTime would throw on)
+ * was given.
  */
 export function reminderDueAt(
   now: Date,
@@ -125,33 +119,5 @@ export function reminderDueAt(
 ): number | undefined {
   if (when.inSeconds !== undefined) return now.getTime() + when.inSeconds * 1000;
   if (when.at === undefined || !isClockTime(when.at)) return undefined;
-  // The time of day they said, on THEIR calendar: today, or tomorrow when it has already
-  // passed there.
-  const today = civilDateIn(now, tz);
-  const due = zonedInstant(today, when.at, tz);
-  return due > now.getTime() ? due : zonedInstant(addDays(today, 1), when.at, tz);
-}
-
-/**
- * "5:30 PM", "tomorrow at 7 AM", "Wednesday at 7 AM" — what the agent says back, in THEIR
- * timezone. The SDK's spokenTime drops ":00" on the hour, which a TTS engine would read as
- * "zero zero". The weekday alone names a day this week; a week out (the MAX_REMINDER_MS
- * edge) is today's weekday again, so that one gets spokenDate's month and day too:
- * "Monday, October 5 at 2 PM".
- */
-export function spokenDue(now: Date, dueAt: number, tz?: string): string {
-  // Under an hour, a clock time misleads ("1 PM" for a minute from 12:59): say how long.
-  const minutes = Math.ceil((dueAt - now.getTime()) / 60_000);
-  if (minutes < 60) return minutes <= 1 ? "in a minute" : `in ${minutes} minutes`;
-  const due = new Date(dueAt);
-  const time = spokenTime(clockTimeIn(due, tz));
-  const day = civilDateIn(due, tz);
-  // Counted by calendar DAY: next Monday at 9 is under seven days from Monday at 2 but is
-  // still a Monday.
-  const days = daysBetween(civilDateIn(now, tz), day);
-  if (days === 0) return time;
-  if (days === 1) return `tomorrow at ${time}`;
-  // spokenDate is "Monday, June 8": its weekday is everything before the comma.
-  const date = spokenDate(day);
-  return `${days < 7 ? date.split(",")[0] : date} at ${time}`;
+  return nextClockTime(now, when.at, tz);
 }

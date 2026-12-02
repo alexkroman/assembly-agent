@@ -1,6 +1,6 @@
 import { routeFetch, useEvent, useInbox, useSession, useSessionId } from "@alexkroman1/aai-ui";
 import { useCallback, useEffect } from "react";
-import { locationBeforeLive } from "./location.ts";
+import { here } from "./location.ts";
 import { isTyping } from "./sheet.ts";
 import { playStart, playStop } from "./sounds.ts";
 
@@ -53,7 +53,7 @@ export function useOrb() {
     playStart();
     // First time: the browser asks to share location, and this connect waits for the
     // answer so it already carries it (ui/location.ts). Later: no wait.
-    await locationBeforeLive();
+    await here.request();
     if (session.started) session.toggle();
     else session.start();
   }, [session, stopPlayback]);

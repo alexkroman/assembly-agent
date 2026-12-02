@@ -9,10 +9,10 @@ import { appJob } from "../shared.ts";
 // (workflows/app-job.ts) and answers now; the run SAYS the answer on the speaker when it
 // is done, the way a reminder rings. It is texted too only when they asked for a text.
 
-/** What the agent says as it hands the job off, when it didn't already say something like it. */
-export const HANDOFF_LINE = "On it. I'll let you know when it's done.";
-/** The handoff when they asked for the answer by text. */
-export const TEXT_HANDOFF_LINE = "On it. I'll text it to you when it's done.";
+// What the agent says as it hands off is the SDK's TOOLS rule for a tool that starts work
+// and answers later: one short line fitted to what they asked ("Checking your calendar.",
+// "Sending that to Sam."), never a scripted "On it". `delivery` tells it where the answer
+// will land.
 
 export default tool({
   description:
@@ -20,8 +20,7 @@ export default tool({
     "more; never your own memory or past conversations with them, which is " +
     "read_memory_file): look something up, summarize, send, create, update, or watch for " +
     "something ('tell me when Sam emails'). It runs in the background and the answer is " +
-    "said when it's done, usually within a minute. Call it, then say only the " +
-    "say_if_not_said line it returns, nothing more. Without confirmed it can only read.",
+    "said when it's done, usually within a minute. Without confirmed it can only read.",
   inputSchema: z.object({
     task: z
       .string()
@@ -72,8 +71,6 @@ export default tool({
     );
     return {
       started: true,
-      // Said as the reply unless the agent already said it's on it before calling.
-      say_if_not_said: text ? TEXT_HANDOFF_LINE : HANDOFF_LINE,
       delivery: text
         ? "the speaker says the answer out loud when it's done, and texts it"
         : "the speaker says the answer out loud when it's done; nothing is texted",

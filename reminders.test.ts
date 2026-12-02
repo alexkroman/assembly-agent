@@ -13,7 +13,7 @@ import {
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { matchReminders, parseLabel, reminderLabel } from "./reminder-runs.ts";
-import { MAX_REMINDER_MS, remind, reminderDueAt, spokenDue } from "./shared.ts";
+import { MAX_REMINDER_MS, remind, reminderDueAt } from "./shared.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";
 import listReminders from "./tools/list_reminders.ts";
 import remindMe from "./tools/remind_me.ts";
@@ -38,32 +38,6 @@ describe("reminderDueAt", () => {
     for (const at of [undefined, "", "5pm", "9:30", "24:00", "12:60"]) {
       expect.soft(reminderDueAt(NOW, { at }), String(at)).toBeUndefined();
     }
-  });
-});
-
-describe("spokenDue", () => {
-  test("under an hour it says how long, not a clock time", () => {
-    expect(spokenDue(NOW, NOW.getTime() + 60_000)).toBe("in a minute");
-    expect(spokenDue(NOW, NOW.getTime() + 20 * 60_000)).toBe("in 20 minutes");
-  });
-
-  test("says today's time bare, and names tomorrow or the weekday", () => {
-    expect(spokenDue(NOW, new Date(2026, 8, 28, 17, 0).getTime())).toBe("5 PM");
-    expect(spokenDue(NOW, new Date(2026, 8, 28, 17, 30).getTime())).toBe("5:30 PM");
-    expect(spokenDue(NOW, new Date(2026, 8, 29, 7, 0).getTime())).toBe("tomorrow at 7 AM");
-    expect(spokenDue(NOW, new Date(2026, 8, 30, 7, 5).getTime())).toBe("Wednesday at 7:05 AM");
-    expect(spokenDue(NOW, new Date(2026, 9, 4, 9, 0).getTime())).toBe("Sunday at 9 AM");
-  });
-
-  test("a week out is today's weekday again, so it says the date too", () => {
-    // NOW is a Monday: next Monday morning is under 7 days away but still a Monday.
-    expect(spokenDue(NOW, new Date(2026, 9, 5, 9, 0).getTime())).toBe("Monday, October 5 at 9 AM");
-    expect(spokenDue(NOW, new Date(2026, 9, 5, 14, 0).getTime())).toBe("Monday, October 5 at 2 PM");
-  });
-
-  test("midnight and noon", () => {
-    expect(spokenDue(NOW, new Date(2026, 8, 29, 0, 0).getTime())).toBe("tomorrow at 12 AM");
-    expect(spokenDue(NOW, new Date(2026, 8, 29, 12, 0).getTime())).toBe("tomorrow at 12 PM");
   });
 });
 

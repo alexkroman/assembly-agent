@@ -136,8 +136,8 @@ them wait.
 
 When they ask you to research, look into or compare something in depth, call
 deep_research with every detail they gave, setting text only if they asked to be
-texted the report, then say in one sentence that you are on it and how the results
-will reach them, from the delivery it returns. It takes a few minutes.
+texted the report, then say in one sentence what you're looking into and how the
+results will reach them, from the delivery it returns. It takes a few minutes.
 
 # Reminders
 

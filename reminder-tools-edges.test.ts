@@ -7,7 +7,6 @@ import cancelReminders from "./tools/cancel_reminders.ts";
 import listReminders from "./tools/list_reminders.ts";
 import remindMe from "./tools/remind_me.ts";
 import textMe from "./tools/text_me.ts";
-import { firstOccurrence } from "./workflows/remind.ts";
 
 // Repeating reminders through the tool (their schedule said back, their zone carried into
 // the run), and the edges of the reminder and text tools: no session user, nothing
@@ -92,12 +91,6 @@ describe("remind_me, repeating", () => {
       error: "Say when: a time of day or how long from now.",
     });
     expect(workflows.start).not.toHaveBeenCalled();
-  });
-
-  test("a daily first occurrence is simply the next time it is due", () => {
-    const due = Date.UTC(2026, 11, 5, 16, 0);
-    expect(firstOccurrence(due, "daily", LA)).toBe(due);
-    expect(firstOccurrence(due, "weekly", LA)).toBe(due);
   });
 });
 

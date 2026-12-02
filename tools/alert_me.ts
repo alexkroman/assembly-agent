@@ -1,9 +1,9 @@
 import { addDays, clockTime, sessionClientLocation, tool, toolFailure } from "@alexkroman1/aai";
-import { civilDateIn, zonedInstant } from "@alexkroman1/aai/experimental";
+import { civilDateIn, spokenWhen, zonedInstant } from "@alexkroman1/aai/experimental";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { readProfile, sessionOwner } from "../profile.ts";
-import { alert, reminderDueAt, spokenDue } from "../shared.ts";
+import { alert, reminderDueAt } from "../shared.ts";
 import { MAX_DAYS } from "../workflows/alert.ts";
 
 // "Tell me if it's going to rain tomorrow." Starts an alert run (workflows/alert.ts):
@@ -58,8 +58,8 @@ export default tool({
     const last = zonedInstant(addDays(civilDateIn(firstCheckAt, tz), days - 1), "00:00", tz);
     return {
       watching: condition,
-      first_check: spokenDue(new Date(), firstCheckAt, tz),
-      ...(days > 1 ? { until: spokenDue(new Date(), last, tz).replace(/ at .*$/, "") } : {}),
+      first_check: spokenWhen(new Date(), firstCheckAt, tz),
+      ...(days > 1 ? { until: spokenWhen(new Date(), last, tz).replace(/ at .*$/, "") } : {}),
     };
   },
 });
