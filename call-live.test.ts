@@ -1,8 +1,11 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
-import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
+import {
+  installStubClientInbox,
+  installStubFetchRoutes,
+  installStubSpeech,
+} from "@alexkroman1/aai/testing/vitest";
 import { expect, test } from "vitest";
 import type { CallRow } from "./calls.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import callStatus from "./tools/call_status.ts";
 import { tellLive } from "./workflows/call.ts";
 
@@ -20,7 +23,7 @@ const call = (fields: Partial<CallRow>): CallRow =>
 test("says they picked up once, and each new question in order", async () => {
   installStubSpeech({ pcmBytes: 3200 });
   const inbox = installStubClientInbox();
-  const net = installFetchRoutes({ "PATCH supabase.test": { status: 204 } });
+  const net = installStubFetchRoutes({ "PATCH supabase.test": { status: 204 } });
   await tellLive(
     db,
     call({
@@ -43,7 +46,7 @@ test("says they picked up once, and each new question in order", async () => {
 test("what was already said isn't said again", async () => {
   installStubSpeech({ pcmBytes: 3200 });
   const inbox = installStubClientInbox();
-  installFetchRoutes({ "PATCH supabase.test": { status: 204 } });
+  installStubFetchRoutes({ "PATCH supabase.test": { status: 204 } });
   await tellLive(
     db,
     call({ answered_told: true, owner_questions: [{ text: "Is 7:30 OK?" }], questions_told: 1 }),
@@ -56,7 +59,7 @@ test("what was already said isn't said again", async () => {
 test("a page that can't take it now hears it on the next check", async () => {
   installStubSpeech({ pcmBytes: 3200 });
   installStubClientInbox({ answer: "busy" });
-  const net = installFetchRoutes({ "PATCH supabase.test": { status: 204 } });
+  const net = installStubFetchRoutes({ "PATCH supabase.test": { status: 204 } });
   await tellLive(
     db,
     call({ answered_told: true, owner_questions: [{ text: "Is 7:30 OK?" }] }),
@@ -67,7 +70,7 @@ test("a page that can't take it now hears it on the next check", async () => {
 });
 
 test("call_status sums up their newest call", async () => {
-  installFetchRoutes({
+  installStubFetchRoutes({
     "GET supabase.test": (req) => ({
       body:
         req.searchParams.get("client_id") === "eq.u_me"

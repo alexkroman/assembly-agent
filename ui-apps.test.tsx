@@ -7,10 +7,10 @@
 // the backdrop.
 
 import type { FetchRouteRequest, StubStepAnswer } from "@alexkroman1/aai/testing";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
-import { installFetchRoutes } from "./test-fetch.ts";
 import { AppsSheet } from "./ui/apps.tsx";
 
 const API = "http://localhost:3000/api";
@@ -31,7 +31,7 @@ type Server = {
 
 /** The agent's app routes over an in-memory account. */
 function serve(server: Server) {
-  return installFetchRoutes([
+  return installStubFetchRoutes([
     (req) => server.answer?.(req),
     (req) => {
       const path = req.pathname.replace("/api", "");

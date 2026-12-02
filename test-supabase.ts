@@ -3,8 +3,8 @@ import type {
   FetchRouteRequest,
   StubFetchRoutes,
 } from "@alexkroman1/aai/testing";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { vi } from "vitest";
-import { installFetchRoutes } from "./test-fetch.ts";
 
 // A tiny in-memory PostgREST for specs: tables as row arrays, the filters this agent
 // uses (eq., neq., gt./gte./lt./lte., in.(…), like. with *, is.null), order, limit, column
@@ -140,7 +140,7 @@ export function installFakeSupabase(
       return { status: 204 };
     }
   };
-  const net = installFetchRoutes([
+  const net = installStubFetchRoutes([
     ...others,
     (req) => (req.host === "supabase.test" ? handle(req) : undefined),
   ]);

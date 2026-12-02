@@ -2,13 +2,13 @@ import { DEFAULT_CLIENT_DELIVERY_ATTEMPTS } from "@alexkroman1/aai/step";
 import { createToolContext, createWorkflowContext, runTool } from "@alexkroman1/aai/testing";
 import {
   installStubClientInbox,
+  installStubFetchRoutes,
   installStubGateway,
   installStubSpeech,
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { research } from "./shared.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import deepResearch from "./tools/deep_research.ts";
 import { readyText, researchWorkflow, withSources } from "./workflows/research.ts";
 import { BRIEF_SYSTEM } from "./workflows/research-prompts.ts";
@@ -197,7 +197,7 @@ describe("textOwner", () => {
   function backends(opts: { phone?: string; textbelt?: unknown } = {}) {
     vi.stubEnv("SUPABASE_URL", "http://supabase.test");
     vi.stubEnv("SUPABASE_SECRET_KEY", "sb-test");
-    const net = installFetchRoutes({
+    const net = installStubFetchRoutes({
       "http://supabase.test/rest/v1/profile": {
         body: opts.phone ? [{ key: "phone", value: opts.phone }] : [],
       },

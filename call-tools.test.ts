@@ -1,13 +1,13 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import {
   installStubClientInbox,
+  installStubFetchRoutes,
   installStubSpeech,
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test } from "vitest";
 import type { CallRow } from "./calls.ts";
 import { call } from "./shared.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
 import callStatus from "./tools/call_status.ts";
 import placeCall from "./tools/place_call.ts";
@@ -60,7 +60,7 @@ describe("place_call", () => {
   });
 
   test("with no speaker or page, nothing is read or started", async () => {
-    const net = installFetchRoutes({});
+    const net = installStubFetchRoutes({});
     const workflows = installStubWorkflows();
     const out = await runTool(placeCall, { call_id: "call_1" }, createToolContext({ workflows }));
     expect(out).toMatchObject({ error: expect.stringContaining("speaker or the page") });
@@ -104,7 +104,7 @@ describe("prepare_call", () => {
   });
 
   test("a profile that can't be read still drafts, calling for 'you'", async () => {
-    installFetchRoutes({
+    installStubFetchRoutes({
       "GET supabase.test": { status: 500, body: { message: "down" } },
       "POST supabase.test": { status: 201 },
     });
@@ -118,7 +118,7 @@ describe("prepare_call", () => {
   });
 
   test("a number it can't call is refused before anything is written", async () => {
-    const net = installFetchRoutes({});
+    const net = installStubFetchRoutes({});
     const out = await runTool(
       prepareCall,
       { callee: "Luigi's", phone: "pizza", goal: "book a table" },
@@ -129,7 +129,7 @@ describe("prepare_call", () => {
   });
 
   test("with no speaker or page, nothing is drafted", async () => {
-    const net = installFetchRoutes({});
+    const net = installStubFetchRoutes({});
     const out = await runTool(
       prepareCall,
       { callee: "Luigi's", phone: "503 555 0199", goal: "book a table" },
@@ -212,14 +212,14 @@ describe("call_status", () => {
   });
 
   test("with no signed-in speaker, nothing is read", async () => {
-    const net = installFetchRoutes({});
+    const net = installStubFetchRoutes({});
     expect(await runTool(callStatus, {}, createToolContext({ env }))).toHaveProperty("error");
     expect(net.hits).toEqual([]);
   });
 });
 
 test("update_call with no signed-in speaker reaches no call", async () => {
-  const net = installFetchRoutes({});
+  const net = installStubFetchRoutes({});
   const out = await runTool(updateCall, { update: "four works" }, createToolContext({ env }));
   expect(out).toHaveProperty("error");
   expect(net.hits).toEqual([]);

@@ -1,8 +1,7 @@
 import { createToolContext, createWorkflowContext, runTool } from "@alexkroman1/aai/testing";
-import { installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
+import { installStubFetchRoutes, installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test } from "vitest";
 import { alert } from "./shared.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import alertMe from "./tools/alert_me.ts";
 import { alertFlow, MAX_FIRES } from "./workflows/alert.ts";
 
@@ -37,7 +36,7 @@ describe("the alert run", () => {
 });
 
 test("alert_me starts a run for this user, with their location and zone", async () => {
-  installFetchRoutes({
+  installStubFetchRoutes({
     "GET supabase.test": {
       body: [
         { key: "timezone", value: LA },

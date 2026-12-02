@@ -1,4 +1,5 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test } from "vitest";
 import { renderContext, sessionContext } from "./context.ts";
 import {
@@ -11,7 +12,6 @@ import {
 } from "./memory.ts";
 import { applyEdits } from "./memory-edit.ts";
 import { addOnly, keepsFacts } from "./memory-guard.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
 import remember from "./tools/remember.ts";
 import searchMemory, { anyOf } from "./tools/search_memory.ts";
@@ -132,7 +132,7 @@ describe("the files, at their edges", () => {
 
 describe("remember, when the database fails", () => {
   test("a database error is not reported as a full file, nor as remembered", async () => {
-    installFetchRoutes({
+    installStubFetchRoutes({
       "GET supabase.test": { body: [] },
       "POST supabase.test": { status: 500, body: { message: "db down" } },
     });
@@ -169,7 +169,7 @@ describe("search_memory, with odd queries and lines", () => {
 
   test("a long line is cut; a line with nothing before it is shown alone", async () => {
     const long = `The plumber said ${"very ".repeat(80)}much`;
-    const net = installFetchRoutes({
+    const net = installStubFetchRoutes({
       "POST supabase.test": (req) =>
         req.pathname.endsWith("/rpc/search_memory")
           ? { body: [] }

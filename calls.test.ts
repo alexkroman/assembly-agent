@@ -1,7 +1,7 @@
 import type { StubFetchRoutes } from "@alexkroman1/aai/testing";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { beforeEach } from "vitest";
 import { approveCall, DRAFT_TTL_MS, MAX_CALLS_PER_DAY } from "./calls.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import { callReport } from "./workflows/call.ts";
 
 // The rules between "call Luigi's" and a phone ringing: a call is dialled only from the
@@ -29,7 +29,7 @@ let answers: unknown[] = [];
 let net: StubFetchRoutes;
 beforeEach(() => {
   answers = [];
-  net = installFetchRoutes({
+  net = installStubFetchRoutes({
     "supabase.test": () => {
       const body = answers.shift();
       return body === undefined ? { status: 200 } : { body };

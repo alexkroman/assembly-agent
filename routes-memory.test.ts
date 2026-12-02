@@ -1,5 +1,4 @@
-import type { ClientTranscriptMessage, ClientTranscriptSession } from "@alexkroman1/aai/step";
-import { createRouteContext } from "@alexkroman1/aai/testing";
+import { createRouteContext, createTranscriptSession } from "@alexkroman1/aai/testing";
 import { describe, expect, test, vi } from "vitest";
 import { FILE_PURPOSE, MAX_ROUTINE_CHARS } from "./memory.ts";
 import { MAX_LISTED_SESSIONS } from "./routes.ts";
@@ -156,22 +155,9 @@ describe("DELETE /memory/file", () => {
 });
 
 describe("GET /sessions", () => {
-  const message = (role: "user" | "assistant", text: string): ClientTranscriptMessage => ({
-    role,
-    text,
-    at: 0,
-  });
-  const session = (
-    sessionId: string,
-    startedAt: string,
-    messages: ClientTranscriptMessage[],
-  ): ClientTranscriptSession => ({
-    sessionId,
-    startedAt: Date.parse(startedAt),
-    lastEventIndex: messages.length - 1,
-    messages,
-    tools: [],
-  });
+  const message = (role: "user" | "assistant", text: string) => ({ role, text });
+  const session = (sessionId: string, startedAt: string, messages: ReturnType<typeof message>[]) =>
+    createTranscriptSession({ sessionId, startedAt: Date.parse(startedAt), messages });
 
   test("the user's own conversations, newest first, each previewed by its first line", async () => {
     const clientTranscript = vi.fn(async (clientId: string) => ({

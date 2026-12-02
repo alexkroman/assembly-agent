@@ -5,12 +5,12 @@
 // rather than replaced, and Done/Escape never dropping unsaved text without asking.
 
 import type { FetchRouteRequest, StubStepAnswer } from "@alexkroman1/aai/testing";
+import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { EditorView } from "@uiw/react-codemirror";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import type { MemoryEntry } from "./memory.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import MemoryEditor from "./ui/memory-editor.tsx";
 
 const API = "http://localhost:3000/api";
@@ -25,7 +25,7 @@ type Server = {
 
 /** The memory routes over an in-memory set of files. */
 function serve(server: Server) {
-  return installFetchRoutes([
+  return installStubFetchRoutes([
     (req) => server.answer?.(req),
     (req) => {
       const path = req.searchParams.get("path") ?? "";

@@ -6,13 +6,13 @@ import {
 } from "@alexkroman1/aai/testing";
 import {
   installStubClientInbox,
+  installStubFetchRoutes,
   installStubGateway,
   installStubSpeech,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { dailyPath, MAX_DAILY_CHARS, MAX_ROUTINE_CHARS } from "./memory.ts";
 import { MAX_ROUTINES } from "./routines.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 import { installFakeSupabase, profileRows, stubSupabaseEnv } from "./test-supabase.ts";
 import { appEventFlow, JUDGE_SYSTEM, judge } from "./workflows/app-event.ts";
 import { memorizeFlow } from "./workflows/memorize.ts";
@@ -237,7 +237,7 @@ describe("research delivered by text", () => {
     installStubSpeech({ pcmBytes: 3200 });
     const inbox = installStubClientInbox();
     vi.stubEnv("TEXTBELT_KEY", "tb-test");
-    const net = installFetchRoutes({ "GET supabase.test": { body: [] } });
+    const net = installStubFetchRoutes({ "GET supabase.test": { body: [] } });
     const ctx = createWorkflowContext({ runId: "wrun_8", results: stages });
     await researchWorkflow.run({ topic: "heat pumps", clientId: "kitchen", text: true }, ctx);
     expect(net.to("GET supabase.test")[0]?.searchParams.get("client_id")).toBe("eq.kitchen");

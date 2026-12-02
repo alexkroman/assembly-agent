@@ -2,11 +2,12 @@
 import deployedDef from "virtual:aai/agent";
 import { assemblyAIPipeline, DEFAULT_SYSTEM_PROMPT } from "@alexkroman1/aai";
 import {
-  createSlotStore,
   expectDeployable,
   expectPromptBuiltinsDeclared,
+  runSessionContext,
+  runSessionEnd,
 } from "@alexkroman1/aai/testing";
-import { installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
+import { installStubFetchRoutes, installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { assemblyAITts } from "@alexkroman1/aai/tts";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import agentDef from "./agent.ts";
@@ -21,27 +22,19 @@ import {
   remind,
   research,
 } from "./shared.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
 
 // The agent's wiring: what it deploys with, what it may call, and what happens
 // around a session. What each tool, workflow and route DOES is in its own spec.
 
-const signal = new AbortController().signal;
 const env = {
   SUPABASE_URL: "http://supabase.test",
   SUPABASE_SECRET_KEY: "sb-test",
 };
-const sessionContext = agentDef.sessionContext as NonNullable<typeof agentDef.sessionContext>;
-const endHook = agentDef.onSessionEnd as NonNullable<typeof agentDef.onSessionEnd>;
-type EndContext = Parameters<typeof endHook>[0];
-// The fields these specs do not read (slot storage, the transcript) at their empty values.
-const onSessionEnd = (c: Omit<EndContext, "slots" | "transcript">) =>
-  endHook({ slots: createSlotStore(), transcript: [], ...c });
 
 /** Supabase answering by URL; anything unrouted is a 404. */
 function backends(routes: { profile?: unknown; files?: unknown; down?: boolean }) {
   const down = { status: 503, body: "down" };
-  return installFetchRoutes(
+  return installStubFetchRoutes(
     {
       "http://supabase.test/rest/v1/profile": routes.down ? down : { body: routes.profile ?? [] },
       "http://supabase.test/rest/v1/memory_files": routes.down
@@ -219,7 +212,7 @@ describe("a session's start", () => {
       ],
     });
     const before = Date.now();
-    const ctx = await sessionContext({ sessionId: "s1", clientId: "spk-1", env, signal });
+    const ctx = await runSessionContext(agentDef, { sessionId: "s1", clientId: "spk-1", env });
     expect(ctx?.location).toBe("742 Evergreen Terrace, Springfield");
     expect(ctx?.instructions).toContain("Biscuit the dog is allergic to chicken");
     // The SDK replays the last VERBATIM_WINDOW_MS word for word; context.ts summarizes
@@ -235,7 +228,7 @@ describe("a session's start", () => {
 
   test("no user id, nothing is read: no profile, no memory, no location", async () => {
     const net = backends({});
-    const ctx = await sessionContext({ sessionId: "s1", env, signal });
+    const ctx = await runSessionContext(agentDef, { sessionId: "s1", env });
     expect(ctx?.location).toBeUndefined();
     expect(ctx?.instructions).toBeUndefined();
     expect(net.to(/supabase\.test/)).toEqual([]);
@@ -243,7 +236,7 @@ describe("a session's start", () => {
 
   test("a backend outage never refuses the session: it starts, saying memory is unreachable", async () => {
     backends({ down: true });
-    const ctx = await sessionContext({ sessionId: "s1", clientId: "spk-1", env, signal });
+    const ctx = await runSessionContext(agentDef, { sessionId: "s1", clientId: "spk-1", env });
     expect(ctx?.refuse).toBeUndefined();
     expect(ctx?.instructions).toContain("could not be read");
     expect(ctx?.location).toBeUndefined();
@@ -253,7 +246,13 @@ describe("a session's start", () => {
 describe("a session's end", () => {
   test("memorizes the conversation, keyed and deduped by session and watermark", async () => {
     const workflows = installStubWorkflows({ runId: "wrun_1" });
-    await onSessionEnd({ sessionId: "s1", clientId: "spk-1", env, workflows, lastEventIndex: 41 });
+    await runSessionEnd(agentDef, {
+      sessionId: "s1",
+      clientId: "spk-1",
+      env,
+      workflows,
+      lastEventIndex: 41,
+    });
     expect(workflows.start).toHaveBeenCalledWith(
       memorize,
       { clientId: "spk-1", sessionId: "s1", throughEvent: 41 },
@@ -263,8 +262,14 @@ describe("a session's end", () => {
 
   test("nothing to memorize without a user, or before the first event", async () => {
     const workflows = installStubWorkflows();
-    await onSessionEnd({ sessionId: "s1", env, workflows, lastEventIndex: 41 });
-    await onSessionEnd({ sessionId: "s1", clientId: "spk-1", env, workflows, lastEventIndex: -1 });
+    await runSessionEnd(agentDef, { sessionId: "s1", env, workflows, lastEventIndex: 41 });
+    await runSessionEnd(agentDef, {
+      sessionId: "s1",
+      clientId: "spk-1",
+      env,
+      workflows,
+      lastEventIndex: -1,
+    });
     expect(workflows.start).not.toHaveBeenCalled();
   });
 });

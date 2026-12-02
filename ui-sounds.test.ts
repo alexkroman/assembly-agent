@@ -70,3 +70,11 @@ test("with no Audio at all (a headless render) pressing is silent", async () => 
     sounds.playStop();
   }).not.toThrow();
 });
+
+test("on iOS Safari the audio session is pinned to play-and-record when the page loads", async () => {
+  vi.stubGlobal("Audio", FakeAudio);
+  const audioSession = { type: "auto" };
+  vi.stubGlobal("navigator", { audioSession });
+  await load();
+  expect(audioSession.type).toBe("play-and-record");
+});
