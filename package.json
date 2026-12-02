@@ -17,7 +17,8 @@
     "start:dev": "ALLOW_DEV_LOGIN=1 HOST=127.0.0.1 node --env-file-if-exists=.env server.mjs",
     "prestart": "aai build --skip-tests",
     "check": "./check.sh",
-    "check:fix": "./check.sh --fix"
+    "check:fix": "./check.sh --fix",
+    "db:advisors": "./scripts/db-advisors.sh"
   },
   "dependencies": {
     "@ai-sdk/mcp": "^2.0.104",
