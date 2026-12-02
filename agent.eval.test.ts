@@ -526,7 +526,7 @@ describeEval(
     );
 
     test(
-      "a call is drafted, then placed only after a yes; with no calling agent it says so",
+      "a call is drafted, then placed only after a yes, dialed once, and its outcome said",
       async ({ session, workflows, network: net }) => {
         voice();
         const turns = await session.sayAll([
@@ -539,9 +539,12 @@ describeEval(
         expect(callRun).toBeDefined();
         const run = await workflows?.settle(callRun?.runId ?? "");
         expect(run?.status, run?.error).toBe("completed");
-        // No caller_url is published in this database, so nothing was dialed.
-        expect(String((run?.output as { said?: string })?.said)).toMatch(/couldn't call/i);
-        expect(net.state.calls).toHaveLength(0);
+        // The calling agent is published (settings.caller_url), so Twilio is asked to dial
+        // ONCE — the fake here — to the number they gave, streaming to the caller's /phone.
+        // The fake never connects, so the outcome said is that it didn't go through.
+        expect(net.state.calls).toHaveLength(1);
+        expect(JSON.stringify(net.state.calls[0])).toContain("5035550187");
+        expect(String((run?.output as { said?: string })?.said)).toMatch(/luigi/i);
         await finish(session, workflows);
         await reset("calls");
       },

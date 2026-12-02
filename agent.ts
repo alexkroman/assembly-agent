@@ -2,7 +2,16 @@ import { agent } from "@alexkroman1/aai";
 import { assemblyAITts } from "@alexkroman1/aai/tts";
 import { sessionContext } from "./context.ts";
 import { routes } from "./routes.ts";
-import { appEvent, appJob, call, emailResult, memorize, remind, research } from "./shared.ts";
+import {
+  alert,
+  appEvent,
+  appJob,
+  call,
+  emailResult,
+  memorize,
+  remind,
+  research,
+} from "./shared.ts";
 
 // The whole agent: this file and `system-prompt.md` beside it, which is found
 // by WHERE IT SITS rather than imported.
@@ -45,7 +54,7 @@ export default agent({
   // The household's apps (apps.ts, watches.ts), all as runs because a Composio action is
   // round trips too slow for a turn: appJob does every app task and says the answer,
   // appEvent judges and says an event from a watched app, emailResult sends email_me.
-  workflows: { remind, research, memorize, call, appEvent, appJob, emailResult },
+  workflows: { remind, alert, research, memorize, call, appEvent, appJob, emailResult },
   // What the speaker plays pushed notices at (ctx.sayOnClient): the board's own rate, so
   // the firmware needs no resampler.
   clientInbox: { sampleRate: 16_000 },

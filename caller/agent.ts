@@ -1,6 +1,13 @@
 import { agent } from "@alexkroman1/aai";
 import { assemblyAITts } from "@alexkroman1/aai/tts";
-import { appendTurn, callGreeting, claimCall, finishCall, taskInstructions } from "./call.ts";
+import {
+  appendTurn,
+  callGreeting,
+  claimCall,
+  finishCall,
+  newOwnerUpdates,
+  taskInstructions,
+} from "./call.ts";
 
 // The agent that makes the household's phone calls. The speaker (../agent) drafts a call,
 // the household approves it out loud, and the speaker's `call` workflow asks Twilio to dial
@@ -41,6 +48,13 @@ export default agent({
   events: {
     "userTranscript.committed": (e, ctx) => {
       appendTurn(ctx, ctx.sessionId, "them", e.text).catch(logLost);
+      // A live update from the person we're calling for ("tell them four works"): relay
+      // each new one on the call, once, and it stays in the history for the model.
+      newOwnerUpdates(ctx, ctx.sessionId)
+        .then(({ owner, updates }) => {
+          for (const u of updates) ctx.speech.say(`Quick update from ${owner}: ${u}`);
+        })
+        .catch(logLost);
     },
     "agentTranscript.committed": (e, ctx) => {
       if (!e.recovery) appendTurn(ctx, ctx.sessionId, "assistant", e.text).catch(logLost);

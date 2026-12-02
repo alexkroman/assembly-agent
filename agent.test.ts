@@ -11,7 +11,16 @@ import { assemblyAITts } from "@alexkroman1/aai/tts";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import agentDef from "./agent.ts";
 import { VERBATIM_WINDOW_MS } from "./context.ts";
-import { appEvent, appJob, call, emailResult, memorize, remind, research } from "./shared.ts";
+import {
+  alert,
+  appEvent,
+  appJob,
+  call,
+  emailResult,
+  memorize,
+  remind,
+  research,
+} from "./shared.ts";
 import { installFetchRoutes } from "./test-fetch.ts";
 
 // The agent's wiring: what it deploys with, what it may call, and what happens
@@ -82,6 +91,7 @@ describe("the agent", () => {
     const tools = Object.keys(deployedDef.tools ?? {}).sort();
     expect(tools).toEqual([
       "air_quality",
+      "alert_me",
       "app_task",
       "cancel_reminders",
       "confirm_phone",
@@ -93,8 +103,10 @@ describe("the agent", () => {
       "read_memory_file",
       "remember",
       "remind_me",
+      "search_memory",
       "stop",
       "text_me",
+      "update_call",
       "update_memory_file",
       "update_profile",
     ]);
@@ -148,7 +160,7 @@ describe("the agent", () => {
   test("its workflows are the shared.ts definitions the tools start", () => {
     // Identity, not shape: ctx.workflows.start(remind, …) in a tool is matched to the
     // registered run by this object.
-    const shared = { remind, research, memorize, call, appEvent, appJob, emailResult };
+    const shared = { remind, alert, research, memorize, call, appEvent, appJob, emailResult };
     const workflows: Record<string, unknown> = agentDef.workflows ?? {};
     expect(Object.keys(workflows).sort()).toEqual(Object.keys(shared).sort());
     for (const [name, wf] of Object.entries(shared)) expect(workflows[name], name).toBe(wf);

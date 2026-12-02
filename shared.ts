@@ -1,6 +1,7 @@
 import { isClockTime, spokenDate, spokenTime, workflow } from "@alexkroman1/aai";
 import { z } from "zod";
 import { addDays, clockIn, dayIn, wallClock, zonedInstant } from "./local-time.ts";
+import { alertFlow } from "./workflows/alert.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
 import { appJobFailure, appJobFlow } from "./workflows/app-job.ts";
 import { callFlow } from "./workflows/call.ts";
@@ -14,13 +15,28 @@ import { researchWorkflow } from "./workflows/research.ts";
 // (the bundle is agent.ts plus every tools/ file, so that import closes a cycle).
 
 export const remind = workflow({
-  description: "Say a reminder on the speaker when it is due",
+  description: "Say a reminder when it is due, once or on a repeating schedule",
   input: z.object({
-    clientId: z.string().describe("The speaker to say it on (its ?client= id)"),
+    clientId: z.string().describe("Whose reminder (their client id)"),
     text: z.string().describe("What to remind them of"),
-    dueAt: z.number().describe("When, as epoch milliseconds"),
+    dueAt: z.number().describe("When it is first due, as epoch milliseconds"),
+    repeat: z.enum(["daily", "weekdays", "weekly"]).optional().describe("Repeat schedule"),
+    tz: z.string().optional().describe("Their time zone, for the repeat's wall-clock time"),
   }),
   run: remindFlow,
+});
+
+export const alert = workflow({
+  description: "Check a condition they asked about each day, and tell them only when it holds",
+  input: z.object({
+    clientId: z.string().describe("Whose alert (their client id)"),
+    condition: z.string().describe("What to check, in their words"),
+    firstCheckAt: z.number().describe("The first check, epoch ms"),
+    days: z.number().int().describe("How many daily checks"),
+    location: z.string().optional().describe("Where weather or 'near me' is checked"),
+    tz: z.string().optional().describe("Their time zone"),
+  }),
+  run: alertFlow,
 });
 
 /** deepResearchWorkflow's definition, declared with its input and failure handling. */

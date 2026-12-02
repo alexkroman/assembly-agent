@@ -49,7 +49,8 @@ export default tool({
       .describe(
         "ONLY when they asked for the call to schedule something (an appointment, a " +
           `booking, a meeting): the times that work for them, at most ${MAX_OFFERED_TIMES}, ` +
-          'best first, e.g. ["Thursday 3 PM", "Friday 10 AM"]. Ask them for these first. ' +
+          'best first, e.g. ["7 PM"] or ["Thursday 3 PM", "Friday 10 AM"]. Use the times they ' +
+          "gave; one is enough, so don't hold the call up to ask for more. " +
           "Leave it out for any other call: then no times are offered.",
       ),
   }),

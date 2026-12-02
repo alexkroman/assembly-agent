@@ -78,3 +78,29 @@ export async function appendTurn(ctx: Ctx, sessionId: string, role: string, text
 export async function finishCall(ctx: Ctx, sessionId: string, fields: Record<string, unknown>) {
   await rest(ctx, `/calls?call_session_id=eq.${enc(sessionId)}`, { method: "PATCH", body: fields });
 }
+
+/**
+ * The owner's updates this call hasn't relayed yet (tools/update_call.ts on the
+ * assistant), marked relayed. Read once per turn the other person finishes.
+ */
+export async function newOwnerUpdates(
+  ctx: Ctx,
+  sessionId: string,
+): Promise<{ owner: string; updates: string[] }> {
+  const [row] = await rest<
+    { id: string; owner_name: string; owner_updates: { text?: unknown }[]; updates_said: number }[]
+  >(
+    ctx,
+    `/calls?call_session_id=eq.${enc(sessionId)}&select=id,owner_name,owner_updates,updates_said`,
+  );
+  if (!row || row.owner_updates.length <= row.updates_said) return { owner: "", updates: [] };
+  const updates = row.owner_updates
+    .slice(row.updates_said)
+    .map((u) => (typeof u.text === "string" ? u.text.trim() : ""))
+    .filter(Boolean);
+  await rest(ctx, `/calls?id=eq.${enc(row.id)}&updates_said=eq.${row.updates_said}`, {
+    method: "PATCH",
+    body: { updates_said: row.owner_updates.length },
+  });
+  return { owner: oneLine(row.owner_name) || "the person I'm calling for", updates };
+}

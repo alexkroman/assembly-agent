@@ -3,6 +3,7 @@ import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { owned, readProfile } from "../profile.ts";
 import { MAX_REMINDER_MS, remind, reminderDueAt, spokenDue } from "../shared.ts";
+import { firstOccurrence, WEEKDAYS } from "../workflows/remind.ts";
 
 // "Remind me to call the plumber at five." Held by the AGENT, not the speaker, so it outlives
 // the session and a reboot: a durable run sleeps until it is due, speaks the reminder, and pushes the audio to
@@ -11,9 +12,9 @@ import { MAX_REMINDER_MS, remind, reminderDueAt, spokenDue } from "../shared.ts"
 
 export default tool({
   description:
-    "Set a reminder the speaker will say out loud later, e.g. 'remind me to call the " +
-    "plumber at five' or 'in twenty minutes, remind me to flip the laundry'. Give exactly " +
-    "one of in_seconds or at. Also for a plain countdown ('set a timer for ten minutes'): " +
+    "Set a reminder said out loud later, e.g. 'remind me to call the plumber at five' or " +
+    "'in twenty minutes, remind me to flip the laundry', or a repeating one, 'every weekday " +
+    "at 8 remind me to take my meds' (at plus repeat). Give exactly one of in_seconds or at. Also for a plain countdown ('set a timer for ten minutes'): " +
     "then the text is what it was for, or 'your timer'.",
   inputSchema: z.object({
     text: z
@@ -30,24 +31,42 @@ export default tool({
     // clockTime states the zero-padding in its description, the half a model gets wrong
     // ("4:45" for quarter to five), and refuses an unpadded time before execute runs.
     at: clockTime("the time of day they said (five pm is 17:00)").optional(),
+    repeat: z
+      .enum(["daily", "weekdays", "weekly"])
+      .optional()
+      .describe(
+        "Only for a repeating reminder, with at: 'every day at 8' is daily, 'every weekday' " +
+          "or 'Monday to Friday' is weekdays, 'every Monday' is weekly with weekday monday",
+      ),
+    weekday: z.enum(WEEKDAYS).optional().describe("The day a weekly reminder repeats on"),
   }),
-  async execute({ text, in_seconds, at }, ctx) {
+  async execute({ text, in_seconds, at, repeat, weekday }, ctx) {
     const clientId = requireSessionClient(ctx, "This device can't receive reminders.");
     if (isToolFailure(clientId)) return clientId;
     const now = new Date();
     // "At five" is five where THEY are (local-time.ts); no zone saved, the server's.
     const tz = (await readProfile(owned(ctx, clientId)).catch(() => undefined))?.timezone;
-    const dueAt = reminderDueAt(now, { inSeconds: in_seconds, at }, tz);
+    const next = reminderDueAt(now, { inSeconds: in_seconds, at }, tz);
+    const dueAt = next !== undefined && repeat ? firstOccurrence(next, repeat, tz, weekday) : next;
     if (dueAt === undefined) return { error: "Say when: a time of day or how long from now." };
-    if (dueAt - now.getTime() > MAX_REMINDER_MS) {
+    if (repeat && !at) return { error: "A repeating reminder needs a time of day, like 8 AM." };
+    if (!repeat && dueAt - now.getTime() > MAX_REMINDER_MS) {
       return { error: "Reminders can be at most a week away." };
     }
     // The label is what GET /api/tasks lists for the run.
     await ctx.workflows.start(
       remind,
-      { clientId, text, dueAt },
+      { clientId, text, dueAt, ...(repeat ? { repeat, ...(tz ? { tz } : {}) } : {}) },
       { key: clientId, label: `${text} · due ${spokenDue(now, dueAt, tz)}` },
     );
-    return { scheduled: true, text, due: spokenDue(now, dueAt, tz) };
+    const due = spokenDue(now, dueAt, tz);
+    if (repeat) {
+      const every =
+        repeat === "weekly" && weekday
+          ? `every ${weekday[0]?.toUpperCase()}${weekday.slice(1)}`
+          : { daily: "every day", weekdays: "every weekday", weekly: "every week" }[repeat];
+      return { scheduled: true, text, repeats: `${every}, starting ${due}` };
+    }
+    return { scheduled: true, text, due };
   },
 });
