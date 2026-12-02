@@ -32,16 +32,17 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   // (MEMORY.md opens), and what happened is said there, never on whichever file is next.
   const { value: status, flash } = useFlash<{ path: string; text: string }>();
 
-  // Load a file the first time it is opened, and re-read it on every poll of the list
-  // whose updated_at moved: the agent writes these during and after conversations.
+  // Load a file the first time it is opened, re-read it on every poll of the list whose
+  // updated_at moved (the agent writes these during and after conversations), and again
+  // whenever `reread` is bumped: after a reset, whose updated_at may not move at all.
   const stamp = listing.data?.files.find((f) => f.path === current)?.updated_at ?? null;
+  const [reread, setReread] = useState(0);
   useEffect(() => {
     let live = true;
-    // `v` is the list's updated_at for this file: a new one means the agent wrote it.
-    routeFetch<MemoryFile>(
-      "GET",
-      `/memory/file?path=${encodeURIComponent(current)}&v=${encodeURIComponent(stamp ?? "")}`,
-    )
+    // `v` is the list's updated_at for this file, a new one meaning the agent wrote it, and
+    // `r` the re-read count: either changing is a fresh read, never a cached one.
+    const query = `path=${encodeURIComponent(current)}&v=${encodeURIComponent(stamp ?? "")}`;
+    routeFetch<MemoryFile>("GET", `/memory/file?${query}&r=${reread}`)
       .then((file) => {
         if (!live) return;
         setLoadError(undefined);
@@ -67,7 +68,7 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
     return () => {
       live = false;
     };
-  }, [current, stamp]);
+  }, [current, stamp, reread]);
 
   const edit = useCallback((path: string, draft: string) => {
     setBuffers((all) => {
@@ -88,33 +89,15 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   const remove = useCallback(
     async (path: string) => {
       await routeFetch("DELETE", `/memory/file?path=${encodeURIComponent(path)}`);
-      // Gone on the server, so gone here first: nothing below can leave the old text open,
-      // where a Save would write it back.
+      // Gone on the server, so gone here: the old text can't stay open for a Save to write
+      // back. The load effect reads what replaces it.
       setBuffers(({ [path]: _gone, ...rest }) => rest);
       listing.reload();
-      if (path.includes("/")) {
-        // A daily note or routine: MEMORY.md opens in its place, and says what happened.
-        setCurrent("MEMORY.md");
-        flash({ path: "MEMORY.md", text: `deleted ${path}` });
-        return;
-      }
-      // A root file is back to its default. Read that now rather than wait for the load
-      // effect: it runs when the file's updated_at moves, and a file that was already its
-      // default (never written) stays at null, so it never would.
-      try {
-        const file = await routeFetch<MemoryFile>(
-          "GET",
-          `/memory/file?path=${encodeURIComponent(path)}`,
-        );
-        setBuffers((all) => ({
-          ...all,
-          [path]: { base: file.content, draft: file.content, conflict: false },
-        }));
-        flash({ path, text: "reset" });
-      } catch (err) {
-        // Shown where the file would be, as the load effect shows its own failures.
-        setLoadError(errorMessage(err));
-      }
+      // A daily note or routine: MEMORY.md opens in its place. A root file: its default.
+      const next = path.includes("/") ? "MEMORY.md" : path;
+      setCurrent(next);
+      setReread((n) => n + 1);
+      flash({ path: next, text: next === path ? "reset" : `deleted ${path}` });
     },
     [listing, flash],
   );

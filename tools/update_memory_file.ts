@@ -1,14 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import {
-  CORE_FILES,
-  isCoreFile,
-  MAX_CORE_CHARS,
-  readCoreFile,
-  usage,
-  writeFile,
-} from "../memory.ts";
+import { CORE_FILES, isCoreFile, MAX_CORE_CHARS, readFile, usage, writeFile } from "../memory.ts";
 import { applyEdits } from "../memory-edit.ts";
 import { sessionOwner } from "../profile.ts";
 
@@ -54,7 +47,7 @@ export default tool({
     if (isToolFailure(me)) return me;
     // The schema already says so; checked again because a direct call skips the schema.
     if (!isCoreFile(path)) return toolFailure(`${path} can't be changed.`);
-    const current = await readCoreFile(me, path);
+    const current = (await readFile(me, path)).content;
     const result = applyEdits(current, edits);
     if (!result.ok) {
       return toolFailure(`Nothing saved. ${result.error} ${path} now:\n${current}`);

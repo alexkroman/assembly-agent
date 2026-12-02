@@ -2,7 +2,7 @@ import { createWorkflowContext, type FetchRouteRequest } from "@alexkroman1/aai/
 import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
-import { callFlow, callReport, NOT_YOUR_CALL, placeCall } from "./workflows/call.ts";
+import { callFlow, callReport, placeCall } from "./workflows/call.ts";
 
 // The whole call run (workflows/call.ts callFlow) over a fake Supabase and a fake Twilio:
 // a call is dialled only for a row still approved, at most once, its progress is said
@@ -90,13 +90,18 @@ describe("another user's call", () => {
     const { said } = await run();
     expect(w.dials).toEqual([]);
     expect(w.row()).toMatchObject({ status: "approved", client_id: "u_other" });
-    expect(said).toEqual([{ clientId: "u_me", text: expect.stringContaining(NOT_YOUR_CALL) }]);
+    // Read as no row at all: said as not approved, its callee never named.
+    expect(said).toEqual([
+      { clientId: "u_me", text: expect.stringContaining("no longer approved") },
+    ]);
     expect(JSON.stringify(said)).not.toContain("Patel");
   });
 
   test("one already dialling hands back no sid", async () => {
     world({ rows: [approved({ client_id: "u_other", status: "dialing", twilio_sid: "CA_x" })] });
-    expect(await placeCall("call_1", "u_me")).toEqual({ failed: NOT_YOUR_CALL });
+    expect(await placeCall("call_1", "u_me")).toEqual({
+      failed: "the call was no longer approved",
+    });
   });
 });
 

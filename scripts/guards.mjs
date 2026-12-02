@@ -10,8 +10,6 @@
 //              the rule that keeps one user out of another's data
 //   secrets    no credential VALUE in a tracked file, and .env is never tracked
 //   bundle     the built browser bundle holds no server env value
-//   filetypes  every file git sees is a kind check.sh lints and formats (FILE_KINDS):
-//              a new kind of file can't arrive unchecked
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -103,24 +101,6 @@ function gitFiles() {
   }
 }
 
-/**
- * Which check.sh gate lints and formats each kind of file. Keep in step with check.sh's
- * patterns: a kind listed here must be one a gate reads.
- */
-const FILE_KINDS = [
-  [/\.(ts|tsx|mjs|js|json|jsonc|css)$/, "lint (Biome)"],
-  [/\.md$/, "markdown (Prettier, markdownlint)"],
-  [/\.ya?ml$/, "yaml (Prettier, yamllint)"],
-  [/\.sh$/, "shell (Prettier/shfmt, ShellCheck)"],
-  [/(^|\/)\.env\.example$/, "shell (Prettier; no linter without Docker)"],
-  [/(^|\/)\.(git|docker)ignore$/, "shell (Prettier; no linter exists for ignore files)"],
-  [/\.toml$/, "toml (Taplo)"],
-  [/\.sql$/, "sql (sqlfluff)"],
-  [/(^|\/)Dockerfile$/, "dockerfile (Prettier, hadolint)"],
-  [/\.html$/, "html (Prettier, html-validate)"],
-  [/\.(mp3|png|jpg|ico|woff2?)$/, "binary: nothing to lint"],
-];
-
 const guards = {
   length() {
     for (const { f, text } of source()) {
@@ -160,15 +140,6 @@ const guards = {
           const line = text.slice(0, m.index).split("\n").length;
           fail(`${rel(f)}:${line}: ${table} written without a client_id`);
         }
-      }
-    }
-  },
-
-  filetypes() {
-    for (const f of gitFiles()) {
-      if (f.startsWith(".claude/") || !existsSync(join(ROOT, f))) continue;
-      if (!FILE_KINDS.some(([re]) => re.test(f))) {
-        fail(`${f}: no gate lints or formats this kind of file — add one (check.sh, FILE_KINDS)`);
       }
     }
   },

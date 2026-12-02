@@ -67,15 +67,17 @@ All are server-side and read from the environment; none reaches the browser
 npm run eval        # agent.eval.test.ts: real sessions against a live model (spends money)
 ```
 
-Every file is linted and formatted. Biome covers TypeScript, JavaScript, JSON and CSS.
-`markdown`, `yaml`, `shell`, `toml`, `sql`, `dockerfile` and `html` cover the rest with
-Prettier, markdownlint, yamllint, ShellCheck, Taplo, sqlfluff, hadolint and html-validate (its native binary,
-fetched once and checksum-pinned; no Docker). `.env.example` and the ignore files are
-formatted only: nothing lints them without Docker. The `filetypes` gate fails on any file of a kind none of them reads. Coverage has floors too:
-`coverage` for the agent and browser (vitest.config.ts), `server` for the sign-in server.
+Every file is linted and formatted. Biome covers TypeScript, JavaScript, JSON and CSS;
+`format` runs Prettier over Markdown, YAML, shell, dotfiles, Dockerfiles and HTML; and
+`markdown`, `yaml`, `shell`, `toml`, `sql`, `dockerfile` and `html` lint them with
+markdownlint, yamllint, ShellCheck, Taplo, sqlfluff, hadolint and html-validate.
+`.env.example` and the ignore files are formatted only. `filetypes` fails on any file
+whose kind no gate reads. Coverage has floors too: `coverage` for the agent and browser
+(vitest.config.ts), `server` for the sign-in server.
 
-Locally that needs, beyond `npm install`, **pipx**: sqlfluff and yamllint run pinned
-through it. GitHub's runners have it.
+Locally that needs, beyond `npm install`, **pipx** (sqlfluff and yamllint run pinned
+through it) and **curl** once (hadolint's native binary, checksum-pinned, cached in
+`~/.cache/hadolint`; no Docker). GitHub's runners have both.
 
 The `tenancy` gate fails any Supabase query on a per-user table that isn't scoped by
 `client_id`; the `server` specs prove the browser can't choose its own user.

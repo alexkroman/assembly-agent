@@ -14,7 +14,8 @@ for arg in "$@"; do
     *) GATES+=("$arg") ;;
   esac
 done
-ALL=(lint markdown yaml shell toml sql dockerfile html filetypes length hatches tenancy secrets types test coverage server build bundle caller)
+# `test` isn't here: `coverage` runs every spec too, and fails on a failing one.
+ALL=(lint format markdown yaml shell toml sql dockerfile html filetypes length hatches tenancy secrets types coverage server build bundle caller)
 [ ${#GATES[@]} -eq 0 ] && GATES=("${ALL[@]}")
 
 bold=$'\033[1m' red=$'\033[31m' green=$'\033[32m' dim=$'\033[2m' off=$'\033[0m'
@@ -47,45 +48,58 @@ on_files() {
   "$@" "${files[@]}"
 }
 
-# The file kinds Biome doesn't read. Each tool is pinned: npm devDependencies through npx,
-# Python ones through pipx, so a laptop and CI run the same versions.
+# Every kind of file, once. The gate for each kind reads its list, and `filetypes` fails on
+# any file that none of them matches. Each tool is pinned: npm devDependencies through
+# npx, Python ones through pipx, hadolint by checksum, so a laptop and CI agree.
+BIOME=('*.ts' '*.tsx' '*.mjs' '*.js' '*.json' '*.jsonc' '*.css')
 PROSE=('*.md')
 YAML=('*.yml' '*.yaml')
-SHELL_FILES=('*.sh' '*.gitignore' '*.dockerignore' '*.env.example')
+SHELL_FILES=('*.sh')
+DOTFILES=('*.gitignore' '*.dockerignore' '*.env.example') # formatted; no linter reads them
 DOCKERFILES=('*Dockerfile')
 HTML=('*.html')
+TOML=('*.toml')
+SQL=('*.sql')
+BINARY=('*.mp3' '*.png' '*.jpg' '*.ico' '*.woff' '*.woff2')
+PRETTIER=("${PROSE[@]}" "${YAML[@]}" "${SHELL_FILES[@]}" "${DOTFILES[@]}" "${DOCKERFILES[@]}" "${HTML[@]}")
 SQLFLUFF=(pipx run --spec sqlfluff==4.3.0 sqlfluff)
 YAMLLINT=(pipx run --spec yamllint==1.37.1 yamllint --strict)
 
-prettier() {
-  if [ "$FIX" -eq 1 ]; then npx prettier --log-level warn --write "$@"; else npx prettier --check --log-level warn "$@"; fi
+format_gate() {
+  local mode=--check
+  [ "$FIX" -eq 1 ] && mode=--write
+  on_files "${PRETTIER[@]}" -- npx prettier --log-level warn "$mode"
 }
-
 markdown_gate() {
   if [ "$FIX" -eq 1 ]; then on_files "${PROSE[@]}" -- npx markdownlint-cli2 --fix || true; fi
-  on_files "${PROSE[@]}" -- prettier && on_files "${PROSE[@]}" -- npx markdownlint-cli2
-}
-yaml_gate() { on_files "${YAML[@]}" -- prettier && on_files "${YAML[@]}" -- "${YAMLLINT[@]}"; }
-# SC2329 ("never invoked"): the gates are called by name, through gate(), which it can't see.
-shell_gate() {
-  on_files "${SHELL_FILES[@]}" -- prettier \
-    && on_files '*.sh' -- npx shellcheck --exclude=SC2329
+  on_files "${PROSE[@]}" -- npx markdownlint-cli2
 }
 toml_gate() {
   local RUST_LOG=warn
   export RUST_LOG
-  if [ "$FIX" -eq 1 ]; then on_files '*.toml' -- npx taplo fmt; fi
-  on_files '*.toml' -- npx taplo fmt --check && on_files '*.toml' -- npx taplo lint
+  if [ "$FIX" -eq 1 ]; then on_files "${TOML[@]}" -- npx taplo fmt; fi
+  on_files "${TOML[@]}" -- npx taplo fmt --check && on_files "${TOML[@]}" -- npx taplo lint
 }
 sql_gate() {
-  if [ "$FIX" -eq 1 ]; then on_files '*.sql' -- "${SQLFLUFF[@]}" fix --quiet; fi
-  on_files '*.sql' -- "${SQLFLUFF[@]}" lint
+  if [ "$FIX" -eq 1 ]; then on_files "${SQL[@]}" -- "${SQLFLUFF[@]}" fix --quiet; fi
+  on_files "${SQL[@]}" -- "${SQLFLUFF[@]}" lint
+}
+filetypes_gate() {
+  local spec left excludes=(':!.claude/')
+  for spec in "${BIOME[@]}" "${PRETTIER[@]}" "${TOML[@]}" "${SQL[@]}" "${BINARY[@]}"; do
+    excludes+=(":!$spec")
+  done
+  left=$(git ls-files -co --exclude-standard -- . "${excludes[@]}")
+  [ -z "$left" ] && return 0
+  printf 'no gate reads these; add their kind to a list above:\n%s\n' "$left" >&2
+  return 1
 }
 
-# hadolint, the native binary (no Docker): downloaded once per version into
-# node_modules/.cache, and run only if it matches the checksum pinned here (from the
-# release's checksums.sha256).
+# hadolint, the native binary (no Docker): downloaded once per version into the user's
+# cache (kept across `npm ci`), and run only if it matches the checksum pinned here (from
+# the release's checksums.sha256).
 HADOLINT_VERSION=v2.15.1
+HADOLINT_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/hadolint"
 hadolint_sha256() {
   case "$1" in
     linux-x86_64) echo c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507 ;;
@@ -104,9 +118,9 @@ hadolint() {
     echo "hadolint: no pinned binary for $platform" >&2
     return 1
   fi
-  bin="node_modules/.cache/hadolint-$HADOLINT_VERSION-$platform"
+  bin="$HADOLINT_CACHE/hadolint-$HADOLINT_VERSION-$platform"
   if [ ! -x "$bin" ]; then
-    mkdir -p node_modules/.cache
+    mkdir -p "$HADOLINT_CACHE"
     curl -fsSL -o "$bin.part" \
       "https://github.com/hadolint/hadolint/releases/download/$HADOLINT_VERSION/hadolint-$platform"
     chmod +x "$bin.part"
@@ -124,9 +138,6 @@ hadolint() {
   fi
   "$bin" "$@"
 }
-dockerfile_gate() { on_files "${DOCKERFILES[@]}" -- prettier && on_files "${DOCKERFILES[@]}" -- hadolint; }
-
-html_gate() { on_files "${HTML[@]}" -- prettier && on_files "${HTML[@]}" -- npx html-validate; }
 
 caller_gate() {
   (cd caller && npx tsc --noEmit && npx aai test && npx aai build --skip-tests > /dev/null)
@@ -138,22 +149,24 @@ run() {
       if [ "$FIX" -eq 1 ]; then npx biome check --write . > /dev/null || true; fi
       gate lint "Biome: format and lint" npx biome check --error-on-warnings .
       ;;
-    markdown) gate markdown "Markdown: Prettier, markdownlint" markdown_gate ;;
-    yaml) gate yaml "YAML: Prettier, yamllint" yaml_gate ;;
-    shell) gate shell "shell and dotfiles: Prettier (shfmt), ShellCheck" shell_gate ;;
-    dockerfile) gate dockerfile "Dockerfiles: Prettier, hadolint (native binary)" dockerfile_gate ;;
-    html) gate html "HTML: Prettier, html-validate" html_gate ;;
-    toml) gate toml "TOML: Taplo format and lint" toml_gate ;;
+    format) gate format "Prettier: Markdown, YAML, shell, dotfiles, Dockerfiles, HTML" format_gate ;;
+    markdown) gate markdown "markdownlint" markdown_gate ;;
+    yaml) gate yaml "yamllint" on_files "${YAML[@]}" -- "${YAMLLINT[@]}" ;;
+    # SC2329 ("never invoked"): the gates are called by name, through gate(), which it can't see.
+    shell) gate shell "ShellCheck" on_files "${SHELL_FILES[@]}" -- npx shellcheck --exclude=SC2329 ;;
+    toml) gate toml "Taplo: format and lint" toml_gate ;;
     sql) gate sql "migrations: sqlfluff (Postgres)" sql_gate ;;
-    filetypes) gate filetypes "every file kind has a linter and a formatter" node scripts/guards.mjs filetypes ;;
+    dockerfile) gate dockerfile "hadolint (native binary)" on_files "${DOCKERFILES[@]}" -- hadolint ;;
+    html) gate html "html-validate" on_files "${HTML[@]}" -- npx html-validate ;;
+    filetypes) gate filetypes "every file is a kind some gate reads" filetypes_gate ;;
     length) gate length "no file over 500 code lines" node scripts/guards.mjs length ;;
     hatches) gate hatches "no as any / ts-ignore / biome-ignore" node scripts/guards.mjs hatches ;;
     tenancy) gate tenancy "every per-user query scoped by client_id" node scripts/guards.mjs tenancy ;;
     secrets) gate secrets "no keys or .env in tracked files" node scripts/guards.mjs secrets ;;
     types) gate types "TypeScript, no emit" npx tsc --noEmit ;;
     test) gate test "agent specs (vitest)" npx aai test ;;
-    # The specs again, measured: floors for the agent as a whole and for every file
-    # (vitest.config.ts). Evals are left out, as `aai test` leaves them out.
+    # Every spec, measured: floors for the whole and for every file (vitest.config.ts).
+    # Evals are left out, as `aai test` leaves them out.
     coverage) gate coverage "coverage floors (vitest.config.ts)" npx vitest run --coverage --exclude '**/*.eval.test.ts' ;;
     # node:test's floors are for the two files together (it has no per-file floor).
     server)

@@ -75,9 +75,6 @@ function twilioFrom(): string | undefined {
   return stepEnv("TWILIO_FROM_NUMBER")?.trim() || undefined;
 }
 
-/** Said when the run's user doesn't own the row it names: nothing about it is read out. */
-export const NOT_YOUR_CALL = "that call isn't one of yours";
-
 /** Said when Twilio never answered the dial: the call may be ringing, so it isn't redialled. */
 export const UNCONFIRMED_DIAL = "I couldn't confirm the call went out, so I didn't dial again";
 
@@ -88,13 +85,12 @@ export const UNCONFIRMED_DIAL = "I couldn't confirm the call went out, so I didn
  * is given back. When Twilio never answered, the call may be ringing: losing the call is
  * safer than ringing someone twice, so that is said, not retried.
  *
- * Only the run's own user's row is dialled: place_call checks the session before it
- * starts this, and this holds whatever else ever starts a call run.
+ * Only the run's own user's row is read (readCall scoped by clientId), so another user's
+ * call is never dialled, whatever starts the run.
  */
 export async function placeCall(callId: string, clientId: string): Promise<Dialled> {
   const db = stepEnvContext();
-  const call = await readCall(db, callId);
-  if (call && call.client_id !== clientId) return { failed: NOT_YOUR_CALL };
+  const call = await readCall(db, callId, clientId);
   if (call?.status === "dialing") {
     // An earlier attempt claimed it: dialled (sid saved) or never confirmed.
     return call.twilio_sid ? { sid: call.twilio_sid } : { failed: UNCONFIRMED_DIAL };
@@ -177,7 +173,7 @@ export async function tellLive(db: EnvContext, call: CallRow, twilio: string, cl
 async function checkCall(callId: string, sid: string, clientId: string): Promise<Checked> {
   const db = stepEnvContext();
   const [call, status] = await Promise.all([
-    readCall(db, callId),
+    readCall(db, callId, clientId),
     stepCallStatus({ carrier: "twilio", callId: sid }).catch((): string => "unknown"),
   ]);
   const over = isCallOver(status) || call?.status === "ended" || call?.status === "failed";
@@ -215,6 +211,5 @@ export function callReport(callee: string, dialled: Dialled, last: Checked): str
 
 /** Who the call was to, as the row names them: only to the row's own user. */
 async function readCallee(callId: string, clientId: string): Promise<string> {
-  const call = await readCall(stepEnvContext(), callId);
-  return call?.client_id === clientId ? call.callee : "them";
+  return (await readCall(stepEnvContext(), callId, clientId))?.callee ?? "them";
 }

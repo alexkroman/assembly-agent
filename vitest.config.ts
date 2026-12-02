@@ -12,14 +12,11 @@ export default defineAgentTestConfig({
   test: {
     exclude: ["**/node_modules/**", ".claude/**", "caller/**", ".aai/**"],
     coverage: {
-      provider: "v8",
       include: ["*.ts", "client.tsx", "tools/**/*.ts", "workflows/**/*.ts", "ui/**/*.{ts,tsx}"],
-      exclude: ["**/*.test.ts", "*.config.ts", "test-*.ts", "_eval-harness.ts"],
+      exclude: ["*.config.ts", "test-*.ts", "_eval-harness.ts"],
       reporter: ["text-summary", ["text", { skipFull: true }]],
       // The whole project, and then every file on its own: a well-covered file can't
-      // carry an untested one past the aggregate. Every line runs in some spec; the few
-      // branches that don't are defensive (alert.ts's check of an untyped stepDelegate
-      // result) and are named in the per-file report.
+      // carry an untested one past the aggregate.
       thresholds: {
         lines: 100,
         statements: 100,

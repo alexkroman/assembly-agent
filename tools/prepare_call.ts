@@ -8,9 +8,7 @@ import { normalizePhone, owned, readProfile, spokenPhone } from "../profile.ts";
 export const MAX_OFFERED_TIMES = 3;
 
 const spokenList = (items: readonly string[]) =>
-  items.length > 1
-    ? `${items.slice(0, -1).join(", ")} or ${items.slice(-1).join("")}`
-    : items.join("");
+  items.length <= 1 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} or ${items.at(-1)}`;
 
 // "Call Luigi's and book a table for four at seven." Step one of two: write down exactly
 // what the calling agent will do, for them to hear and approve. Nothing is dialled here;

@@ -126,6 +126,8 @@ export async function listFiles(ctx: Owned): Promise<MemoryEntry[]> {
 }
 
 /** One file; a root file nobody has written is its default, a missing daily note undefined. */
+export async function readFile(ctx: Owned, path: CoreFile): Promise<MemoryFile>;
+export async function readFile(ctx: Owned, path: string): Promise<MemoryFile | undefined>;
 export async function readFile(ctx: Owned, path: string): Promise<MemoryFile | undefined> {
   if (!isMemoryPath(path)) return undefined;
   const [row] = await rest<MemoryFile[]>(
@@ -134,15 +136,6 @@ export async function readFile(ctx: Owned, path: string): Promise<MemoryFile | u
   );
   if (row) return row;
   return isCoreFile(path) ? { path, content: DEFAULT_CONTENT[path], updated_at: null } : undefined;
-}
-
-/** A root file's text: its default when nobody has written it. */
-export async function readCoreFile(ctx: Owned, path: CoreFile): Promise<string> {
-  const [row] = await rest<{ content: string }[]>(
-    ctx,
-    `/memory_files?${mine(ctx)}&path=eq.${enc(path)}&select=content`,
-  );
-  return row?.content ?? DEFAULT_CONTENT[path];
 }
 
 /** Several files at once, for the session start: path → content (defaults for root files). */
@@ -169,7 +162,7 @@ export class MemoryPathError extends Error {}
 /**
  * A write that would pass the file's limit, REFUSED rather than cut: cutting the end of a
  * file drops the newest line, the very one being written, while the writer believes it
- * saved. `current` is the file as it stands, for whoever has to make room.
+ * saved.
  */
 export class MemoryFullError extends Error {
   readonly path: string;
@@ -181,7 +174,7 @@ export class MemoryFullError extends Error {
   }
 }
 
-/** appendLine's MemoryFullError: with the file as it is, to make room in. */
+/** appendLine's MemoryFullError: `current` is the file as it stands, to make room in. */
 export class AppendFullError extends MemoryFullError {
   readonly current: string;
   constructor(path: string, limit: number, current: string) {

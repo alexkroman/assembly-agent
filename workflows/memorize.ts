@@ -8,8 +8,8 @@ import {
   MAX_CORE_CHARS,
   MAX_ROUTINE_CHARS,
   MemoryFullError,
-  readCoreFile,
   readFile,
+  readFiles,
   saveWatermark,
   sessionSection,
   sessionWatermark,
@@ -188,10 +188,10 @@ async function dream(
   note: string,
 ): Promise<{ changed: boolean; kept: number }> {
   const mine = owned(stepEnvContext(), input.clientId);
-  const [memory, user] = await Promise.all([
-    readCoreFile(mine, "MEMORY.md"),
-    readCoreFile(mine, "USER.md"),
-  ]);
+  // One read for both; readFiles fills a root file nobody has written with its default.
+  const files = await readFiles(mine, ["MEMORY.md", "USER.md"]);
+  const memory = files.get("MEMORY.md") ?? "";
+  const user = files.get("USER.md") ?? "";
   const reply = await stepGenerateJsonOrFail(
     [`MEMORY.md:\n${memory}`, `USER.md:\n${user}`, `The conversation's notes:\n${note}`].join(
       "\n\n---\n\n",
@@ -255,7 +255,7 @@ async function learnRoutine(input: MemorizeInput, turns: Turns): Promise<string 
  */
 async function tidyUser(input: MemorizeInput): Promise<boolean> {
   const mine = owned(stepEnvContext(), input.clientId);
-  const user = (await readCoreFile(mine, "USER.md")).trim();
+  const user = (await readFile(mine, "USER.md")).content.trim();
   if (user.length < MAX_CORE_CHARS * TIDY_AT) return false;
   const reply = await stepGenerateJsonOrFail(`USER.md:\n${user}`, {
     system: TIDY_SYSTEM,

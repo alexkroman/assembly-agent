@@ -37,4 +37,12 @@ jobs:
       # The calling agent is its own project with its own lockfile (check.sh's caller gate).
       - run: npm ci
         working-directory: caller
-      - run: ./check.sh
+      # hadolint's pinned binary and the pipx environments for sqlfluff and yamllint, kept
+      # between runs. check.sh pins every version, so its hash is the key.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/hadolint
+            ~/.cache/pipx
+          key: lint-tools-${{ runner.os }}-${{ hashFiles('check.sh') }}
+      - run: PIPX_HOME="$HOME/.cache/pipx" ./check.sh
