@@ -153,7 +153,7 @@ describe("the agent", () => {
   test("the prompt keeps the spoken rules: short, no URLs, confirmed actions", () => {
     const prompt = String(deployedDef.systemPrompt);
     expect(prompt).toContain("never use lists, markdown, or URLs");
-    expect(prompt).toContain("Never read a URL aloud.");
+    expect(prompt).toContain("Never read a web address or link aloud");
     // No texting mid-conversation: there is no text_me.
     expect(prompt).toContain("call text_me right away");
     // Calls and app writes are the two things that act in the world: both wait for a yes.

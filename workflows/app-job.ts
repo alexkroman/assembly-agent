@@ -16,6 +16,7 @@ import { z } from "zod";
 import { apps, CONNECT_HINT, composioMcp } from "../apps.ts";
 import { type EmailResult, emailHousehold } from "../email.ts";
 import { owned, readProfile } from "../profile.ts";
+import { speakable } from "../speakable.ts";
 import { findTriggers, unwatch, WatchLimit, watch, watches } from "../watches.ts";
 import { TEXT_STEP, type Texted, textOwner } from "./text.ts";
 
@@ -424,5 +425,5 @@ export function spokenAnswer(
       : input.text
         ? " I couldn't text it to you: texting isn't set up."
         : "";
-  return `${answer}${delivery}`;
+  return `${speakable(answer)}${delivery}`;
 }
