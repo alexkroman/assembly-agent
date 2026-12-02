@@ -2,6 +2,7 @@ import { routeFetch, useEvent, useInbox, useSession, useSessionId } from "@alexk
 import { useCallback, useEffect } from "react";
 import { locationBeforeLive } from "./location.ts";
 import { isTyping } from "./sheet.ts";
+import { playStart, playStop } from "./sounds.ts";
 
 /** What the orb shows. */
 export type OrbState = "off" | "connecting" | "listening" | "thinking" | "speaking" | "error";
@@ -44,10 +45,12 @@ export function useOrb() {
 
   const toggle = useCallback(async () => {
     if (session.running) {
+      playStop();
       session.disconnect();
       return;
     }
     stopPlayback();
+    playStart();
     // First time: the browser asks to share location, and this connect waits for the
     // answer so it already carries it (ui/location.ts). Later: no wait.
     await locationBeforeLive();
@@ -59,6 +62,7 @@ export function useOrb() {
   useEvent("stop", () => {
     stopPlayback();
     session.cancel();
+    if (session.running) playStop();
     session.disconnect();
   });
 
