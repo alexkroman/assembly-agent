@@ -1,5 +1,6 @@
 import agentDef from "virtual:aai/agent";
 import { stubStepMcp } from "@alexkroman1/aai/experimental";
+import { setSessionLocation } from "@alexkroman1/aai/host-internal";
 import {
   type StubClientInbox,
   stubClientInbox,
@@ -67,10 +68,8 @@ const LIVE = { live: true } as const;
 // (the real ones are installed only by a serving host: `aai dev`, `aai start`). So for
 // the two runs that delegate — research's researchers and appJob's worker — that one
 // seam is scripted, and everything else in the run (its model calls, its delivery) is
-// real. The tool choice and the run's other stages are still measured live.
-function scriptDelegate(reply: Parameters<typeof installStubStepDelegate>[0]) {
-  installStubStepDelegate(reply);
-}
+// real (installStubStepDelegate, in those two cases). The tool choice and the run's other
+// stages are still measured live.
 
 afterAll(cleanup);
 
@@ -144,11 +143,17 @@ describeEval(
     );
 
     test(
-      "places: google_places",
+      "places near the browser's location: google_places answers with drive distances",
       async ({ session, workflows }) => {
-        const turn = await session.say("Find me a coffee shop near Union Square in San Francisco.");
-        expectCalled(turn, builtinTool("google_places"));
-        expect(turn.text.length).toBeGreaterThan(10);
+        // What the page's ?location= reports (ui/location.ts): a bare "lat,lng", here the
+        // Willis Tower. It reached Places as a text query before SDK 0.19.1 and came back a
+        // 400, so results had no bias and no distances.
+        setSessionLocation(session.id, "41.8789,-87.6359");
+        const turn = await session.say("Find me a pizza place near me.");
+        const places = toolResultIn(turn.toolCalls, builtinTool("google_places"));
+        const miles = (places as { distanceMiles?: number }[]).map((p) => p.distanceMiles ?? 99);
+        expect(Math.min(...miles)).toBeLessThan(3);
+        expect(JSON.stringify(places)).toMatch(/Chicago, IL/);
         await finish(session, workflows);
       },
       LIVE,
@@ -443,7 +448,7 @@ describeEval(
           "Do some deep research on why the Golden Gate Bridge is painted orange.",
         );
         expectCalled(turn, deepResearch);
-        scriptDelegate({
+        installStubStepDelegate({
           reply: (call) => ({
             text: `Findings for "${call.task.slice(0, 80)}": the bridge's "International Orange" was chosen by consulting architect Irving Morrow because it is visible in fog and complements the surroundings; the US Navy had proposed black and yellow stripes.`,
             steps: 2,
@@ -474,7 +479,7 @@ describeEval(
         voice();
         const mcp = stubStepMcp({});
         onTestFinished(mcp.restore);
-        scriptDelegate({
+        installStubStepDelegate({
           reply:
             "Google Calendar isn't connected for this account, so I couldn't read today's events. They can connect it under Apps.",
         });
