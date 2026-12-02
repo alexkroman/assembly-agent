@@ -7,7 +7,7 @@ import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { vi } from "vitest";
 
 // A tiny in-memory PostgREST for specs: tables as row arrays, the filters this agent
-// uses (eq., neq., gt./gte./lt./lte., in.(…), like. with *, is.null), order, limit, column
+// uses (eq., neq., gt./gte./lt./lte., in.(…), like. and ilike. with *, is.null), order, limit, column
 // defaults (an identity id, say) and upsert on POST, PATCH and DELETE. Enough to
 // run memory.ts, the dream and the tools against real reads and writes, and to check
 // that every request is scoped to one user's client_id.
@@ -59,8 +59,11 @@ function matches(row: Row, params: URLSearchParams): boolean {
     if (op === "in" && !parseList(arg).includes(cell)) return false;
     const range = RANGE[op];
     if (range && !range(compare(row[key], arg))) return false;
-    if (op === "like") {
-      const re = new RegExp(`^${arg.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`);
+    if (op === "like" || op === "ilike") {
+      const re = new RegExp(
+        `^${arg.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")}$`,
+        op === "ilike" ? "i" : "",
+      );
       if (!re.test(cell)) return false;
     }
   }

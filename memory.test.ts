@@ -27,8 +27,15 @@ const sam = owned({ env: SUPABASE_ENV }, "u_sam");
 const kim = owned({ env: SUPABASE_ENV }, "u_kim");
 
 describe("paths", () => {
-  test("the four root files and dated daily notes, nothing else", () => {
-    for (const p of ["SOUL.md", "IDENTITY.md", "USER.md", "MEMORY.md", "memory/2026-12-01.md"]) {
+  test("the five root files and dated daily notes, nothing else", () => {
+    for (const p of [
+      "SOUL.md",
+      "IDENTITY.md",
+      "USER.md",
+      "MEMORY.md",
+      "NOTIFICATIONS.md",
+      "memory/2026-12-01.md",
+    ]) {
       expect(isMemoryPath(p), p).toBe(true);
     }
     for (const p of [
@@ -98,6 +105,7 @@ describe("the files", () => {
       "IDENTITY.md",
       "USER.md",
       "MEMORY.md",
+      "NOTIFICATIONS.md",
       "memory/2026-12-01.md",
       "memory/2026-11-30.md",
     ]);
