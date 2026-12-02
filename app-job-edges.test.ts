@@ -1,10 +1,11 @@
-import { type ToolDef, tool } from "@alexkroman1/aai";
+import { tool } from "@alexkroman1/aai";
 import { stubStepMcp } from "@alexkroman1/aai/experimental";
 import {
   createToolContext,
   createWorkflowContext,
   runTool,
   stubGatewayRoute,
+  toolOf,
 } from "@alexkroman1/aai/testing";
 import {
   installStubClientInbox,
@@ -15,6 +16,12 @@ import {
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { installFetchRoutes } from "./test-fetch.ts";
+import {
+  installFakeSupabase,
+  profileRows,
+  SUPABASE_ENV,
+  stubSupabaseEnv,
+} from "./test-supabase.ts";
 import {
   appJobFlow,
   checkDone,
@@ -33,15 +40,8 @@ import {
 // speaker's rows, a watch the app refuses is explained rather than reported started, a
 // change nobody can prove is never said to be done, and a run says what didn't go.
 
-const env = {
-  SUPABASE_URL: "http://supabase.test",
-  SUPABASE_SECRET_KEY: "sb-test",
-  COMPOSIO_API_KEY: "ak_test",
-  ASSEMBLYAI_API_KEY: "test-key",
-};
-beforeEach(() => {
-  for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
-});
+const env = { ...SUPABASE_ENV, COMPOSIO_API_KEY: "ak_test", ASSEMBLYAI_API_KEY: "test-key" };
+beforeEach(() => stubSupabaseEnv(env));
 afterEach(() => vi.unstubAllEnvs());
 
 const watchRow = {
@@ -53,31 +53,23 @@ const watchRow = {
   created_at: "2026-09-29T00:00:00Z",
 };
 
-/** One of a worker's tools, by name. */
-function toolOf(
-  w: { tools?: Readonly<Record<string, ToolDef>> | undefined },
-  name: string,
-): ToolDef {
-  const def = w.tools?.[name];
-  if (!def) throw new Error(`the worker has no ${name}`);
-  return def;
-}
+/** A worker's tools, as the SDK's toolOf looks them up. */
+const workerTools = (...args: Parameters<typeof worker>) => ({
+  tools: worker(...args).tools ?? {},
+});
 
-/** Supabase's app_watches for kitchen only, and Composio's trigger calls answered by `composio`. */
-function backends(composio: { status?: number; body: unknown } = { body: { trigger_id: "ti_9" } }) {
-  return installFetchRoutes({
-    "GET supabase.test": (req) => ({
-      body: req.searchParams.get("client_id") === "eq.kitchen" ? [watchRow] : [],
-    }),
-    "POST supabase.test": (req) => ({
-      status: 201,
-      body: [{ ...watchRow, ...(req.json as object) }],
-    }),
-    "DELETE supabase.test": { status: 204 },
-    "POST backend.composio.dev": composio,
-    "DELETE backend.composio.dev": { body: {} },
-    "GET backend.composio.dev": { body: { items: [] } },
-  });
+/** Supabase holding kitchen's `watches`, and Composio's trigger calls answered by `composio`. */
+function backends(
+  composio: { status?: number; body: unknown } = { body: { trigger_id: "ti_9" } },
+  watches = [watchRow],
+) {
+  return installFakeSupabase({ app_watches: [...watches] }, [
+    (req) => {
+      if (req.host !== "backend.composio.dev") return;
+      if (req.method === "POST") return composio;
+      return req.method === "DELETE" ? { body: {} } : { body: { items: [] } };
+    },
+  ]).net;
 }
 
 const ctx = () => createToolContext({ clientId: "kitchen", env });
@@ -85,13 +77,13 @@ const ctx = () => createToolContext({ clientId: "kitchen", env });
 describe("the worker's watch tools", () => {
   test("stop_watching with no id lists only this speaker's watches", async () => {
     const net = backends();
-    const w = worker("kitchen", {}, { confirmed: true });
+    const w = workerTools("kitchen", {}, { confirmed: true });
     expect(await runTool(toolOf(w, "stop_watching"), {}, ctx())).toEqual({
       watching: [{ watch_id: "ti_1", app: "gmail", for: "an email from Sam" }],
     });
     expect(net.to("GET supabase.test")[0]?.searchParams.get("client_id")).toBe("eq.kitchen");
     // Read-only: the list-only form of a job that wasn't confirmed lists the same.
-    const ro = worker("kitchen", {}, { confirmed: false });
+    const ro = workerTools("kitchen", {}, { confirmed: false });
     expect(await runTool(toolOf(ro, "stop_watching"), {}, ctx())).toMatchObject({
       watching: [{ watch_id: "ti_1" }],
     });
@@ -99,11 +91,11 @@ describe("the worker's watch tools", () => {
 
   test("stop_watching stops this speaker's watch, and not another's", async () => {
     const net = backends();
-    const mine = worker("kitchen", {}, { confirmed: true });
+    const mine = workerTools("kitchen", {}, { confirmed: true });
     expect(await runTool(toolOf(mine, "stop_watching"), { watch_id: "ti_1" }, ctx())).toEqual({
       stopped: true,
     });
-    const theirs = worker("bedroom", {}, { confirmed: true });
+    const theirs = workerTools("bedroom", {}, { confirmed: true });
     expect(await runTool(toolOf(theirs, "stop_watching"), { watch_id: "ti_1" }, ctx())).toEqual({
       error: "Nothing is watched with that id.",
     });
@@ -113,7 +105,7 @@ describe("the worker's watch tools", () => {
 
   test("find_app_trigger says plainly when an app reports nothing", async () => {
     backends();
-    const w = worker("kitchen", {}, { canWatch: true });
+    const w = workerTools("kitchen", {}, { canWatch: true });
     expect(await runTool(toolOf(w, "find_app_trigger"), { app: "notion" }, ctx())).toEqual({
       error: "notion has no events it reports.",
     });
@@ -135,7 +127,7 @@ describe("the worker's watch tools", () => {
         },
       },
     });
-    const w = worker("kitchen", {}, { canWatch: true });
+    const w = workerTools("kitchen", {}, { canWatch: true });
     expect(await runTool(toolOf(w, "find_app_trigger"), { app: "gmail" }, ctx())).toEqual({
       triggers: [
         {
@@ -151,7 +143,7 @@ describe("the worker's watch tools", () => {
 
   test("watch_app starts a watch for this speaker with their words", async () => {
     const net = backends();
-    const w = worker("kitchen", {}, { canWatch: true });
+    const w = workerTools("kitchen", {}, { canWatch: true });
     const args = {
       app: "gmail",
       trigger: "GMAIL_NEW_GMAIL_MESSAGE",
@@ -169,11 +161,12 @@ describe("the worker's watch tools", () => {
 
   test("watch_app at the limit, or refused by the app, says why; a server error fails the step", async () => {
     const args = { app: "gmail", trigger: "GMAIL_NEW_GMAIL_MESSAGE", listen_for: "Sam's email" };
-    const w = worker("kitchen", {}, { canWatch: true });
+    const w = workerTools("kitchen", {}, { canWatch: true });
 
-    installFetchRoutes({
-      "GET supabase.test": { body: Array.from({ length: 10 }, () => watchRow) },
-    });
+    backends(
+      undefined,
+      Array.from({ length: 10 }, (_, i) => ({ ...watchRow, trigger_id: `ti_${i}` })),
+    );
     expect(await runTool(toolOf(w, "watch_app"), args, ctx())).toEqual({
       error: expect.stringMatching(/Stop one first\.$/),
     });
@@ -191,13 +184,11 @@ describe("the worker's watch tools", () => {
 
 describe("whenAndWhere", () => {
   test("names their zone and the local time when one is saved", async () => {
-    installFetchRoutes({
-      "GET supabase.test": (req) => ({
-        body:
-          req.searchParams.get("client_id") === "eq.kitchen"
-            ? [{ key: "timezone", value: "America/Los_Angeles" }]
-            : [],
-      }),
+    installFakeSupabase({
+      profile: [
+        ...profileRows("kitchen", { timezone: "America/Los_Angeles" }),
+        ...profileRows("bedroom", { timezone: "Europe/Paris" }),
+      ],
     });
     const now = new Date("2026-09-28T21:00:00Z");
     expect(await whenAndWhere("kitchen", now)).toBe(
@@ -216,20 +207,14 @@ describe("the whole run, with its own steps", () => {
       "You have three new emails, one from Sam.",
       `  Your inbox: 3 new, 1 from Sam. ${"x".repeat(400)}`,
     ]);
-    const net = installFetchRoutes([
-      (req) => model.route(req),
-      (req) =>
-        req.host === "supabase.test"
-          ? {
-              body:
-                req.searchParams.get("client_id") === "eq.kitchen"
-                  ? [{ key: "phone", value: "+15035550100" }]
-                  : [],
-            }
-          : undefined,
-      (req) =>
-        req.host === "textbelt.com" ? { body: { success: true, textId: "t1" } } : undefined,
-    ]);
+    const { net } = installFakeSupabase(
+      { profile: profileRows("kitchen", { phone: "+15035550100" }) },
+      [
+        (req) => model.route(req),
+        (req) =>
+          req.host === "textbelt.com" ? { body: { success: true, textId: "t1" } } : undefined,
+      ],
+    );
     // The worker itself is the SDK's delegate, stubbed: Composio is connected for kitchen.
     const mcp = stubStepMcp({});
     installStubReporter();

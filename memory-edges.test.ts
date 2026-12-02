@@ -12,7 +12,7 @@ import {
 import { applyEdits } from "./memory-edit.ts";
 import { addOnly, keepsFacts } from "./memory-guard.ts";
 import { installFetchRoutes } from "./test-fetch.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
 import remember from "./tools/remember.ts";
 import searchMemory, { anyOf } from "./tools/search_memory.ts";
 import updateMemoryFile from "./tools/update_memory_file.ts";
@@ -222,8 +222,8 @@ describe("the session's opening context, at its edges", () => {
   test("a session with no page id reads only this user's rows and has no live location", async () => {
     const db = installFakeSupabase({
       profile: [
-        { client_id: "u_sam", key: "home_address", value: "1 Elm St" },
-        { client_id: "u_kim", key: "home_address", value: "9 Oak Ave" },
+        ...profileRows("u_sam", { home_address: "1 Elm St" }),
+        ...profileRows("u_kim", { home_address: "9 Oak Ave" }),
       ],
       memory_files: [
         { client_id: "u_kim", path: "MEMORY.md", content: "# Memory\n- Kim's secret\n" },

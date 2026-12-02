@@ -1,7 +1,7 @@
 import type { FetchRouteHandler } from "@alexkroman1/aai/testing";
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { describe, expect, test } from "vitest";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
 import airQuality from "./tools/air_quality.ts";
 import pollen from "./tools/pollen.ts";
 import updateProfile from "./tools/update_profile.ts";
@@ -35,9 +35,6 @@ function google(answers: Google = {}): FetchRouteHandler {
       return answers.air ?? { body: { indexes: [{ code: "uaqi", aqi: 70 }] } };
   };
 }
-
-const profileRows = (clientId: string, fields: Record<string, string>) =>
-  Object.entries(fields).map(([key, value]) => ({ client_id: clientId, key, value }));
 
 function backend(answers: Google = {}, profile: Record<string, string> = {}) {
   return installFakeSupabase({ profile: profileRows("u_sam", profile) }, [google(answers)]);

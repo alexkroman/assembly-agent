@@ -3,6 +3,7 @@ import type {
   FetchRouteRequest,
   StubFetchRoutes,
 } from "@alexkroman1/aai/testing";
+import { vi } from "vitest";
 import { installFetchRoutes } from "./test-fetch.ts";
 
 // A tiny in-memory PostgREST for specs: tables as row arrays, the filters this agent
@@ -15,6 +16,11 @@ export const SUPABASE_ENV = {
   SUPABASE_URL: "http://supabase.test",
   SUPABASE_SECRET_KEY: "sb-test",
 } as const;
+
+/** Point the code under test at the fake (SUPABASE_ENV), plus any `extra` env. */
+export function stubSupabaseEnv(extra: Record<string, string> = {}): void {
+  for (const [k, v] of Object.entries({ ...SUPABASE_ENV, ...extra })) vi.stubEnv(k, v);
+}
 
 type Row = Record<string, unknown>;
 
@@ -146,4 +152,18 @@ export function installFakeSupabase(
         .filter((h) => h.host === "supabase.test")
         .map((h) => `${h.method} ${h.pathname.replace("/rest/v1", "")}${new URL(h.url).search}`),
   };
+}
+
+/** A user's profile as the `profile` table holds it: one row per field. */
+export function profileRows(clientId: string, fields: Record<string, string>): Row[] {
+  return Object.entries(fields).map(([key, value]) => ({ client_id: clientId, key, value }));
+}
+
+/** A user's profile rows in the fake, as key → value. */
+export function profileOf(fake: FakeSupabase, clientId: string): Record<string, string> {
+  return Object.fromEntries(
+    (fake.tables.profile ?? [])
+      .filter((r) => r.client_id === clientId)
+      .map((r) => [String(r.key), String(r.value)]),
+  );
 }

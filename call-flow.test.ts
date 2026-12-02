@@ -1,7 +1,7 @@
 import { createWorkflowContext, type FetchRouteRequest } from "@alexkroman1/aai/testing";
 import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, stubSupabaseEnv } from "./test-supabase.ts";
 import { callFlow, callReport, placeCall } from "./workflows/call.ts";
 
 // The whole call run (workflows/call.ts callFlow) over a fake Supabase and a fake Twilio:
@@ -12,10 +12,11 @@ type Row = Record<string, unknown>;
 type Twilio = "accept" | { status: number; code?: number; message?: string };
 
 beforeEach(() => {
-  for (const [k, v] of Object.entries(SUPABASE_ENV)) vi.stubEnv(k, v);
-  vi.stubEnv("TWILIO_ACCOUNT_SID", "AC_test");
-  vi.stubEnv("TWILIO_AUTH_TOKEN", "token_test");
-  vi.stubEnv("TWILIO_FROM_NUMBER", "+15550000000");
+  stubSupabaseEnv({
+    TWILIO_ACCOUNT_SID: "AC_test",
+    TWILIO_AUTH_TOKEN: "token_test",
+    TWILIO_FROM_NUMBER: "+15550000000",
+  });
 });
 afterEach(() => vi.unstubAllEnvs());
 

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { MIN_APP_SEARCH } from "./app-search.ts";
 import { apps } from "./apps.ts";
 import { appEvent } from "./shared.ts";
-import { refusal, request, routeAt } from "./test-routes.ts";
+import { callRoute, refusal, request, routeAt } from "./test-routes.ts";
 import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
 import { MAX_EVENT_CHARS } from "./watches.ts";
 
@@ -24,9 +24,6 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const call = (key: string, init: Parameters<typeof request>[1]) =>
-  routeAt(key)(request(key, init), ctx);
-
 const gmail = {
   slug: "gmail",
   name: "Gmail",
@@ -38,28 +35,30 @@ const gmail = {
 describe("GET /apps", () => {
   test("with no search, the user's own connected apps", async () => {
     const list = vi.spyOn(apps, "listApps").mockResolvedValue([gmail]);
-    expect(await call("GET /apps", { clientId: "u_me" })).toEqual({ apps: [gmail] });
+    expect(await callRoute("GET /apps", { clientId: "u_me" }, ctx)).toEqual({ apps: [gmail] });
     expect(list).toHaveBeenCalledWith(ctx, "u_me", { connectedOnly: true });
   });
 
   test("a search reaches the catalog, trimmed and capped", async () => {
     const list = vi.spyOn(apps, "listApps").mockResolvedValue([gmail]);
     const search = ` ${"g".repeat(150)} `;
-    await call("GET /apps", { clientId: "u_me", query: { search } });
+    await callRoute("GET /apps", { clientId: "u_me", query: { search } }, ctx);
     expect(list).toHaveBeenCalledWith(ctx, "u_me", { search: "g".repeat(100) });
   });
 
   test("a search too short for Composio matches nothing, without asking it", async () => {
     const list = vi.spyOn(apps, "listApps").mockResolvedValue([gmail]);
     const search = "g".repeat(MIN_APP_SEARCH - 1);
-    expect(await call("GET /apps", { clientId: "u_me", query: { search } })).toEqual({ apps: [] });
+    expect(await callRoute("GET /apps", { clientId: "u_me", query: { search } }, ctx)).toEqual({
+      apps: [],
+    });
     expect(list).not.toHaveBeenCalled();
   });
 });
 
 describe("POST /apps/:app/connect", () => {
   const connect = (app: string, body: unknown) =>
-    call("POST /apps/:app/connect", { clientId: "u_me", params: { app }, body });
+    callRoute("POST /apps/:app/connect", { clientId: "u_me", params: { app }, body }, ctx);
 
   test("answers the Connect Link for the user's own account, back to the page", async () => {
     const link = vi.spyOn(apps, "connectLink").mockResolvedValue("https://connect.test/l_1");
@@ -82,16 +81,24 @@ describe("POST /apps/:app/connect", () => {
 describe("DELETE /apps/:app", () => {
   test("disconnects the app from the user's own account", async () => {
     const off = vi.spyOn(apps, "disconnect").mockResolvedValue(true);
-    const out = await call("DELETE /apps/:app", { clientId: "u_me", params: { app: "gmail" } });
+    const out = await callRoute(
+      "DELETE /apps/:app",
+      { clientId: "u_me", params: { app: "gmail" } },
+      ctx,
+    );
     expect(out).toEqual({ disconnected: true });
     expect(off).toHaveBeenCalledWith(ctx, "u_me", "gmail");
   });
 
   test("an app name that isn't one never reaches Composio", async () => {
     const off = vi.spyOn(apps, "disconnect").mockResolvedValue(true);
-    const out = call("DELETE /apps/:app", { clientId: "u_me", params: { app: "Gmail!" } });
+    const out = callRoute(
+      "DELETE /apps/:app",
+      { clientId: "u_me", params: { app: "Gmail!" } },
+      ctx,
+    );
     expect((await refusal(out)).status).toBe(400);
-    const unnamed = call("DELETE /apps/:app", { clientId: "u_me" });
+    const unnamed = callRoute("DELETE /apps/:app", { clientId: "u_me" }, ctx);
     expect(await refusal(unnamed)).toEqual({ status: 400, error: "not an app name" });
     expect(off).not.toHaveBeenCalled();
   });
@@ -115,7 +122,7 @@ const seed = () => ({
 describe("GET /watches", () => {
   test("lists the user's own watches only", async () => {
     installFakeSupabase(seed());
-    expect(await call("GET /watches", { clientId: "u_me" })).toEqual({
+    expect(await callRoute("GET /watches", { clientId: "u_me" }, ctx)).toEqual({
       watches: [
         {
           id: "ti_1",
@@ -130,7 +137,7 @@ describe("GET /watches", () => {
 
 describe("DELETE /watches/:id", () => {
   const stop = (clientId: string, id?: string) =>
-    call("DELETE /watches/:id", { clientId, params: id ? { id } : {} });
+    callRoute("DELETE /watches/:id", { clientId, params: id ? { id } : {} }, ctx);
 
   test("stops the user's own watch: its trigger, then its row", async () => {
     const db = installFakeSupabase(seed());

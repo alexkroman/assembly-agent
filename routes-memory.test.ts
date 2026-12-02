@@ -3,7 +3,7 @@ import { createRouteContext } from "@alexkroman1/aai/testing";
 import { describe, expect, test, vi } from "vitest";
 import { FILE_PURPOSE, MAX_ROUTINE_CHARS } from "./memory.ts";
 import { MAX_LISTED_SESSIONS } from "./routes.ts";
-import { refusal, request, routeAt } from "./test-routes.ts";
+import { callRoute, refusal } from "./test-routes.ts";
 import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
 
 // The Memory page's routes (memory.ts files, read and edited) and the session list behind
@@ -35,13 +35,10 @@ const seed = () => ({
   ],
 });
 
-const call = (key: string, init: Parameters<typeof request>[1]) =>
-  routeAt(key)(request(key, init), ctx);
-
 describe("GET /memory", () => {
   test("lists the user's own files with what each root file is for", async () => {
     installFakeSupabase(seed());
-    const out = await call("GET /memory", { clientId: "u_me" });
+    const out = await callRoute("GET /memory", { clientId: "u_me" }, ctx);
     expect(out).toMatchObject({ purposes: FILE_PURPOSE });
     const paths = (out as { files: { path: string }[] }).files.map((f) => f.path);
     expect(paths).toEqual(["SOUL.md", "IDENTITY.md", "USER.md", "MEMORY.md", DAY]);
@@ -51,13 +48,18 @@ describe("GET /memory", () => {
 describe("GET /memory/file", () => {
   test("answers the user's own file", async () => {
     installFakeSupabase(seed());
-    const out = await call("GET /memory/file", { clientId: "u_me", query: { path: " USER.md " } });
+    const out = await callRoute(
+      "GET /memory/file",
+      { clientId: "u_me", query: { path: " USER.md " } },
+      ctx,
+    );
     expect(out).toMatchObject({ path: "USER.md", content: "Sam, allergic to nuts." });
   });
 
   test("another user's file at the same path is a 404", async () => {
     installFakeSupabase(seed());
-    const read = (path: string) => call("GET /memory/file", { clientId: "u_me", query: { path } });
+    const read = (path: string) =>
+      callRoute("GET /memory/file", { clientId: "u_me", query: { path } }, ctx);
     expect(await refusal(read("memory/2026-11-21.md"))).toEqual({
       status: 404,
       error: "no such file",
@@ -69,7 +71,9 @@ describe("GET /memory/file", () => {
     const db = installFakeSupabase(seed());
     const queries: Record<string, string>[] = [{ path: "../secrets" }, { path: "profile" }, {}];
     for (const query of queries) {
-      expect(await refusal(call("GET /memory/file", { clientId: "u_me", query }))).toEqual({
+      expect(
+        await refusal(callRoute("GET /memory/file", { clientId: "u_me", query }, ctx)),
+      ).toEqual({
         status: 400,
         error: "not a memory file",
       });
@@ -79,7 +83,7 @@ describe("GET /memory/file", () => {
 });
 
 describe("PUT /memory/file", () => {
-  const put = (body: unknown) => call("PUT /memory/file", { clientId: "u_me", body });
+  const put = (body: unknown) => callRoute("PUT /memory/file", { clientId: "u_me", body }, ctx);
 
   test("saves under the user's own id, leaving another's file at that path alone", async () => {
     const db = installFakeSupabase(seed());
@@ -115,7 +119,7 @@ describe("PUT /memory/file", () => {
 
 describe("DELETE /memory/file", () => {
   const del = (clientId: string, path: string) =>
-    call("DELETE /memory/file", { clientId, query: { path } });
+    callRoute("DELETE /memory/file", { clientId, query: { path } }, ctx);
 
   test("a day's note goes with its searchable lines, the user's own only", async () => {
     const db = installFakeSupabase(seed());
@@ -186,7 +190,7 @@ describe("GET /sessions", () => {
           : [session("s-theirs", "2026-11-22T10:00:00Z", [message("user", "Kim's")])],
     }));
     const ctx = createRouteContext({ clientTranscript });
-    const out = await routeAt("GET /sessions")(request("GET /sessions", { clientId: "u_me" }), ctx);
+    const out = await callRoute("GET /sessions", { clientId: "u_me" }, ctx);
     expect(clientTranscript).toHaveBeenCalledTimes(1);
     expect(clientTranscript.mock.calls[0]?.[0]).toBe("u_me");
     expect(out).toEqual({
@@ -212,7 +216,7 @@ describe("GET /sessions", () => {
       session(`s-${i}`, new Date(Date.UTC(2026, 0, 1 + i)).toISOString(), [message("user", "hi")]),
     );
     const ctx = createRouteContext({ clientTranscript: async () => ({ sessions: many }) });
-    const out = await routeAt("GET /sessions")(request("GET /sessions", { clientId: "u_me" }), ctx);
+    const out = await callRoute("GET /sessions", { clientId: "u_me" }, ctx);
     const ids = (out as { sessions: { sessionId: string }[] }).sessions.map((s) => s.sessionId);
     expect(ids).toHaveLength(MAX_LISTED_SESSIONS);
     expect(ids[0]).toBe(`s-${MAX_LISTED_SESSIONS + 4}`);

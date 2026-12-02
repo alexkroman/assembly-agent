@@ -2,38 +2,29 @@ import { createWorkflowContext } from "@alexkroman1/aai/testing";
 import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { GMAIL_SEND, MAX_EMAIL_CHARS } from "./email.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
+import { installFakeSupabase, profileRows, stubSupabaseEnv } from "./test-supabase.ts";
 import { emailFlow } from "./workflows/email.ts";
 
 // The email run with its send step actually run against fake Supabase and Composio: it
 // goes to the user's own saved address, a long body is cut, and a send Gmail refused for
 // a reason other than a missing connection is said on the speaker with Gmail's reason.
 
-const env = {
-  SUPABASE_URL: "http://supabase.test",
-  SUPABASE_SECRET_KEY: "sb-test",
-  COMPOSIO_API_KEY: "ak_test",
-};
-
 afterEach(() => vi.unstubAllEnvs());
 
+/** Supabase with this user's (and another's) saved address; Composio's send answering `error`. */
 function fake(error: string | null) {
-  for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
-  return installFetchRoutes({
-    "http://supabase.test/rest/v1/profile": (req) => ({
-      body:
-        req.searchParams.get("client_id") === "eq.kitchen"
-          ? [{ key: "email", value: "sam@example.com" }]
-          : [],
-    }),
-    "supabase.test": { body: [] },
-    "POST backend.composio.dev": (req) =>
-      req.pathname.endsWith("/tool_router/session")
-        ? { body: { session_id: "trs_e" } }
-        : req.pathname.endsWith("/execute")
-          ? { body: { data: {}, error, log_id: "log_e" } }
-          : undefined,
-  });
+  stubSupabaseEnv({ COMPOSIO_API_KEY: "ak_test" });
+  const profile = [
+    ...profileRows("kitchen", { email: "sam@example.com" }),
+    ...profileRows("u_other", { email: "kim@example.com" }),
+  ];
+  return installFakeSupabase({ profile }, [
+    (req) => {
+      if (req.method !== "POST" || req.host !== "backend.composio.dev") return;
+      if (req.pathname.endsWith("/tool_router/session")) return { body: { session_id: "trs_e" } };
+      if (req.pathname.endsWith("/execute")) return { body: { data: {}, error, log_id: "log_e" } };
+    },
+  ]).net;
 }
 
 test("the run sends to this user's saved address, cutting a long body", async () => {

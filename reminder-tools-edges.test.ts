@@ -2,7 +2,7 @@ import { createRecordingWorkflows, createToolContext, runTool } from "@alexkroma
 import { installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { remind } from "./shared.ts";
-import { installFetchRoutes } from "./test-fetch.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";
 import listReminders from "./tools/list_reminders.ts";
 import remindMe from "./tools/remind_me.ts";
@@ -15,16 +15,14 @@ import { firstOccurrence } from "./workflows/remind.ts";
 // done: no reminder started on a bad request, no text sent when its count can't be kept.
 
 const LA = "America/Los_Angeles";
-const env = { SUPABASE_URL: "http://supabase.test", SUPABASE_SECRET_KEY: "sb-test" };
+const env = { ...SUPABASE_ENV };
 // Monday 2026-09-28, 2 PM in Los Angeles.
 const NOW = new Date(Date.UTC(2026, 8, 28, 21, 0));
 
-/** A profile table answering for one user only. */
-function profile(rows: { key: string; value: string }[], owner = "u_sam") {
-  return installFetchRoutes({
-    "GET supabase.test": (req) => ({
-      body: req.searchParams.get("client_id") === `eq.${owner}` ? rows : [],
-    }),
+/** Sam's profile, and another user's that must never be read for Sam. */
+function profile(fields: Record<string, string>) {
+  return installFakeSupabase({
+    profile: [...profileRows("u_sam", fields), ...profileRows("u_other", { timezone: "UTC" })],
   });
 }
 
@@ -33,7 +31,7 @@ describe("remind_me, repeating", () => {
 
   test("every Monday at 8, in their zone: starts on the named day and carries the zone", async () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-    profile([{ key: "timezone", value: LA }]);
+    profile({ timezone: LA });
     const workflows = installStubWorkflows();
     const ctx = createToolContext({ clientId: "u_sam", env, workflows });
     const out = await runTool(
@@ -62,7 +60,7 @@ describe("remind_me, repeating", () => {
 
   test("daily, weekdays and a weekly with no day each say their schedule", async () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-    profile([]);
+    profile({});
     const workflows = installStubWorkflows();
     const ctx = createToolContext({ clientId: "u_sam", env, workflows });
     const said = async (repeat: "daily" | "weekdays" | "weekly") =>
@@ -132,21 +130,22 @@ describe("text_me, when something is missing or fails", () => {
   const asSam = (e: Record<string, string> = textEnv) =>
     createToolContext({ clientId: "u_sam", env: e });
 
+  /** Sam's profile and Textbelt; `saveFails`: the database refuses every write. */
   function backend(
-    rows: { key: string; value: string }[],
-    { save = 201, textbelt = { success: true, textId: "t1" } as object } = {},
+    fields: Record<string, string>,
+    { saveFails = false, textbelt = { success: true, textId: "t1" } as object } = {},
   ) {
-    return installFetchRoutes({
-      "GET supabase.test": (req) => ({
-        body: req.searchParams.get("client_id") === "eq.u_sam" ? rows : [],
-      }),
-      "POST supabase.test": { status: save, body: save >= 400 ? { message: "db down" } : [] },
-      "https://textbelt.com/text": { body: textbelt },
-    });
+    return installFakeSupabase({ profile: profileRows("u_sam", fields) }, [
+      (req) =>
+        saveFails && req.method === "POST" && req.host === "supabase.test"
+          ? { status: 500, body: { message: "db down" } }
+          : undefined,
+      (req) => (req.host === "textbelt.com" ? { body: textbelt } : undefined),
+    ]).net;
   }
 
   test("a server with no texting key says so and texts no one", async () => {
-    const net = backend([{ key: "phone", value: PHONE }]);
+    const net = backend({ phone: PHONE });
     const out = await runTool(textMe, { message: "hi" }, asSam(env));
     expect(out).toEqual({ error: "Texting isn't set up on this server." });
     expect(net.to("https://textbelt.com/text")).toEqual([]);
@@ -154,16 +153,13 @@ describe("text_me, when something is missing or fails", () => {
 
   test("a day's count that can't be read starts again from one", async () => {
     const today = new Date().toISOString().slice(0, 10);
-    const net = backend([
-      { key: "phone", value: PHONE },
-      { key: "texts_today", value: `${today}:garbled` },
-    ]);
+    const net = backend({ phone: PHONE, texts_today: `${today}:garbled` });
     expect(await runTool(textMe, { message: "hi" }, asSam())).toMatchObject({ sent: true });
     expect(JSON.stringify(net.to("POST supabase.test")[0]?.body)).toContain(`${today}:1`);
   });
 
   test("when the count can't be saved, nothing is sent (the cap fails closed)", async () => {
-    const net = backend([{ key: "phone", value: PHONE }], { save: 500 });
+    const net = backend({ phone: PHONE }, { saveFails: true });
     expect(await runTool(textMe, { message: "hi" }, asSam())).toEqual({
       error: "Texting is unavailable right now. Offer to email it.",
     });
@@ -171,9 +167,12 @@ describe("text_me, when something is missing or fails", () => {
   });
 
   test("a text the service refuses is reported as not sent", async () => {
-    const net = backend([{ key: "phone", value: PHONE }], {
-      textbelt: { success: false, error: "Out of quota" },
-    });
+    const net = backend(
+      { phone: PHONE },
+      {
+        textbelt: { success: false, error: "Out of quota" },
+      },
+    );
     const out = await runTool(textMe, { message: "hi" }, asSam());
     expect(String((out as { error?: unknown }).error)).toMatch(/^The text didn't go: /);
     expect(out).not.toHaveProperty("sent");

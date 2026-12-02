@@ -4,52 +4,12 @@
 // fix older than ten minutes is refreshed without holding up the connect. Each test loads
 // the module fresh, since the last fix is module state.
 import { describe, expect, test, vi } from "vitest";
-
-type Answer = { ok: (lat: number, lng: number) => void; fail: () => void };
-
-type Fake = {
-  asks: PositionOptions[];
-  pending: Answer[];
-  permission: (() => Promise<{ state: PermissionState }>) | undefined;
-};
-
-/** A navigator whose geolocation answers when the test says so. */
-function fakeNavigator(
-  state: PermissionState | Error,
-  { geolocation = true }: { geolocation?: boolean } = {},
-): Fake {
-  const fake: Fake = {
-    asks: [],
-    pending: [],
-    permission: () => (state instanceof Error ? Promise.reject(state) : Promise.resolve({ state })),
-  };
-  const geo = {
-    getCurrentPosition(
-      ok: (p: { coords: { latitude: number; longitude: number } }) => void,
-      fail: () => void,
-      options: PositionOptions,
-    ) {
-      fake.asks.push(options);
-      fake.pending.push({
-        ok: (latitude, longitude) => ok({ coords: { latitude, longitude } }),
-        fail,
-      });
-    },
-  };
-  vi.stubGlobal("navigator", {
-    permissions: { query: () => fake.permission?.() },
-    ...(geolocation ? { geolocation: geo } : {}),
-  });
-  return fake;
-}
+import { fakeNavigator, flush } from "./test-ui-browser.ts";
 
 async function load() {
   vi.resetModules();
   return import("./ui/location.ts");
 }
-
-/** Settle promise chains that wait on nothing but microtasks. */
-const flush = () => new Promise((r) => setTimeout(r, 0));
 
 describe("on page load", () => {
   test("a granted permission is read silently, rounded to about ten metres", async () => {

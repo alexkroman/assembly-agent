@@ -8,6 +8,7 @@ import {
 import { describe, expect, test } from "vitest";
 import { alert } from "./shared.ts";
 import { installFetchRoutes } from "./test-fetch.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
 import alertMe from "./tools/alert_me.ts";
 import { alertFlow } from "./workflows/alert.ts";
 
@@ -18,7 +19,7 @@ import { alertFlow } from "./workflows/alert.ts";
 
 const LA = "America/Los_Angeles";
 const firstCheckAt = Date.UTC(2026, 11, 2, 3, 0);
-const env = { SUPABASE_URL: "http://supabase.test", SUPABASE_SECRET_KEY: "sb_secret_test" };
+const env = { ...SUPABASE_ENV };
 
 function said(inbox: ReturnType<typeof installStubClientInbox>) {
   return inbox.calls.map((c) => ({
@@ -128,7 +129,7 @@ describe("alert_me", () => {
   });
 
   test("a time that isn't a clock time starts nothing", async () => {
-    installFetchRoutes({ "GET supabase.test": { body: [] } });
+    installFakeSupabase();
     const workflows = installStubWorkflows();
     const ctx = createToolContext({ env, clientId: "u_me", workflows });
     // Through the SDK, as the model calls it: the time can't be placed, so it's asked for.
@@ -142,8 +143,8 @@ describe("alert_me", () => {
   });
 
   test("the live location wins over the home address", async () => {
-    installFetchRoutes({
-      "GET supabase.test": { body: [{ key: "home_address", value: "742 Evergreen Terrace" }] },
+    installFakeSupabase({
+      profile: profileRows("u_me", { home_address: "742 Evergreen Terrace" }),
     });
     const workflows = installStubWorkflows();
     await runTool(

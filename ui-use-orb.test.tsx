@@ -8,6 +8,7 @@
 import { act, fireEvent, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { installFetchRoutes } from "./test-fetch.ts";
+import { fakeNavigator, flush } from "./test-ui-browser.ts";
 import { fakeSession } from "./test-ui-session.ts";
 import { useOrb } from "./ui/use-orb.ts";
 
@@ -38,25 +39,12 @@ const chimes = vi.hoisted(() => {
   return played;
 });
 
-/** Geolocation that answers when told; permission as given. */
-function stubLocation(state: PermissionState) {
-  const answers: (() => void)[] = [];
-  vi.stubGlobal("navigator", {
-    permissions: { query: () => Promise.resolve({ state }) },
-    geolocation: {
-      getCurrentPosition: (ok: (p: { coords: { latitude: number; longitude: number } }) => void) =>
-        answers.push(() => ok({ coords: { latitude: 1, longitude: 2 } })),
-    },
-  });
-  return answers;
-}
-
 const SAY = "POST http://localhost:3000/api/say";
 
 beforeEach(() => {
   fakeSession.reset();
   chimes.length = 0;
-  stubLocation("denied");
+  fakeNavigator("denied");
 });
 
 describe("pressing the orb", () => {
@@ -90,16 +78,16 @@ describe("pressing the orb", () => {
   });
 
   test("the first press waits for the location answer, so the connect carries it", async () => {
-    const answers = stubLocation("prompt");
+    const nav = fakeNavigator("prompt");
     const { result } = renderHook(() => useOrb());
     let pressed: Promise<void> = Promise.resolve();
     act(() => {
       pressed = result.current.toggle();
     });
-    await act(() => new Promise((r) => setTimeout(r, 0)));
-    expect(answers).toHaveLength(1);
+    await act(flush);
+    expect(nav.asks).toHaveLength(1);
     expect(fakeSession.current.start).not.toHaveBeenCalled();
-    answers[0]?.();
+    nav.pending[0]?.ok(1, 2);
     await act(() => pressed);
     expect(fakeSession.current.start).toHaveBeenCalledOnce();
   });
@@ -137,7 +125,7 @@ describe("Space", () => {
     renderHook(() => useOrb());
     const notCancelled = fireEvent.keyDown(document.body, { code: "Space" });
     expect(notCancelled).toBe(false);
-    await act(() => new Promise((r) => setTimeout(r, 0)));
+    await act(flush);
     expect(fakeSession.current.start).toHaveBeenCalledOnce();
   });
 
@@ -149,7 +137,7 @@ describe("Space", () => {
     fireEvent.keyDown(input, { code: "Space" });
     fireEvent.keyDown(button, { code: "Space" });
     fireEvent.keyDown(document.body, { code: "Enter" });
-    await act(() => new Promise((r) => setTimeout(r, 0)));
+    await act(flush);
     expect(fakeSession.current.start).not.toHaveBeenCalled();
     expect(fakeSession.stopPlayback).not.toHaveBeenCalled();
     input.remove();
@@ -213,7 +201,7 @@ describe("inbox notices", () => {
     fakeSession.inbox?.onNotice?.(notice({ said: "Time to call mum" }));
     await vi.waitFor(() => expect(net.hits).toHaveLength(1));
     expect(net.hits[0]?.json).toEqual({ sessionId: "sess-1", text: "Time to call mum" });
-    await new Promise((r) => setTimeout(r, 0));
+    await flush();
     expect(warn).not.toHaveBeenCalled();
   });
 

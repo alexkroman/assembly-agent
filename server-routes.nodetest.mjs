@@ -11,27 +11,8 @@ import http from "node:http";
 import { after, afterEach, before, mock, test } from "node:test";
 import { SESSION_COOKIE, tenantId } from "./auth.mjs";
 import { createServer } from "./server.mjs";
+import { ALICE, client, cookiesOf, inner, listen, SECRET } from "./test-server.mjs";
 
-const SECRET = "x".repeat(40);
-const ALICE = "11111111-2222-3333-4444-555555555555";
-
-const inner = http.createServer((req, res) => res.end(`agent:${req.url}`));
-inner.on("upgrade", (req, socket) =>
-  socket.end(
-    "HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: upgrade\r\n" +
-      `x-url: ${req.url}\r\n\r\n`,
-  ),
-);
-
-const listen = async (s) => {
-  await new Promise((r) => s.listen(0, "127.0.0.1", r));
-  return `http://127.0.0.1:${s.address().port}`;
-};
-const cookiesOf = (res) =>
-  res.headers
-    .getSetCookie()
-    .map((c) => c.split(";")[0])
-    .join("; ");
 const sessionOf = (res) =>
   res.headers
     .getSetCookie()
@@ -74,7 +55,8 @@ let base;
 let supabaseUrl;
 let server;
 let alice;
-const get = (path, headers = {}) => fetch(`${base}${path}`, { redirect: "manual", headers });
+let get;
+let upgrade;
 
 before(async () => {
   supabaseUrl = await listen(supabase);
@@ -90,6 +72,7 @@ before(async () => {
     agent: inner,
   }));
   base = await listen(server);
+  ({ get, upgrade } = client(base));
   alice = sessionOf(await callback(ALICE)).split(";")[0];
 });
 after(() => {
@@ -216,21 +199,6 @@ test("an undecodable path is refused before it can reach the agent", async () =>
   assert.equal(res.status, 404);
   assert.doesNotMatch(await res.text(), /agent:/);
 });
-
-function upgrade(path, headers = {}) {
-  return new Promise((resolve, reject) => {
-    const req = http.request(`${base}${path}`, {
-      headers: { connection: "upgrade", upgrade: "websocket", ...headers },
-    });
-    req.on("upgrade", (res, socket) => {
-      socket.destroy();
-      resolve({ status: res.statusCode, url: res.headers["x-url"] });
-    });
-    req.on("response", (res) => resolve({ status: res.statusCode }));
-    req.on("error", reject);
-    req.end();
-  });
-}
 
 test("a signed-in WebSocket to the workflow API, or with a hidden separator, is refused", async () => {
   for (const path of ["/workflows/runs", "/WORKFLOWS", "/x%2f..%2fworkflows/runs", "/a%5cb"]) {

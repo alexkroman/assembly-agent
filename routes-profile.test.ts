@@ -1,8 +1,8 @@
 import { createRouteContext } from "@alexkroman1/aai/testing";
 import { describe, expect, test } from "vitest";
 import { routes } from "./routes.ts";
-import { refusal, request, routeAt } from "./test-routes.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { callRoute, refusal } from "./test-routes.ts";
+import { installFakeSupabase, profileOf, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
 
 // The page's profile routes (GET/PUT /api/profile, PUT /api/timezone): each reads and
 // writes only the signed-in user's rows, shows the phone only as its last digits, and a
@@ -13,25 +13,16 @@ import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
 const env = { ...SUPABASE_ENV, GOOGLE_PLACES_API_KEY: "gp-test" };
 const ctx = createRouteContext({ env });
 
-const row = (client_id: string, key: string, value: string) => ({ client_id, key, value });
 const seed = () => ({
   profile: [
-    row("u_me", "name", "Sam"),
-    row("u_me", "phone", "+14155550134"),
-    row("u_me", "timezone", "America/Chicago"),
-    row("u_other", "name", "Kim"),
-    row("u_other", "email", "kim@example.com"),
-    row("u_other", "home_address", "1 Other St"),
+    ...profileRows("u_me", { name: "Sam", phone: "+14155550134", timezone: "America/Chicago" }),
+    ...profileRows("u_other", {
+      name: "Kim",
+      email: "kim@example.com",
+      home_address: "1 Other St",
+    }),
   ],
 });
-
-/** The user's profile rows as key → value. */
-const profileOf = (db: ReturnType<typeof installFakeSupabase>, clientId: string) =>
-  Object.fromEntries(
-    (db.tables.profile ?? [])
-      .filter((r) => r.client_id === clientId)
-      .map((r) => [String(r.key), String(r.value)]),
-  );
 
 /** Google Places answering every text search with `places`. */
 const placesAnswering = (places: unknown[]) => [
@@ -45,7 +36,7 @@ describe("every page route", () => {
     const page = Object.keys(routes).filter((k) => k !== "POST /composio/webhook");
     expect(page.length).toBeGreaterThan(10);
     for (const key of page) {
-      const out = await refusal(routeAt(key)(request(key), ctx));
+      const out = await refusal(callRoute(key, {}, ctx));
       expect(out.status, key).toBe(400);
     }
     expect(db.requests()).toEqual([]);
@@ -55,7 +46,7 @@ describe("every page route", () => {
 describe("GET /profile", () => {
   test("is the signed-in user's own, with only the phone's last four digits", async () => {
     const db = installFakeSupabase(seed());
-    const out = await routeAt("GET /profile")(request("GET /profile", { clientId: "u_me" }), ctx);
+    const out = await callRoute("GET /profile", { clientId: "u_me" }, ctx);
     expect(out).toEqual({ name: "Sam", home_address: "", phone_last4: "0134", email: "" });
     expect(JSON.stringify(out)).not.toContain("+1415");
     expect(db.requests()).toEqual(["GET /profile?client_id=eq.u_me&select=key,value"]);
@@ -63,14 +54,14 @@ describe("GET /profile", () => {
 
   test("a user with nothing saved sees blanks, not another user's fields", async () => {
     installFakeSupabase(seed());
-    const out = await routeAt("GET /profile")(request("GET /profile", { clientId: "u_new" }), ctx);
+    const out = await callRoute("GET /profile", { clientId: "u_new" }, ctx);
     expect(out).toEqual({ name: "", home_address: "", phone_last4: "", email: "" });
   });
 });
 
 describe("PUT /timezone", () => {
   const put = (clientId: string, timezone: string) =>
-    routeAt("PUT /timezone")(request("PUT /timezone", { clientId, body: { timezone } }), ctx);
+    callRoute("PUT /timezone", { clientId, body: { timezone } }, ctx);
 
   test("saves a changed zone on the user's own profile only", async () => {
     const db = installFakeSupabase(seed());
@@ -97,7 +88,7 @@ describe("PUT /timezone", () => {
 
 describe("PUT /profile", () => {
   const put = (body: unknown, clientId = "u_me") =>
-    routeAt("PUT /profile")(request("PUT /profile", { clientId, body }), ctx);
+    callRoute("PUT /profile", { clientId, body }, ctx);
 
   test("saves the name and a normalized email, and answers the profile as saved", async () => {
     const db = installFakeSupabase(seed());
@@ -157,9 +148,11 @@ describe("PUT /profile", () => {
     const db = installFakeSupabase({
       profile: [
         ...seed().profile,
-        row("u_me", "email", "sam@example.com"),
-        row("u_me", "home_address", "1 My St"),
-        row("u_me", "home_coords", "1,2"),
+        ...profileRows("u_me", {
+          email: "sam@example.com",
+          home_address: "1 My St",
+          home_coords: "1,2",
+        }),
       ],
     });
     const out = await put({ name: "", email: "", home_address: "" });

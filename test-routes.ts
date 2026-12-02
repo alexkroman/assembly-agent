@@ -38,6 +38,15 @@ export function request(
   return req;
 }
 
+/** Call the route at `key` as `init` says, with the route context `ctx`. */
+export function callRoute(
+  key: string,
+  init: Parameters<typeof request>[1],
+  ctx: Parameters<RouteHandler>[1],
+): ReturnType<RouteHandler> {
+  return routeAt(key)(request(key, init), ctx);
+}
+
 /**
  * The refusal a route answered, from either door: a `routeResponse` returned (route()'s
  * body and ?client= checks, the webhook's signature) or a `routeError` thrown inside.

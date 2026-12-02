@@ -52,9 +52,24 @@ function actions() {
   };
 }
 
+/** An idle, never-started session and its fakes, with fresh action spies. */
+function fresh() {
+  return {
+    session: { ...IDLE, ...actions() },
+    /** The session's id as useSessionId() answers it. */
+    sessionId: "sess-1" as string | undefined,
+    /** The options the page last handed useInbox. */
+    inbox: undefined as UseInboxOptions | undefined,
+    stopPlayback: vi.fn<() => void>(),
+    /** useEvent handlers by event name. */
+    events: new Map<string, (data: unknown) => void>(),
+  };
+}
+
 type Listener = () => void;
 const listeners = new Set<Listener>();
-let current: Session = { ...IDLE, ...actions() };
+const { session: initial, ...fakes } = fresh();
+let current: Session = initial;
 
 /** The fake session: what the page reads, and the actions it called. */
 export const fakeSession = {
@@ -66,20 +81,12 @@ export const fakeSession = {
     current = { ...current, ...patch };
     for (const l of listeners) l();
   },
-  /** The session's id as useSessionId() answers it. */
-  sessionId: "sess-1" as string | undefined,
-  /** The options the page last handed useInbox. */
-  inbox: undefined as UseInboxOptions | undefined,
-  stopPlayback: vi.fn<() => void>(),
-  /** useEvent handlers by event name. */
-  events: new Map<string, (data: unknown) => void>(),
+  ...fakes,
   /** Back to an idle, never-started session with fresh action spies. */
   reset(): void {
-    current = { ...IDLE, ...actions() };
-    this.sessionId = "sess-1";
-    this.inbox = undefined;
-    this.stopPlayback = vi.fn<() => void>();
-    this.events.clear();
+    const { session, ...next } = fresh();
+    current = session;
+    Object.assign(this, next);
   },
 };
 

@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { dailyPath, MAX_DAILY_CHARS, MAX_ROUTINE_CHARS } from "./memory.ts";
 import { MAX_ROUTINES } from "./routines.ts";
 import { installFetchRoutes } from "./test-fetch.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, profileRows, stubSupabaseEnv } from "./test-supabase.ts";
 import { appEventFlow, JUDGE_SYSTEM, judge } from "./workflows/app-event.ts";
 import { memorizeFlow } from "./workflows/memorize.ts";
 import { researchWorkflow } from "./workflows/research.ts";
@@ -31,8 +31,7 @@ const day = dailyPath(new Date(started));
 
 let transcript: ReturnType<typeof stubClientTranscript> | undefined;
 beforeEach(() => {
-  for (const [k, v] of Object.entries(SUPABASE_ENV)) vi.stubEnv(k, v);
-  vi.stubEnv("ASSEMBLYAI_API_KEY", "test-key");
+  stubSupabaseEnv({ ASSEMBLYAI_API_KEY: "test-key" });
 });
 afterEach(() => {
   transcript?.restore();
@@ -94,10 +93,10 @@ describe("the dream, reading the conversation", () => {
       ],
       { timed: false },
     );
-    const { db, gateway } = world(
-      { profile: [{ client_id: CLIENT, key: "timezone", value: "Asia/Tokyo" }] },
-      [note("### 02:00\n- Booked the vet for 4:15."), noChange],
-    );
+    const { db, gateway } = world({ profile: profileRows(CLIENT, { timezone: "Asia/Tokyo" }) }, [
+      note("### 02:00\n- Booked the vet for 4:15."),
+      noChange,
+    ]);
     expect(await run()).toMatchObject({ turns: 2, noted: true });
     expect(gateway[0]?.prompt).toContain("(Asia/Tokyo)");
     expect(gateway[0]?.prompt).toContain("Wednesday, December 2, 2026");

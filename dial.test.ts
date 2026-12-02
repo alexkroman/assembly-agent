@@ -1,6 +1,6 @@
 import type { FetchRouteRequest } from "@alexkroman1/aai/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, stubSupabaseEnv } from "./test-supabase.ts";
 import { placeCall, UNCONFIRMED_DIAL } from "./workflows/call.ts";
 
 // workflows/call.ts placeCall: a call is dialled AT MOST ONCE. The row is claimed
@@ -9,10 +9,11 @@ import { placeCall, UNCONFIRMED_DIAL } from "./workflows/call.ts";
 // that call may already be ringing.
 
 beforeEach(() => {
-  for (const [k, v] of Object.entries(SUPABASE_ENV)) vi.stubEnv(k, v);
-  vi.stubEnv("TWILIO_ACCOUNT_SID", "AC_test");
-  vi.stubEnv("TWILIO_AUTH_TOKEN", "token_test");
-  vi.stubEnv("TWILIO_FROM_NUMBER", "+15550000000");
+  stubSupabaseEnv({
+    TWILIO_ACCOUNT_SID: "AC_test",
+    TWILIO_AUTH_TOKEN: "token_test",
+    TWILIO_FROM_NUMBER: "+15550000000",
+  });
 });
 afterEach(() => vi.unstubAllEnvs());
 

@@ -2,7 +2,13 @@ import { hashCode } from "@alexkroman1/aai";
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { expect, test } from "vitest";
 import { CODE_TTL_MS, describeProfile, MAX_CODES_PER_DAY } from "./profile.ts";
-import { type FakeSupabase, installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import {
+  type FakeSupabase,
+  installFakeSupabase,
+  profileOf,
+  profileRows,
+  SUPABASE_ENV,
+} from "./test-supabase.ts";
 import confirmPhone from "./tools/confirm_phone.ts";
 import updateProfile from "./tools/update_profile.ts";
 
@@ -50,9 +56,6 @@ function textedCode(fake: FakeSupabase): string {
   return code;
 }
 
-const phoneOf = (fake: FakeSupabase, clientId = "u_sam") =>
-  fake.tables.profile?.find((r) => r.client_id === clientId && r.key === "phone")?.value;
-
 let nextId = 100;
 async function pending(clientId: string, code: string, extra: Row = {}): Promise<Row> {
   nextId += 1;
@@ -81,13 +84,13 @@ test("a new number is texted a code, and saved only once that code is read back"
     expiresInMinutes: CODE_TTL_MS / 60_000,
   });
   expect(texts(fake)).toEqual([expect.objectContaining({ phone: NEW, key: "tb-test" })]);
-  expect(phoneOf(fake)).toBeUndefined();
+  expect(profileOf(fake, "u_sam").phone).toBeUndefined();
   const stored = fake.tables.phone_verification?.[0];
   expect(JSON.stringify(stored)).not.toContain(textedCode(fake));
 
   const out = await runTool(confirmPhone, { code: textedCode(fake) }, asUser());
   expect(out).toEqual({ saved: "phone", number: "the number ending in 0 1 0 0" });
-  expect(phoneOf(fake)).toBe(NEW);
+  expect(profileOf(fake, "u_sam").phone).toBe(NEW);
   // Spent: expired in place, so it still counts against the day.
   expect(fake.tables.phone_verification).toHaveLength(1);
   expect(await runTool(confirmPhone, { code: textedCode(fake) }, asUser())).toMatchObject({
@@ -100,8 +103,8 @@ test("a code texted to one user can't confirm a number for another", async () =>
   await runTool(updateProfile, { field: "phone", value: NEW }, asUser("u_sam"));
   const out = await runTool(confirmPhone, { code: textedCode(fake) }, asUser("u_eve"));
   expect(out).toMatchObject({ error: expect.stringMatching(/no code waiting/) });
-  expect(phoneOf(fake, "u_eve")).toBeUndefined();
-  expect(phoneOf(fake, "u_sam")).toBeUndefined();
+  expect(profileOf(fake, "u_eve").phone).toBeUndefined();
+  expect(profileOf(fake, "u_sam").phone).toBeUndefined();
   for (const r of fake.requests().filter((q) => q.includes("phone_verification?"))) {
     expect.soft(r).toMatch(/client_id=eq\.u_(sam|eve)/);
   }
@@ -119,7 +122,7 @@ test("a wrong code counts a try and saves nothing; the last try says to text a n
   expect(await runTool(confirmPhone, { code: "123456" }, asUser())).toMatchObject({
     error: expect.stringMatching(/no code waiting/),
   });
-  expect(phoneOf(fake)).toBeUndefined();
+  expect(profileOf(fake, "u_sam").phone).toBeUndefined();
 });
 
 test("an expired code confirms nothing", async () => {
@@ -130,7 +133,7 @@ test("an expired code confirms nothing", async () => {
   expect(out).toEqual({
     error: "There is no code waiting, or it expired. Offer to text a new one with update_profile.",
   });
-  expect(phoneOf(fake)).toBeUndefined();
+  expect(profileOf(fake, "u_sam").phone).toBeUndefined();
 });
 
 test("the newest pending code is the one checked", async () => {
@@ -142,7 +145,7 @@ test("the newest pending code is the one checked", async () => {
   expect(await runTool(confirmPhone, { code: "222222" }, asUser())).toMatchObject({
     saved: "phone",
   });
-  expect(phoneOf(fake)).toBe(NEW);
+  expect(profileOf(fake, "u_sam").phone).toBe(NEW);
 });
 
 test(`stops texting codes after ${MAX_CODES_PER_DAY} a day, counting only this user's`, async () => {
@@ -179,7 +182,7 @@ test("codes older than a day don't count against the limit", async () => {
 });
 
 test("the number already on file is not texted again", async () => {
-  const fake = backend({ profile: [{ client_id: "u_sam", key: "phone", value: NEW }] });
+  const fake = backend({ profile: profileRows("u_sam", { phone: NEW }) });
   const out = await runTool(updateProfile, { field: "phone", value: "503 555 0100" }, asUser());
   expect(out).toEqual({ saved: "phone", note: "That is already the number on file." });
   expect(texts(fake)).toEqual([]);
@@ -212,16 +215,13 @@ test("with texting not set up, no code is stored", async () => {
 
 test("clearing the phone forgets only this user's number", async () => {
   const fake = backend({
-    profile: [
-      { client_id: "u_sam", key: "phone", value: NEW },
-      { client_id: "u_eve", key: "phone", value: OLD },
-    ],
+    profile: [...profileRows("u_sam", { phone: NEW }), ...profileRows("u_eve", { phone: OLD })],
   });
   expect(await runTool(updateProfile, { field: "phone", value: null }, asUser())).toEqual({
     cleared: "phone",
   });
-  expect(phoneOf(fake)).toBeUndefined();
-  expect(phoneOf(fake, "u_eve")).toBe(OLD);
+  expect(profileOf(fake, "u_sam").phone).toBeUndefined();
+  expect(profileOf(fake, "u_eve").phone).toBe(OLD);
 });
 
 test("confirm_phone refuses a session with no user", async () => {
