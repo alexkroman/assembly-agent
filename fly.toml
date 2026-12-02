@@ -1,7 +1,7 @@
 # Fly.io: ONE always-on machine. The voice session, the inbox socket that plays
 # reminders, and the reminder timers all live in this process (durable in Postgres via
 # DATABASE_URL), so it must never scale to zero.
-app = "assembly-agent"
+app = "heyblurt"
 primary_region = "ord" # Chicago, next to Supabase us-east-2
 
 # server.mjs drains on SIGTERM (closes sessions and sockets, at most 3 s).
