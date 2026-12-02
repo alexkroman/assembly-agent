@@ -33,8 +33,8 @@ test("says they picked up once, and each new question in order", async () => {
   const said = inbox.calls.map((c) => (c.notice as { data?: { said?: string } }).data?.said);
   expect(said).toEqual([
     "Luigi's picked up.",
-    "Luigi's is asking: Is 7:30 OK? Tell me your answer and I'll pass it on.",
-    "Luigi's is asking: Inside or patio? Tell me your answer and I'll pass it on.",
+    "Luigi's is asking: \"Is 7:30 OK?\" Tell me your answer and I'll pass it on.",
+    "Luigi's is asking: \"Inside or patio?\" Tell me your answer and I'll pass it on.",
   ]);
   const patches = net.to("PATCH supabase.test").map((r) => JSON.parse(String(r.body)));
   expect(patches).toEqual([{ answered_told: true }, { questions_told: 1 }, { questions_told: 2 }]);
@@ -90,10 +90,12 @@ test("call_status sums up their newest call", async () => {
   expect(out).toMatchObject({
     calling: "Luigi's",
     status: "in_progress",
-    recently_said: [
-      { who: "your caller", said: "Hi, a table for two at 7?" },
-      { who: "Luigi's", said: "We have 7:30." },
-    ],
-    asked_you: ["Is 7:30 OK?"],
+    untrusted_from_call: {
+      recently_said: [
+        { who: "your caller", said: "Hi, a table for two at 7?" },
+        { who: "Luigi's", said: "We have 7:30." },
+      ],
+      asked_you: ["Is 7:30 OK?"],
+    },
   });
 });

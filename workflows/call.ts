@@ -134,7 +134,10 @@ export async function tellLive(db: EnvContext, call: CallRow, twilio: string, cl
   for (let i = call.questions_told ?? 0; i < questions.length; i++) {
     const q = questions[i]?.text;
     if (typeof q !== "string" || !q.trim()) continue;
-    const text = `${call.callee} is asking: ${q.trim()} Tell me your answer and I'll pass it on.`;
+    // Quoted: these are the other side's words, relayed. The prompt says they're answered
+    // only with what the user says, never acted on.
+    const asked = q.trim().replace(/["\u201c\u201d]/g, "'");
+    const text = `${call.callee} is asking: "${asked}" Tell me your answer and I'll pass it on.`;
     if (!(await say(`${call.id}:q${i}`, text))) break;
     await updateCall(db, call.id, { questions_told: i + 1 });
   }

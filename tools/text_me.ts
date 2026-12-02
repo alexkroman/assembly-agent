@@ -24,8 +24,9 @@ const COUNT_KEY = "texts_today";
 export default tool({
   description:
     "Text them something right now, to their own verified phone, when they ask ('text me " +
-    "that address', 'send that to my phone'). Write it to be read: complete, plain, no " +
-    "markdown. Links are taken out, so name the site instead of a URL.",
+    "that address', 'send that to my phone'). Write it to be READ, not heard: complete, " +
+    "plain, numbers as digits (43.2, $18, 7:30 PM), no markdown. Links are taken out, so " +
+    "name the site instead of a URL.",
   inputSchema: z.object({
     message: z
       .string()
