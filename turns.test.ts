@@ -1,7 +1,7 @@
 import { beforeEach, expect, test, vi } from "vitest";
 import { owned } from "./profile.ts";
 import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
-import { deleteDayLines, MAX_LINE_CHARS, saveLines } from "./turns.ts";
+import { deleteDayLines, MAX_LINE_CHARS, redact, saveLines } from "./turns.ts";
 
 // turns.ts: a conversation's lines, kept searchable under their day's note.
 
@@ -28,6 +28,22 @@ test("saved under the user and the day; a retry adds nothing; long lines are cut
   expect(String(rows[1]?.text)).toHaveLength(MAX_LINE_CHARS);
   // The upsert key is what makes the retry a no-op in PostgREST.
   expect(db.requests()[0]).toContain("on_conflict=client_id,session_id,at,role");
+});
+
+test("a code or number read aloud is never kept; times, years and prices are", async () => {
+  expect(redact("The code is 482 913, and my card is 4111-1111-1111-1111.")).toBe(
+    "The code is [number], and my card is [number].",
+  );
+  expect(redact("Call 415 555 0134 at 7:30 in 2026, it was $45.")).toBe(
+    "Call [number] at 7:30 in 2026, it was $45.",
+  );
+  const db = installFakeSupabase();
+  await saveLines(sam, {
+    sessionId: "s1",
+    day: DAY,
+    lines: [{ role: "user", content: "It's 123456", at }],
+  });
+  expect(db.tables.conversation_turns?.[0]?.text).toBe("It's [number]");
 });
 
 test("forgetting a day deletes only that day's lines, and only this user's", async () => {

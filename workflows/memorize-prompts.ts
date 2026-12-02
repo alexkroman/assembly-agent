@@ -67,7 +67,7 @@ export const ROUTINE_SYSTEM = [
   "You keep the routines of one person's voice assistant: short Markdown procedures for",
   "how THIS person likes one kind of recurring task done (booking a restaurant, ordering",
   "their usual, calling the vet, planning their week). You are given their routines and",
-  "the notes of a conversation that just ended.",
+  "what they said in a conversation that just ended (their words only).",
   "",
   "Write or improve ONE routine only when the conversation shows how they want that kind",
   "of task done next time: they corrected how the assistant did it, spelled out their",

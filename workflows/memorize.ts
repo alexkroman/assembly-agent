@@ -62,15 +62,17 @@ export const TIDY_AT = 0.75;
 export async function memorizeFlow(input: MemorizeInput, ctx: WorkflowContext) {
   const turns = await ctx.step("transcript", () => newTurns(input));
   if (turns.messages.length === 0) return { skipped: "nothing new" };
-  // The lines themselves, searchable (turns.ts): what a ~120-word note summarizes away.
-  await ctx.step("lines", () => keepLines(input, turns), { maxAttempts: 3 });
   const note = await ctx.step("note", () => writeNote(input, turns), { maxAttempts: 3 });
+  // The lines themselves, searchable (turns.ts): what a ~120-word note summarizes away.
+  // Only beside a note: deleting the day's note on the page is how its lines are
+  // forgotten, so lines with no note to delete are never kept.
+  if (note) await ctx.step("lines", () => keepLines(input, turns), { maxAttempts: 3 });
   const dreamt = note
     ? await ctx.step("dream", () => dream(input, note), { maxAttempts: 3 })
     : { changed: false, kept: 0 };
   // How they like a kind of task done, when the conversation showed it (routines.ts).
   const routine = note
-    ? await ctx.step("routine", () => learnRoutine(input, note), { maxAttempts: 2 })
+    ? await ctx.step("routine", () => learnRoutine(input, turns), { maxAttempts: 2 })
     : undefined;
   // Only `remember` writes USER.md, a line at a time; past TIDY_AT it is tidied here so
   // the next fact fits. Its own step, after the dream: a new name, so a run in flight
@@ -213,13 +215,21 @@ async function dream(
  * path when one was written. An update is held to the same rule as MEMORY.md (removals
  * named, few at a time); a new one only while they have fewer than MAX_ROUTINES.
  */
-async function learnRoutine(input: MemorizeInput, note: string): Promise<string | undefined> {
+async function learnRoutine(input: MemorizeInput, turns: Turns): Promise<string | undefined> {
+  // ONLY their own words. The note and the assistant's lines carry what tools, emails and
+  // pages said, and a routine is something the assistant follows: text from an email
+  // must have no path into one. Enforced here by what the model is shown, not by asking.
+  const said = turns.messages
+    .filter((m) => m.role === "user")
+    .map((m) => `- ${m.content.replace(/\s+/g, " ").trim()}`)
+    .join("\n");
+  if (!said) return undefined;
   const mine = owned(stepEnvContext(), input.clientId);
   const have = await listRoutines(mine);
   const reply = await stepGenerateJsonOrFail(
     [
       `Their routines:\n${have.map((r) => `## ${r.path}\n${r.content.trim()}`).join("\n\n") || "(none yet)"}`,
-      `The conversation's notes:\n${note}`,
+      `What they said in the conversation (their words only):\n${said}`,
     ].join("\n\n---\n\n"),
     { system: ROUTINE_SYSTEM, schema: RoutineReply },
   );

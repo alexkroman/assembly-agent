@@ -32,13 +32,19 @@ export async function listRoutines(ctx: Owned): Promise<Routine[]> {
 /** A routine's index line: "routines/x.md: Booking a restaurant (they ask to book a table)". */
 export function indexLine({ path, content }: Routine): string {
   const lines = content.split("\n").map((l) => l.trim());
-  const name =
-    lines
-      .find((l) => l.startsWith("# "))
-      ?.slice(2)
-      .trim() || path.slice(9, -3);
-  const when = lines.find((l) => /^when:/i.test(l))?.replace(/^when:\s*/i, "");
+  const name = plain(lines.find((l) => l.startsWith("# "))?.slice(2) ?? "") || path.slice(9, -3);
+  const when = plain(lines.find((l) => /^when:/i.test(l))?.replace(/^when:\s*/i, "") ?? "");
   return `- ${path}: ${name}${when ? ` (${when})` : ""}`;
+}
+
+/** Index text: no Markdown that could open a section of the prompt, and short. */
+const INDEX_PART_CHARS = 80;
+function plain(text: string): string {
+  const flat = text
+    .replace(/[#`*_>[\]()<]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return flat.length > INDEX_PART_CHARS ? `${flat.slice(0, INDEX_PART_CHARS)}…` : flat;
 }
 
 /** `routines/<slug>.md` from a name the model gave, or undefined when nothing usable is left. */

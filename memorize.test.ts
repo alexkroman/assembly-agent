@@ -247,6 +247,10 @@ test("a correction to how a task is done becomes a routine", async () => {
   expect(await run()).toMatchObject({ routine: "routines/booking-a-restaurant.md" });
   expect(gateway[2]?.system).toContain(ROUTINE_SYSTEM);
   expect(gateway[2]?.prompt).toContain("(none yet)");
+  // Their words only: neither the assistant's lines nor the note reach the routine model.
+  expect(gateway[2]?.prompt).toContain("When you book a table, always ask for a booth.");
+  expect(gateway[2]?.prompt).not.toContain("Will do.");
+  expect(gateway[2]?.prompt).not.toContain("### 09:00");
   expect(fileOf(db, "routines/booking-a-restaurant.md")).toBe(`${routine}\n`);
 });
 
@@ -292,6 +296,8 @@ test("an empty note writes no section and skips the dream", async () => {
   expect(await run()).toMatchObject({ noted: false, memoryChanged: false });
   expect(gateway).toHaveLength(1);
   expect(db.tables.memory_files ?? []).toEqual([]);
+  // No note, no lines: there would be no note on the page to delete them with.
+  expect(db.tables.conversation_turns ?? []).toEqual([]);
   // The watermark still moves, so the same turns aren't read again.
   expect(db.tables.memory_sessions?.[0]?.through_event).toBe(9);
 });

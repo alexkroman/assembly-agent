@@ -12,6 +12,18 @@ export type Line = { role: "user" | "assistant"; content: string; at: number };
 /** A line longer than this is kept cut: it is searched, not read back whole. */
 export const MAX_LINE_CHARS = 2000;
 
+/**
+ * Six or more digits in a run, spaces, dashes or dots allowed between: a code read back
+ * (the phone check's six digits), a card, account or phone number. Never kept: a time,
+ * a year or a price is shorter.
+ */
+const SECRET_DIGITS = /\d(?:[ .-]?\d){5,}/g;
+
+/** A line as it is kept: digit runs that could be a code or a number blanked out. */
+export function redact(text: string): string {
+  return text.replace(SECRET_DIGITS, "[number]");
+}
+
 /** Save a conversation's lines under its day's note; a retry's repeats are no-ops. */
 export async function saveLines(
   ctx: Owned,
@@ -24,7 +36,7 @@ export async function saveLines(
       session_id: row.sessionId,
       at: new Date(l.at).toISOString(),
       role: l.role,
-      text: l.content.trim().slice(0, MAX_LINE_CHARS),
+      text: redact(l.content.trim()).slice(0, MAX_LINE_CHARS),
       day: row.day,
     }));
   if (!body.length) return;
