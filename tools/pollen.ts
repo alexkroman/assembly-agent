@@ -39,7 +39,7 @@ const PollenResponse = z.object({
 export default tool({
   description:
     "Today's pollen levels for grass, tree and weed pollen, and which plants are worst. " +
-    "Leave location out when they did not name a place, to use their home.",
+    "Leave location out when they did not name a place, to use where they are.",
   inputSchema: z.object({ location: locationField }),
   async execute({ location }, ctx) {
     const at = await locate(location, ctx);

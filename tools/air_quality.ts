@@ -33,7 +33,7 @@ const POLLUTANTS: Record<string, string> = {
 export default tool({
   description:
     "Current air quality: the AQI, its category, and the main pollutant. " +
-    "Leave location out when they did not name a place, to use their home.",
+    "Leave location out when they did not name a place, to use where they are.",
   inputSchema: z.object({ location: locationField }),
   async execute({ location }, ctx) {
     const at = await locate(location, ctx);
