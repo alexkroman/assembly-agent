@@ -3,13 +3,15 @@
 // disconnect() (never end(), so the next press resumes the same session); the first press
 // waits for the location answer; Space does the same except while typing or on a button;
 // inbox notices are played when off and handed to the live agent (POST /api/say) when
-// live; and the agent's `stop` tool cuts it off.
+// live; and the agent's `stop` tool cuts it off. A chime never overlaps the session
+// opening or closing (iOS reconfigures output then, and the chime clicks).
 
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { act, fireEvent, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { fakeNavigator, flush } from "./test-ui-browser.ts";
 import { called, ui } from "./test-ui-session.ts";
+import { START_CHIME_MS, STOP_SETTLE_MS } from "./ui/sounds.ts";
 import { useOrb } from "./ui/use-orb.ts";
 
 vi.mock(import("@alexkroman1/aai-ui"), async (original) => ({
@@ -47,6 +49,10 @@ beforeEach(() => {
   fakeNavigator("denied");
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("pressing the orb", () => {
   test("off, a press starts the session with the start chime, after silencing a notice", async () => {
     const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
@@ -58,6 +64,21 @@ describe("pressing the orb", () => {
     expect(called("toggle")).toBe(0);
   });
 
+  test("the session opens only once the start chime has finished", async () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+    let pressed: Promise<void> = Promise.resolve();
+    act(() => {
+      pressed = result.current.toggle();
+    });
+    await act(() => vi.advanceTimersByTimeAsync(START_CHIME_MS - 1));
+    expect(chimes).toEqual(["start"]);
+    expect(called("start")).toBe(0);
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    await act(() => pressed);
+    expect(called("start")).toBe(1);
+  });
+
   test("after the first time, a press resumes the same session rather than a new one", async () => {
     ui.session.update({ started: true });
     const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
@@ -66,11 +87,16 @@ describe("pressing the orb", () => {
     expect(called("start")).toBe(0);
   });
 
-  test("live, a press disconnects (never ends) with the stop chime", async () => {
+  test("live, a press disconnects (never ends), then the stop chime once output settles", async () => {
+    vi.useFakeTimers();
     ui.session.update({ started: true, running: true, state: "listening" });
     const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
     expect(result.current.live).toBe(true);
     await act(() => result.current.toggle());
+    expect(called("disconnect")).toBe(1);
+    await act(() => vi.advanceTimersByTimeAsync(STOP_SETTLE_MS - 1));
+    expect(chimes).toEqual([]);
+    await act(() => vi.advanceTimersByTimeAsync(1));
     expect(chimes).toEqual(["stop"]);
     expect(called("disconnect")).toBe(1);
     expect(called("end")).toBe(0);
@@ -125,7 +151,7 @@ describe("Space", () => {
     renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
     const notCancelled = fireEvent.keyDown(document.body, { code: "Space" });
     expect(notCancelled).toBe(false);
-    await act(flush);
+    await act(() => new Promise((r) => setTimeout(r, START_CHIME_MS + 10)));
     expect(called("start")).toBe(1);
   });
 
@@ -146,13 +172,16 @@ describe("Space", () => {
 });
 
 describe("the agent's stop tool", () => {
-  test("live: cuts the reply, plays the stop chime and goes quiet", () => {
+  test("live: cuts the reply, goes quiet, then plays the stop chime", async () => {
+    vi.useFakeTimers();
     ui.session.update({ started: true, running: true, state: "speaking" });
     renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
     act(() => ui.session.update({ customEvents: [{ id: 1, event: "stop", data: {} }] }));
     expect(ui.stopPlayback).toHaveBeenCalled();
     expect(called("cancel")).toBeGreaterThan(0);
     expect(called("disconnect")).toBeGreaterThan(0);
+    expect(chimes).toEqual([]);
+    await act(() => vi.advanceTimersByTimeAsync(STOP_SETTLE_MS));
     expect(chimes).toEqual(["stop"]);
   });
 

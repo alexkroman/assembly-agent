@@ -31,5 +31,31 @@ function play(audio: HTMLAudioElement | undefined): void {
   audio.play().catch(() => {});
 }
 
-export const playStart = () => play(start);
-export const playStop = () => play(stop);
+// Pinning the category isn't the whole story: opening the session still reconfigures iOS
+// output (its 24 kHz AudioContext moves the hardware off 48 kHz, and the echo-cancelled mic
+// switches to the voice-processing unit), and so does closing it. A chime playing across
+// either change clicks, so neither chime overlaps one: the start chime finishes before the
+// session opens, and the stop chime waits for the closed session's output to settle.
+//
+// Both waits are timers, not the media `ended` event: WebKit carries the press's user
+// gesture through a setTimeout of up to a second, which the AudioContext (start) and the
+// chime's own play() (stop) both still need on iOS.
+
+/** How long the start chime runs (orb-start.mp3 is 0.24 s), so the session opens after. */
+export const START_CHIME_MS = 250;
+/** How long iOS takes to reconfigure output after the session closes. */
+export const STOP_SETTLE_MS = 300;
+
+const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Play the start chime; resolves once it has finished, when the session may open. */
+export function playStart(): Promise<void> {
+  play(start);
+  return wait(START_CHIME_MS);
+}
+
+/** Play the stop chime once the just-closed session's output has settled. Call it AFTER
+ * disconnecting, from the press itself. */
+export function playStop(): Promise<void> {
+  return wait(STOP_SETTLE_MS).then(() => play(stop));
+}
