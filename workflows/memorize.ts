@@ -91,6 +91,9 @@ export async function memorizeFlow(input: MemorizeInput, ctx: WorkflowContext) {
 
 /** `at` (epoch ms) is absent from a transcript journaled before lines were saved. */
 type Message = { role: "user" | "assistant"; content: string; at?: number };
+
+/** A transcript role the note is written from; the transcript's own type is open-ended. */
+const isSpoken = (role: string): role is Message["role"] => role === "user" || role === "assistant";
 /** A session's turns past its watermark, and the note section an earlier run wrote. */
 type Turns = {
   startedAt: string;
@@ -112,9 +115,9 @@ async function newTurns({ clientId, sessionId }: MemorizeInput): Promise<Turns> 
   // A resumed session stays in the note of the day it started.
   const tz = (await readProfile(owned(env, clientId)).catch(() => undefined))?.timezone;
   const day = held?.day ?? dailyPath(startedAt, tz);
-  const messages = (session?.messages ?? [])
-    .filter((m) => (m.role === "user" || m.role === "assistant") && m.text.trim())
-    .map((m) => ({ role: m.role as Message["role"], content: m.text, at: m.at }));
+  const messages = (session?.messages ?? []).flatMap((m) =>
+    isSpoken(m.role) && m.text.trim() ? [{ role: m.role, content: m.text, at: m.at }] : [],
+  );
   const note = held ? (await readFile(owned(env, clientId), day))?.content : undefined;
   const soFar = note ? sessionSection(note, sessionId) : undefined;
   return {
