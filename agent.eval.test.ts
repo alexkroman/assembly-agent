@@ -21,15 +21,16 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, onTestFinished } fr
 import {
   AGENT_ENV,
   cleanup,
-  db,
   EVAL_CLIENT,
   EVAL_PHONE,
   finish,
   network,
   readFile,
   readProfile,
+  reset,
   seedFile,
   seedProfile,
+  settleOnFailure,
   todayNote,
 } from "./_eval-harness.ts";
 import { appJob, emailResult, remind, research } from "./shared.ts";
@@ -113,32 +114,10 @@ afterEach(() => {
 const said = () =>
   inbox.calls.filter((c) => c.clientId === EVAL_CLIENT).map((c) => JSON.stringify(c.notice));
 
-/** Delete this tenant's rows between cases that must start from nothing. */
-async function reset(...tables: string[]) {
-  for (const t of tables) await db(`/${t}?client_id=eq.${EVAL_CLIENT}`, { method: "DELETE" });
-}
-
 describeEval(
   agentDef,
   (evalTest) => {
-    // A body that throws skips its own finish() and reset(). The runtime then closes the
-    // engine WITHOUT settling (it drains only for `steps` suites), so the case's runs —
-    // the memorize run remember starts — keep writing this tenant's rows into the next
-    // case. On a failure, settle them and wipe the rows here; every case seeds its own.
-    const test: typeof evalTest = (name, body, options) =>
-      evalTest(
-        name,
-        async (ctx) => {
-          try {
-            await body(ctx);
-          } catch (err) {
-            await finish(ctx.session, ctx.workflows).catch(() => undefined);
-            await cleanup();
-            throw err;
-          }
-        },
-        options,
-      );
+    const test = settleOnFailure(evalTest);
 
     // --- Builtins, on the real services ---------------------------------------------------
 

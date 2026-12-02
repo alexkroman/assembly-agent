@@ -116,6 +116,11 @@ export async function cleanup(): Promise<void> {
   }
 }
 
+/** Delete this tenant's rows between cases that must start from nothing. */
+export async function reset(...tables: string[]): Promise<void> {
+  for (const t of tables) await db(`/${t}?${mine}`, { method: "DELETE" });
+}
+
 /** A fictional number (555-01xx is reserved for fiction). */
 export const EVAL_PHONE = "+15035550142";
 
@@ -200,6 +205,33 @@ export function network({ openWeb = false }: { openWeb?: boolean } = {}) {
 export async function finish(session: EvalSession, workflows: EvalWorkflows | undefined) {
   await session.close();
   return (await workflows?.settleAll({ timeoutMs: 240_000 })) ?? [];
+}
+
+type CaseContext = { readonly session: EvalSession; readonly workflows?: EvalWorkflows };
+type CaseFn<C, O> = (name: string, body: (ctx: C) => Promise<void>, options?: O) => void;
+
+/**
+ * describeEval's `test`, made safe to fail. A body that throws skips its own finish()
+ * and reset(), and the runtime then closes the engine WITHOUT settling (it drains only
+ * for `steps` suites), so the case's runs — the memorize run remember starts — keep
+ * writing this tenant's rows into the next case. On a failure, settle them and wipe the
+ * rows here; every case seeds its own.
+ */
+export function settleOnFailure<C extends CaseContext, O>(evalTest: CaseFn<C, O>): CaseFn<C, O> {
+  return (name, body, options) =>
+    evalTest(
+      name,
+      async (ctx) => {
+        try {
+          await body(ctx);
+        } catch (err) {
+          await finish(ctx.session, ctx.workflows).catch(() => undefined);
+          await cleanup();
+          throw err;
+        }
+      },
+      options,
+    );
 }
 
 /** Today's daily note path, as the agent names it. */
