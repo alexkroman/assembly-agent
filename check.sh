@@ -121,10 +121,13 @@ hadolint() {
   bin="$HADOLINT_CACHE/hadolint-$HADOLINT_VERSION-$platform"
   if [ ! -x "$bin" ]; then
     mkdir -p "$HADOLINT_CACHE"
-    curl -fsSL -o "$bin.part" \
-      "https://github.com/hadolint/hadolint/releases/download/$HADOLINT_VERSION/hadolint-$platform"
-    chmod +x "$bin.part"
-    mv "$bin.part" "$bin"
+    if ! curl -fsSL -o "$bin.part" \
+      "https://github.com/hadolint/hadolint/releases/download/$HADOLINT_VERSION/hadolint-$platform"; then
+      rm -f "$bin.part"
+      echo "hadolint: download of $HADOLINT_VERSION for $platform failed" >&2
+      return 1
+    fi
+    chmod +x "$bin.part" && mv "$bin.part" "$bin" || return 1
   fi
   if command -v sha256sum > /dev/null; then
     got=$(sha256sum "$bin" | cut -d' ' -f1)
