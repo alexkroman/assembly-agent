@@ -38,7 +38,7 @@ before the AssemblyAI Connected App exists. It refuses to start unless bound to
 
 ## Deploy (Fly.io)
 
-Live at <https://assembly-agent.fly.dev>: ONE always-on machine (`fly.toml`), because the
+Live at <https://heyblurt.fly.dev>: ONE always-on machine (`fly.toml`), because the
 voice sessions, the inbox socket that plays reminders and the reminder timers all live
 in that process (durable in Postgres via `DATABASE_URL`). Serverless hosts freeze idle
 instances and cap WebSocket lifetimes, which breaks exactly those.
@@ -49,7 +49,7 @@ fly logs                            # what the server prints
 fly secrets set NAME=value          # every name in .env.example; restarts the machine
 ```
 
-Secrets are set from `.env` (plus `PUBLIC_URL=https://assembly-agent.fly.dev` and a
+Secrets are set from `.env` (plus `PUBLIC_URL=https://heyblurt.fly.dev` and a
 production `SESSION_SECRET`); `ALLOW_DEV_LOGIN` is never set there. Schema changes:
 `supabase db push --remote` (`supabase/migrations/`).
 
