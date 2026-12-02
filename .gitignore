@@ -41,3 +41,6 @@ supabase/.branches/
 
 # tool worktrees (e.g. a security review checkout)
 .claude/worktrees/
+
+# coverage reports
+coverage/

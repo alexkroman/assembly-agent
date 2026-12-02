@@ -47,7 +47,7 @@ function world(row: Record<string, unknown>, answers: ("accept" | "timeout" | 50
 
 test("claims the call before dialling, dials once, and keeps the sid", async () => {
   const { db, dials, call } = world(approved(), ["accept"]);
-  expect(await placeCall("call_1")).toEqual({ sid: "CA1" });
+  expect(await placeCall("call_1", "u_me")).toEqual({ sid: "CA1" });
   expect(dials).toHaveLength(1);
   expect(call()).toMatchObject({ status: "dialing", twilio_sid: "CA1" });
   // The claim is a conditional update, made before Twilio was asked.
@@ -59,29 +59,29 @@ test("claims the call before dialling, dials once, and keeps the sid", async () 
 
 test("Twilio never answered: not redialled, and said plainly", async () => {
   const { dials, call } = world(approved(), ["timeout", "accept"]);
-  expect(await placeCall("call_1")).toEqual({ failed: UNCONFIRMED_DIAL });
+  expect(await placeCall("call_1", "u_me")).toEqual({ failed: UNCONFIRMED_DIAL });
   expect(call()).toMatchObject({ status: "failed" });
   // Whatever runs it again (a step retry, a second run) never dials.
-  await placeCall("call_1");
+  await placeCall("call_1", "u_me");
   expect(dials).toHaveLength(1);
 });
 
 test("Twilio refused (503): the claim is given back, so the retry dials", async () => {
   const { dials, call } = world(approved(), [503, "accept"]);
-  await expect(placeCall("call_1")).rejects.toThrow();
+  await expect(placeCall("call_1", "u_me")).rejects.toThrow();
   expect(call()).toMatchObject({ status: "approved", twilio_sid: null });
-  expect(await placeCall("call_1")).toEqual({ sid: "CA2" });
+  expect(await placeCall("call_1", "u_me")).toEqual({ sid: "CA2" });
   expect(dials).toHaveLength(2);
 });
 
 test("a retry of a call already dialled answers with its sid and does not dial", async () => {
   const { dials } = world(approved({ status: "dialing", twilio_sid: "CA9" }), []);
-  expect(await placeCall("call_1")).toEqual({ sid: "CA9" });
+  expect(await placeCall("call_1", "u_me")).toEqual({ sid: "CA9" });
   expect(dials).toHaveLength(0);
 });
 
 test("claimed but never confirmed (a crash mid-dial): not dialled again", async () => {
   const { dials } = world(approved({ status: "dialing" }), []);
-  expect(await placeCall("call_1")).toEqual({ failed: UNCONFIRMED_DIAL });
+  expect(await placeCall("call_1", "u_me")).toEqual({ failed: UNCONFIRMED_DIAL });
   expect(dials).toHaveLength(0);
 });

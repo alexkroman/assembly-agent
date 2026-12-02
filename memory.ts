@@ -136,6 +136,15 @@ export async function readFile(ctx: Owned, path: string): Promise<MemoryFile | u
   return isCoreFile(path) ? { path, content: DEFAULT_CONTENT[path], updated_at: null } : undefined;
 }
 
+/** A root file's text: its default when nobody has written it. */
+export async function readCoreFile(ctx: Owned, path: CoreFile): Promise<string> {
+  const [row] = await rest<{ content: string }[]>(
+    ctx,
+    `/memory_files?${mine(ctx)}&path=eq.${enc(path)}&select=content`,
+  );
+  return row?.content ?? DEFAULT_CONTENT[path];
+}
+
 /** Several files at once, for the session start: path → content (defaults for root files). */
 export async function readFiles(
   ctx: Owned,
@@ -165,11 +174,18 @@ export class MemoryPathError extends Error {}
 export class MemoryFullError extends Error {
   readonly path: string;
   readonly limit: number;
-  readonly current: string | undefined;
-  constructor(path: string, limit: number, current?: string) {
+  constructor(path: string, limit: number) {
     super(`${path} is full (${limit} characters)`);
     this.path = path;
     this.limit = limit;
+  }
+}
+
+/** appendLine's MemoryFullError: with the file as it is, to make room in. */
+export class AppendFullError extends MemoryFullError {
+  readonly current: string;
+  constructor(path: string, limit: number, current: string) {
+    super(path, limit);
     this.current = current;
   }
 }
@@ -187,13 +203,13 @@ export async function writeFile(ctx: Owned, path: string, content: string): Prom
 
 /**
  * Add a line to the end of a file (its default first, for a root file not yet written).
- * When it won't fit, throws MemoryFullError carrying the file as it is.
+ * When it won't fit, throws AppendFullError carrying the file as it is.
  */
 export async function appendLine(ctx: Owned, path: string, line: string): Promise<string> {
   const current = (await readFile(ctx, path))?.content ?? "";
   const next = `${current.replace(/\s*$/, "")}\n${line.trim()}\n`;
   if (next.trimEnd().length > maxChars(path)) {
-    throw new MemoryFullError(path, maxChars(path), current);
+    throw new AppendFullError(path, maxChars(path), current);
   }
   await writeFile(ctx, path, next);
   return next;

@@ -14,13 +14,15 @@ const SEP = " · ";
 export function reminderLabel(text: string, dueAt: number, tz?: string, every?: string): string {
   const time = spokenTime(clockTimeIn(new Date(dueAt), tz));
   if (every) return `${text}${SEP}${every} at ${time}`;
-  const [y, m, d] = civilDateIn(new Date(dueAt), tz).split("-").map(Number);
-  const day = new Date(Date.UTC(y ?? 1970, (m ?? 1) - 1, d ?? 1)).toLocaleDateString("en-US", {
-    timeZone: "UTC",
-    weekday: "short",
-    month: "short",
-    day: "numeric",
-  });
+  const day = new Date(`${civilDateIn(new Date(dueAt), tz)}T00:00:00Z`).toLocaleDateString(
+    "en-US",
+    {
+      timeZone: "UTC",
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+    },
+  );
   return `${text}${SEP}${day} at ${time}`;
 }
 

@@ -28,6 +28,9 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   const [current, setCurrent] = useState<string>("MEMORY.md");
   const [buffers, setBuffers] = useState<Record<string, Buffer>>({});
   const [loadError, setLoadError] = useState<string>();
+  // Held here, not in the file's pane: a delete replaces that pane (it opens MEMORY.md),
+  // and what happened must still be said.
+  const { value: status, flash } = useFlash<string>();
 
   // Load a file the first time it is opened, and re-read it on every poll of the list
   // whose updated_at moved: the agent writes these during and after conversations.
@@ -85,9 +88,24 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   const remove = useCallback(
     async (path: string) => {
       await routeFetch("DELETE", `/memory/file?path=${encodeURIComponent(path)}`);
-      setBuffers(({ [path]: _gone, ...rest }) => rest);
+      if (path.includes("/")) {
+        // A daily note or routine is gone: show MEMORY.md in its place.
+        setBuffers(({ [path]: _gone, ...rest }) => rest);
+        setCurrent("MEMORY.md");
+      } else {
+        // A root file is back to its default. Read that now rather than wait for the load
+        // effect: it runs when the file's updated_at moves, and a file that was already
+        // its default (never written) stays at null, so it never would.
+        const file = await routeFetch<MemoryFile>(
+          "GET",
+          `/memory/file?path=${encodeURIComponent(path)}`,
+        );
+        setBuffers((all) => ({
+          ...all,
+          [path]: { base: file.content, draft: file.content, conflict: false },
+        }));
+      }
       listing.reload();
-      if (path.includes("/")) setCurrent("MEMORY.md");
     },
     [listing],
   );
@@ -130,6 +148,8 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
             key={current}
             path={current}
             buffer={buffers[current]}
+            status={status}
+            flash={flash}
             onEdit={edit}
             onSave={save}
             onDelete={remove}
@@ -204,19 +224,22 @@ function FileNav({
 function FileBuffer({
   path,
   buffer,
+  status,
+  flash,
   onEdit,
   onSave,
   onDelete,
 }: {
   path: string;
   buffer: Buffer;
+  status: string | null;
+  flash: (message: string) => void;
   onEdit: (path: string, value: string) => void;
   onSave: (path: string, content: string) => Promise<void>;
   onDelete: (path: string) => Promise<void>;
 }): ReactNode {
   const { draft, base, conflict } = buffer;
   const dirty = draft !== base;
-  const { value: status, flash } = useFlash<string>();
   // A daily note or a routine is deleted; a root file goes back to its default.
   const daily = path.includes("/");
 
@@ -225,7 +248,7 @@ function FileBuffer({
       await onSave(path, draft);
       flash("saved");
     } catch (err) {
-      flash(errorMessage(err) || "save failed");
+      flash(errorMessage(err));
     }
   };
   const reset = async () => {
@@ -233,9 +256,9 @@ function FileBuffer({
     if (!confirm(what)) return;
     try {
       await onDelete(path);
-      flash(daily ? "deleted" : "reset");
+      flash(daily ? `deleted ${path}` : "reset");
     } catch (err) {
-      flash(errorMessage(err) || "failed");
+      flash(errorMessage(err));
     }
   };
 

@@ -23,10 +23,10 @@ function occurrences(hay: string, needle: string): number[] {
 function locate(content: string, old: string): { at: number } | { error: string } {
   if (!old.trim()) return { error: "old is empty: quote the text to change, word for word." };
   const at = occurrences(content, old);
-  if (at.length === 1) return { at: at[0] ?? 0 };
-  return at.length === 0
-    ? { error: `"${old}" isn't in the file: quote it word for word.` }
-    : { error: `"${old}" is in the file ${at.length} times: quote more of the line.` };
+  const [first] = at;
+  if (first === undefined) return { error: `"${old}" isn't in the file: quote it word for word.` };
+  if (at.length === 1) return { at: first };
+  return { error: `"${old}" is in the file ${at.length} times: quote more of the line.` };
 }
 
 /** A line to add, as a bullet unless it is already Markdown structure. */

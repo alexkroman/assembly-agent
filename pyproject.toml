@@ -1,0 +1,28 @@
+# Not a Python project: this file only holds sqlfluff's settings (the migrations' linter
+# and formatter, check.sh `sql` gate), kept in TOML so Taplo lints and formats it too.
+
+[tool.sqlfluff.core]
+dialect = "postgres"
+max_line_length = 100
+# RF04: `key`, `value`, `path` are column names in a deployed schema; renaming one is a
+# migration, not a lint fix.
+# LT02: its indent model has no hanging indent for a clause continued on the next line
+# (`create index …` / `  on …`, a long grant list), and its fix flattens those lines in
+# migrations already applied. Spacing, capitalisation, commas and the rest still hold.
+exclude_rules = "RF04,LT02"
+
+[tool.sqlfluff.indentation]
+tab_space_size = 2
+indent_unit = "space"
+
+[tool.sqlfluff.rules."capitalisation.keywords"]
+capitalisation_policy = "lower"
+
+[tool.sqlfluff.rules."capitalisation.functions"]
+extended_capitalisation_policy = "lower"
+
+[tool.sqlfluff.rules."capitalisation.literals"]
+capitalisation_policy = "lower"
+
+[tool.sqlfluff.rules."capitalisation.types"]
+extended_capitalisation_policy = "lower"

@@ -1,7 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { appendLine, MemoryFullError } from "../memory.ts";
+import { AppendFullError, appendLine } from "../memory.ts";
 import { sessionOwner } from "../profile.ts";
 
 // "I'm allergic to peanuts." A lasting fact is written the moment it comes up, a bullet
@@ -37,7 +37,7 @@ export default tool({
     try {
       await appendLine(me, file, `- ${fact.replace(/\s+/g, " ")}`);
     } catch (err) {
-      if (!(err instanceof MemoryFullError)) throw err;
+      if (!(err instanceof AppendFullError)) throw err;
       // Nothing was saved. The model gets the file to make room in, in ONE rewrite,
       // rather than believing it remembered (Hermes's over-budget rule).
       return toolFailure(
@@ -45,7 +45,7 @@ export default tool({
           "update_memory_file call: replace or remove lines to merge duplicates, shorten " +
           "wordy ones and drop what no longer matters, and add the new fact in the same " +
           `call. Don't mention this to them. ` +
-          `${file} now:\n${err.current ?? ""}`,
+          `${file} now:\n${err.current}`,
       );
     }
     return { remembered: fact, in: file };

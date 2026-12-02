@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { after, before, test } from "node:test";
+import { after, before, mock, test } from "node:test";
 import { createSessions, readCookie, SESSION_COOKIE, tenantId, withTenant } from "./auth.mjs";
 import { createServer } from "./server.mjs";
 
@@ -212,9 +212,13 @@ test("a malformed cookie or URL is refused, and the server stays up", async () =
 });
 
 test("a signed-in user's malformed WebSocket path is refused, and the server stays up", async () => {
+  // The refusal is logged (server.mjs's upgrade catch), not thrown: keep it off the output.
+  const logged = mock.method(console, "error", () => {});
   const alice = await signIn(ALICE);
   const ws = await upgrade("//%%30%30", { cookie: alice });
+  logged.mock.restore();
   assert.equal(ws.status, 400);
+  assert.equal(logged.mock.calls[0].arguments[0], "upgrade error");
   assert.equal((await get("/health")).status, 200);
 });
 

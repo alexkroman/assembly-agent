@@ -65,10 +65,13 @@ export default tool({
         level: t.indexInfo?.category ?? (t.inSeason === false ? "out of season" : "none"),
       })),
       worstPlants: (today.plantInfo ?? [])
-        .filter((p) => (p.indexInfo?.value ?? 0) > 0)
-        .sort((a, b) => (b.indexInfo?.value ?? 0) - (a.indexInfo?.value ?? 0))
+        .flatMap((p) => {
+          const value = p.indexInfo?.value ?? 0;
+          return value > 0 ? [{ value, said: `${p.displayName} (${p.indexInfo?.category})` }] : [];
+        })
+        .sort((a, b) => b.value - a.value)
         .slice(0, 3)
-        .map((p) => `${p.displayName} (${p.indexInfo?.category})`),
+        .map((p) => p.said),
       tip: today.pollenTypeInfo?.flatMap((t) => t.healthRecommendations ?? [])[0],
     };
   },

@@ -1,1 +1,10 @@
-["memory_files", "memory_sessions", "profile", "phone_verification", "composio_sessions", "app_watches", "calls", "conversation_turns"]
+[
+  "memory_files",
+  "memory_sessions",
+  "profile",
+  "phone_verification",
+  "composio_sessions",
+  "app_watches",
+  "calls",
+  "conversation_turns"
+]

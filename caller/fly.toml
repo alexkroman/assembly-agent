@@ -16,16 +16,16 @@ primary_region = "ord"
   auto_start_machines = true
   min_machines_running = 1
 
-[[http_service.checks]]
-  grace_period = "20s"
-  interval = "30s"
-  method = "GET"
-  path = "/health"
-  timeout = "5s"
+  [[http_service.checks]]
+    grace_period = "20s"
+    interval = "30s"
+    method = "GET"
+    path = "/health"
+    timeout = "5s"
 
 [[vm]]
   size = "shared-cpu-1x"
   memory = "1gb"
 
-kill_signal = "SIGTERM"
-kill_timeout = "30s"
+  kill_signal = "SIGTERM"
+  kill_timeout = "30s"
