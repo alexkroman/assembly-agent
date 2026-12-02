@@ -180,7 +180,6 @@ main() {
   printf '%s✓ all green%s\n' "$green$bold" "$off"
 }
 
-# One line, read before main runs: `--fix` reformats this file mid-run, and bash would
-# otherwise read the rest of it at the old offset.
-main
-exit
+# One line, read whole before main runs: `--fix` reformats this file mid-run, and bash
+# would otherwise read on at the old offset. (`&&`, not `;`: shfmt keeps it one line.)
+main && exit

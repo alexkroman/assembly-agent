@@ -368,9 +368,12 @@ export function checkDone(answer: string, seen: readonly string[]): string {
   // Proven, with nothing else said: still never the id itself, which would be read aloud.
   if (done && done.length >= 4 && seen.some((r) => r.includes(done))) return body || PROVEN_DONE;
   const notDone = last.match(/^NOT DONE:\s*(.*)$/i)?.[1]?.trim();
-  if (notDone !== undefined) return `${body}\nIt wasn't done: ${notDone || "no reason given"}.`;
-  return `${done ? body : answer.trim()}\n${UNVERIFIED_CHANGE}`;
+  if (notDone !== undefined) return lines(body, `It wasn't done: ${notDone || "no reason given"}.`);
+  return lines(done ? body : answer.trim(), UNVERIFIED_CHANGE);
 }
+
+/** The non-empty parts, one per line: an answer that was only its closing line adds none. */
+const lines = (...parts: string[]) => parts.filter(Boolean).join("\n");
 
 const SPOKEN_ANSWER_SYSTEM =
   "Say a finished task's answer out loud from a home speaker. This is the only way it " +

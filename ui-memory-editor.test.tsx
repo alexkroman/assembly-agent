@@ -181,6 +181,10 @@ describe("editing and saving", () => {
     expect(nav().getByText(/MEMORY\.md •/)).toBeTruthy();
     await userEvent.click(save);
     expect(await screen.findByText("saved")).toBeTruthy();
+    // Said about MEMORY.md only: another file opened straight after doesn't show it.
+    await userEvent.click(nav().getByText("USER.md"));
+    await vi.waitFor(() => expect(text()).toBe("Name: Ana"));
+    expect(screen.queryByText("saved")).toBeNull();
     expect(net.to(`${API}/memory/file`).find((h) => h.method === "PUT")?.json).toEqual({
       path: "MEMORY.md",
       content: "Likes tea\nAnd biscuits",
@@ -325,6 +329,23 @@ describe("reset and delete", () => {
     await vi.waitFor(() => expect(nav().queryByText("2026-11-30.md")).toBeNull());
     // Said on the MEMORY.md pane that replaced it.
     expect(await screen.findByText("deleted memory/2026-11-30.md")).toBeTruthy();
+  });
+
+  test("a reset whose default can't be read leaves no old text to save back", async () => {
+    let deleted = false;
+    await open({
+      files: files(),
+      answer: (req) => {
+        if (req.method === "DELETE") deleted = true;
+        const reread = deleted && req.method === "GET" && req.pathname === "/api/memory/file";
+        return reread ? { status: 503, body: { error: "unavailable" } } : undefined;
+      },
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(await screen.findByText("unavailable")).toBeTruthy();
+    // The pane holding "Likes tea" is gone, and with it any Save of it.
+    expect(document.querySelector(".cm-editor")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
   });
 
   test("declining the confirm deletes nothing", async () => {

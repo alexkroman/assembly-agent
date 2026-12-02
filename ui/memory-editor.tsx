@@ -28,9 +28,9 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   const [current, setCurrent] = useState<string>("MEMORY.md");
   const [buffers, setBuffers] = useState<Record<string, Buffer>>({});
   const [loadError, setLoadError] = useState<string>();
-  // Held here, not in the file's pane: a delete replaces that pane (it opens MEMORY.md),
-  // and what happened must still be said.
-  const { value: status, flash } = useFlash<string>();
+  // Held here, not in the file's pane, and addressed to a file: a delete replaces its pane
+  // (MEMORY.md opens), and what happened is said there, never on whichever file is next.
+  const { value: status, flash } = useFlash<{ path: string; text: string }>();
 
   // Load a file the first time it is opened, and re-read it on every poll of the list
   // whose updated_at moved: the agent writes these during and after conversations.
@@ -88,14 +88,20 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   const remove = useCallback(
     async (path: string) => {
       await routeFetch("DELETE", `/memory/file?path=${encodeURIComponent(path)}`);
+      // Gone on the server, so gone here first: nothing below can leave the old text open,
+      // where a Save would write it back.
+      setBuffers(({ [path]: _gone, ...rest }) => rest);
+      listing.reload();
       if (path.includes("/")) {
-        // A daily note or routine is gone: show MEMORY.md in its place.
-        setBuffers(({ [path]: _gone, ...rest }) => rest);
+        // A daily note or routine: MEMORY.md opens in its place, and says what happened.
         setCurrent("MEMORY.md");
-      } else {
-        // A root file is back to its default. Read that now rather than wait for the load
-        // effect: it runs when the file's updated_at moves, and a file that was already
-        // its default (never written) stays at null, so it never would.
+        flash({ path: "MEMORY.md", text: `deleted ${path}` });
+        return;
+      }
+      // A root file is back to its default. Read that now rather than wait for the load
+      // effect: it runs when the file's updated_at moves, and a file that was already its
+      // default (never written) stays at null, so it never would.
+      try {
         const file = await routeFetch<MemoryFile>(
           "GET",
           `/memory/file?path=${encodeURIComponent(path)}`,
@@ -104,10 +110,13 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
           ...all,
           [path]: { base: file.content, draft: file.content, conflict: false },
         }));
+        flash({ path, text: "reset" });
+      } catch (err) {
+        // Shown where the file would be, as the load effect shows its own failures.
+        setLoadError(errorMessage(err));
       }
-      listing.reload();
     },
-    [listing],
+    [listing, flash],
   );
 
   const paths = listing.data?.files.map((f) => f.path) ?? [];
@@ -148,8 +157,8 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
             key={current}
             path={current}
             buffer={buffers[current]}
-            status={status}
-            flash={flash}
+            status={status?.path === current ? status.text : null}
+            flash={(text) => flash({ path: current, text })}
             onEdit={edit}
             onSave={save}
             onDelete={remove}
@@ -255,8 +264,8 @@ function FileBuffer({
     const what = daily ? `Delete ${path}?` : `Reset ${path} to its default?`;
     if (!confirm(what)) return;
     try {
+      // What happened is said by the editor (MemoryEditor's remove), on the file it shows.
       await onDelete(path);
-      flash(daily ? `deleted ${path}` : "reset");
     } catch (err) {
       flash(errorMessage(err));
     }

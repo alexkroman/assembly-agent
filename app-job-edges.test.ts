@@ -267,6 +267,9 @@ describe("the whole run, with its own steps", () => {
 describe("the DONE check and the tool wrappers, at their edges", () => {
   test("a DONE line alone, proven, is said as done, never as its id; NOT DONE with no reason says so", () => {
     expect(checkDone("DONE: msg_12345", ['{"id":"msg_12345"}'])).toBe(PROVEN_DONE);
+    // Only the closing line: nothing before what's said, not a blank line.
+    expect(checkDone("NOT DONE: app refused", [])).toBe("It wasn't done: app refused.");
+    expect(checkDone("DONE: abcd", [])).toBe(UNVERIFIED_CHANGE);
     expect(checkDone("Tried.\nNOT DONE:", [])).toBe("Tried.\nIt wasn't done: no reason given.");
     // Too short an id proves nothing, even when it is in what the app said.
     expect(checkDone("Posted.\nDONE: ok", ['{"ok":true}'])).toBe(`Posted.\n${UNVERIFIED_CHANGE}`);
