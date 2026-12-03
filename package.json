@@ -56,5 +56,11 @@
     "typescript": "^7.0.2",
     "vite": "^8.3.1",
     "vitest": "^5.0.1"
+  },
+  "allowScripts": {
+    "fsevents": false
+  },
+  "overrides": {
+    "global-agent": "^4.1.8"
   }
 }

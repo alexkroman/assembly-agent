@@ -74,11 +74,9 @@ describe("the calling agent", () => {
     expectDeployable(agentDef);
     expect(agentDef.telephony).toEqual(["twilio"]);
     expect(deployedDef.builtinTools ?? []).toEqual([]);
-    expect(Object.keys(deployedDef.tools ?? {}).sort()).toEqual([
-      "ask_owner",
-      "hang_up",
-      "report_outcome",
-    ]);
+    expect(new Set(Object.keys(deployedDef.tools ?? {}))).toEqual(
+      new Set(["ask_owner", "hang_up", "report_outcome"]),
+    );
     // Every tool the prompt names is one it has.
     for (const name of String(deployedDef.systemPrompt).match(/\b[a-z]+_[a-z_]+\b/g) ?? [])
       expect(Object.keys(deployedDef.tools ?? {}), name).toContain(name);

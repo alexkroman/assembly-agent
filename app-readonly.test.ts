@@ -66,7 +66,7 @@ const run = (def: unknown, args: unknown) =>
   (def as { execute: (a: unknown, c: unknown) => unknown }).execute(args, {});
 
 test("an unconfirmed job has no workbench and no unknown tools", () => {
-  expect(Object.keys(apps.readOnlyTools(ctx, all)).sort()).toEqual([EXECUTE, SEARCH].sort());
+  expect(new Set(Object.keys(apps.readOnlyTools(ctx, all)))).toEqual(new Set([EXECUTE, SEARCH]));
 });
 
 test("every action in an execute call must be a read, however it is cased", async () => {

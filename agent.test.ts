@@ -76,40 +76,42 @@ describe("the agent", () => {
   });
 
   test("the custom tools are exactly tools/, and none shadows a declared builtin", () => {
-    const tools = Object.keys(deployedDef.tools ?? {}).sort();
-    expect(tools).toEqual([
-      "air_quality",
-      "alert_me",
-      "app_task",
-      "call_status",
-      "cancel_reminders",
-      "confirm_phone",
-      "create_artifact",
-      "datetime",
-      "deep_research",
-      "delete_artifact",
-      "edit_artifact",
-      "email_me",
-      "forget",
-      "list_artifacts",
-      "list_reminders",
-      "place_call",
-      "place_details",
-      "pollen",
-      "prepare_call",
-      "read_memory_file",
-      "remember",
-      "remind_me",
-      "search_memory",
-      "search_news",
-      "search_web",
-      "stop",
-      "text_me",
-      "travel_time",
-      "update_call",
-      "update_memory_file",
-      "update_profile",
-    ]);
+    const tools = Object.keys(deployedDef.tools ?? {});
+    expect(new Set(tools)).toEqual(
+      new Set([
+        "air_quality",
+        "alert_me",
+        "app_task",
+        "call_status",
+        "cancel_reminders",
+        "confirm_phone",
+        "create_artifact",
+        "datetime",
+        "deep_research",
+        "delete_artifact",
+        "edit_artifact",
+        "email_me",
+        "forget",
+        "list_artifacts",
+        "list_reminders",
+        "place_call",
+        "place_details",
+        "pollen",
+        "prepare_call",
+        "read_memory_file",
+        "remember",
+        "remind_me",
+        "search_memory",
+        "search_news",
+        "search_web",
+        "stop",
+        "text_me",
+        "travel_time",
+        "update_call",
+        "update_memory_file",
+        "update_profile",
+      ]),
+    );
     const builtins = new Set<string>(deployedDef.builtinTools ?? []);
     expect(tools.filter((t) => builtins.has(t))).toEqual([]);
   });
@@ -179,29 +181,31 @@ describe("the agent", () => {
       artifact,
     };
     const workflows: Record<string, unknown> = agentDef.workflows ?? {};
-    expect(Object.keys(workflows).sort()).toEqual(Object.keys(shared).sort());
+    expect(new Set(Object.keys(workflows))).toEqual(new Set(Object.keys(shared)));
     for (const [name, wf] of Object.entries(shared)) expect(workflows[name], name).toBe(wf);
   });
 
   test("the page's API is exactly these routes", () => {
-    expect(Object.keys(agentDef.routes ?? {}).sort()).toEqual([
-      "DELETE /apps/:app",
-      "DELETE /memory/file",
-      "DELETE /tasks/:runId",
-      "DELETE /watches/:id",
-      "GET /apps",
-      "GET /memory",
-      "GET /memory/file",
-      "GET /profile",
-      "GET /sessions",
-      "GET /tasks",
-      "GET /watches",
-      "POST /announce",
-      "POST /apps/:app/connect",
-      "POST /composio/webhook",
-      "PUT /memory/file",
-      "PUT /profile",
-    ]);
+    expect(new Set(Object.keys(agentDef.routes ?? {}))).toEqual(
+      new Set([
+        "DELETE /apps/:app",
+        "DELETE /memory/file",
+        "DELETE /tasks/:runId",
+        "DELETE /watches/:id",
+        "GET /apps",
+        "GET /memory",
+        "GET /memory/file",
+        "GET /profile",
+        "GET /sessions",
+        "GET /tasks",
+        "GET /watches",
+        "POST /announce",
+        "POST /apps/:app/connect",
+        "POST /composio/webhook",
+        "PUT /memory/file",
+        "PUT /profile",
+      ]),
+    );
   });
 
   test("a deploy refuses to start without Supabase or the tools' keys", () => {
