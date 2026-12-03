@@ -13,6 +13,7 @@ import {
   toolResultIn,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { afterAll, beforeEach, expect, onTestFinished } from "vitest";
+import { announceCases } from "./_eval-announce.ts";
 import {
   AGENT_ENV,
   cleanup,
@@ -126,6 +127,10 @@ describeEval(
     );
 
     placesAndWebCases(test);
+
+    // --- Background news, told by the agent (notices.ts) ---------------------------------
+
+    announceCases(test);
 
     test(
       "arithmetic: calculate",
