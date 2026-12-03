@@ -16,6 +16,7 @@ import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { MIN_APP_SEARCH } from "./app-search.ts";
 import { apps } from "./apps.ts";
+import { deleteArtifact, listArtifacts } from "./artifacts.ts";
 import { geocode } from "./google.ts";
 import {
   deleteFile,
@@ -237,6 +238,20 @@ export const routes: Record<string, RouteHandler> = {
   // GET /tasks answers { runs } oldest first; DELETE /tasks/:runId cancels one, 404 unless
   // it is keyed by this ?client= (every run a tool starts for a speaker is).
   ...clientRunsRoutes(RUNNING),
+
+  // --- Artifacts: what the assistant built for them (artifacts.ts) -----------------------
+  // Listed here without content; each file is opened at /artifacts/<slug>.<ext>, which
+  // server.mjs serves to its owner under a sandboxing CSP (it is model-written).
+  "GET /artifacts": route({
+    requireClient: true,
+    handler: async (req, ctx) => ({ artifacts: await listArtifacts(owned(ctx, req.clientId)) }),
+  }),
+  "DELETE /artifacts/:slug": route({
+    requireClient: true,
+    handler: async (req, ctx) => ({
+      deleted: await deleteArtifact(owned(ctx, req.clientId), req.params.slug ?? ""),
+    }),
+  }),
 
   // --- Apps: the accounts this speaker acts on (apps.ts, Composio) -----------------------
   // Connected ones, or the catalog matching ?search=.

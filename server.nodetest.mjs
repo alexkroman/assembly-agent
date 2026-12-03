@@ -204,6 +204,12 @@ test("app logos are proxied for signed-in users only, and only by slug", async (
   assert.equal((await get("/app-logo/Bad.Slug", { cookie: alice })).status, 400);
 });
 
+test("with no Supabase configured, an artifact is a 404, not a crash", async () => {
+  const alice = await signIn(ALICE);
+  const res = await get("/artifacts/trip-planner.html", { cookie: alice });
+  assert.equal(res.status, 404);
+});
+
 test("the SDK's workflow API is closed, even to a signed-in user", async () => {
   const alice = await signIn(ALICE);
   for (const path of [

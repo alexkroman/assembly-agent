@@ -1,5 +1,6 @@
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { AppsSheet } from "./apps.tsx";
+import { ArtifactsSheet } from "./artifacts.tsx";
 import { type OrbState, useOrb } from "./use-orb.ts";
 
 // CodeMirror is most of the page's weight; only the editor needs it.
@@ -14,12 +15,12 @@ const LABEL: Record<OrbState, string> = {
   error: "Couldn't reach the agent, press to try again",
 };
 
-type Sheet = "apps" | "memory" | null;
+type Sheet = "apps" | "memory" | "artifacts" | null;
+const SHEETS: readonly Sheet[] = ["apps", "memory", "artifacts"];
 
-const readSheet = (): Sheet =>
-  location.hash === "#apps" ? "apps" : location.hash === "#memory" ? "memory" : null;
+const readSheet = (): Sheet => SHEETS.find((s) => location.hash === `#${s}`) ?? null;
 
-/** Which sheet is open: #apps or #memory in the address, so each can be linked to. */
+/** Which sheet is open: #apps, #memory or #artifacts in the address, so each can be linked to. */
 function useSheet() {
   const [open, setOpen] = useState<Sheet>(readSheet);
   useEffect(() => {
@@ -51,6 +52,14 @@ export function Orb(): ReactNode {
           className={corner}
         >
           <MemoryIcon />
+        </a>
+        <a
+          href="#artifacts"
+          aria-label="Artifacts: pages, documents and files made for you"
+          title="Artifacts"
+          className={corner}
+        >
+          <ArtifactsIcon />
         </a>
         <a
           href="#apps"
@@ -87,6 +96,7 @@ export function Orb(): ReactNode {
         {LABEL[state]}
       </span>
       {sheet.open === "apps" && <AppsSheet onClose={sheet.close} />}
+      {sheet.open === "artifacts" && <ArtifactsSheet onClose={sheet.close} />}
       {sheet.open === "memory" && (
         <Suspense fallback={null}>
           <MemoryEditor onClose={sheet.close} />
@@ -114,6 +124,26 @@ function MemoryIcon(): ReactNode {
     >
       <path d="M7 3h7l5 5v13H7z" />
       <path d="M14 3v5h5M10 13h6M10 17h6" />
+    </svg>
+  );
+}
+
+/** A box with a sparkle: things made for them. */
+function ArtifactsIcon(): ReactNode {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M4 8l8-4 8 4v8l-8 4-8-4z" />
+      <path d="M4 8l8 4 8-4M12 12v8" />
     </svg>
   );
 }

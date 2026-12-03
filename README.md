@@ -13,6 +13,13 @@ small Node server that holds every API key.
   notes — loaded at every session start, written by the agent during and after each
   conversation, and editable on the page (the Memory icon, a CodeMirror editor).
 - **Apps** (Gmail, Calendar, Slack… via Composio) connect from the Apps icon.
+- **Artifacts**: ask for something to keep ("make me a printable packing list", "build a
+  tip calculator", "put those quotes in a spreadsheet") and a background run, with web
+  search, writes it: a web page or small app, a printable document, Markdown, CSV or
+  another plain file (`artifacts.ts`, `workflows/artifact.ts`, the `*_artifact` tools).
+  The speaker says when it's ready; the Artifacts icon lists them to open, download or
+  delete, and changes go by voice too. Each file is served to its owner only, under a
+  sandboxing CSP, so model-written script never runs as the site (`server.mjs`).
 
 ## Run it locally
 

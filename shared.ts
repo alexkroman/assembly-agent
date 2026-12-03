@@ -4,6 +4,7 @@ import { z } from "zod";
 import { alertFlow } from "./workflows/alert.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
 import { appJobFailure, appJobFlow } from "./workflows/app-job.ts";
+import { artifactFailure, artifactFlow } from "./workflows/artifact.ts";
 import { callFlow } from "./workflows/call.ts";
 import { emailFlow } from "./workflows/email.ts";
 import { memorizeFlow } from "./workflows/memorize.ts";
@@ -89,6 +90,18 @@ export const emailResult = workflow({
     body: z.string().describe("The email, written to be read"),
   }),
   run: emailFlow,
+});
+
+export const artifact = workflow({
+  description: "Build or change an artifact they asked for, and say on the speaker when it's ready",
+  input: z.object({
+    clientId: z.string().describe("Whose artifact (their client id), told when it's ready"),
+    slug: z.string().describe("The artifacts row create_artifact or edit_artifact saved"),
+    edit: z.boolean().optional().describe("A change to an existing file, not a new one"),
+  }),
+  run: artifactFlow,
+  // The row is marked failed (the page shows why) and the failure is said on the speaker.
+  onFailure: artifactFailure,
 });
 
 export const memorize = workflow({
