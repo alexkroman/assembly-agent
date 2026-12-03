@@ -45,6 +45,21 @@ test("routines: only the index is in the prompt, never their steps", () => {
   expect(text).not.toContain("Ask for a booth");
 });
 
+test("artifacts: listed by path and title so a change is an edit, never their bodies", () => {
+  const text = renderContext({
+    now,
+    files: files({}),
+    recent: [],
+    older: [],
+    artifacts: [{ path: "artifacts/trip-plan.md", name: "Trip Plan", updated_at: "", chars: 40 }],
+  });
+  expect(text).toContain("- artifacts/trip-plan.md: Trip Plan");
+  expect(text).toContain("never a second create_artifact");
+  expect(
+    renderContext({ now, files: undefined, recent: [], older: [], artifacts: [] }),
+  ).not.toContain("### Artifacts");
+});
+
 test("puts every remembered fact in front of the model, as notes not orders", () => {
   const text = renderContext({
     now,

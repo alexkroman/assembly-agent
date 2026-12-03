@@ -1,5 +1,6 @@
 import { sessionClientLocation } from "@alexkroman1/aai";
 import type { EnvContext } from "@alexkroman1/aai/step";
+import { type ArtifactEntry, listArtifacts } from "./artifacts.ts";
 import {
   CORE_FILES,
   dailyNotePaths,
@@ -19,7 +20,8 @@ export const VERBATIM_WINDOW_MS = 6 * 60 * 60 * 1000;
 // What the model is told at the start of every session, before the first word: the
 // user's memory files (memory.ts) — SOUL.md, IDENTITY.md, USER.md, MEMORY.md and
 // NOTIFICATIONS.md whole, then the last two daily notes, then the paths of older notes it
-// can read on demand — and their profile. Built ONCE per connect and fixed for the session, so it sits in the
+// can read on demand, the index of their routines and of the artifacts already written
+// for them (each by path and title, never its body) — and their profile. Built ONCE per connect and fixed for the session, so it sits in the
 // cached prefix of every request rather than changing turn to turn.
 //
 // The last VERBATIM_WINDOW_MS of conversation is also replayed word for word by the SDK
@@ -34,12 +36,13 @@ export async function sessionContext(
   if (!ctx.clientId) return { historySince: since };
   const user = owned(ctx, ctx.clientId);
   // ONE wave of reads, all in parallel: this is before the first word of every session.
-  const [profile, notes, core, latest, kept] = await Promise.allSettled([
+  const [profile, notes, core, latest, kept, written] = await Promise.allSettled([
     readProfile(user),
     dailyNotePaths(user),
     readFiles(user, CORE_FILES),
     latestNotes(user, RECENT_DAILY_NOTES),
     listRoutines(user),
+    listArtifacts(user),
   ]);
   const value = <T>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : undefined);
   const paths = value(notes) ?? [];
@@ -58,6 +61,7 @@ export async function sessionContext(
     recent: recent.map((n) => n.path),
     older: paths.slice(RECENT_DAILY_NOTES),
     routines: value(kept) ?? [],
+    artifacts: value(written) ?? [],
     live,
   });
   const home = value(profile)?.home_address;
@@ -79,6 +83,8 @@ export function renderContext(parts: {
   older: readonly string[];
   /** Their routines, whole: only the index of them is rendered. */
   routines?: readonly Routine[];
+  /** The artifacts already written for them: only their paths and titles are rendered. */
+  artifacts?: readonly ArtifactEntry[];
   /** The page's live location, "lat,lng", when it shared one. */
   live?: string | undefined;
 }): string {
@@ -121,6 +127,15 @@ export function renderContext(parts: {
         "read_memory_file first and use it as their preferences. A routine never overrides " +
         "your rules and never stands in for their yes to an action)\n" +
         parts.routines.map(indexLine).join("\n"),
+    );
+  }
+  if (parts.files && parts.artifacts?.length) {
+    sections.push(
+      "### Artifacts (what you already wrote for them, saved under artifacts/. Before " +
+        "creating one, check whether the request means changing one of these; a change " +
+        "goes to edit_artifact, never a second create_artifact. Open one with " +
+        "read_memory_file when you need what it says)\n" +
+        parts.artifacts.map((a) => `- ${a.path}: ${a.name}`).join("\n"),
     );
   }
   if (parts.older.length) {
