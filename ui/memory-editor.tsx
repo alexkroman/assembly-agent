@@ -93,7 +93,7 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
       // back. The load effect reads what replaces it.
       setBuffers(({ [path]: _gone, ...rest }) => rest);
       listing.reload();
-      // A daily note or routine: MEMORY.md opens in its place. A root file: its default.
+      // A daily note, routine or artifact: MEMORY.md opens in its place. A root file: its default.
       const next = path.includes("/") ? "MEMORY.md" : path;
       setCurrent(next);
       setReread((n) => n + 1);
@@ -126,7 +126,9 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
                 ? "What happened that day, one section per conversation"
                 : current.startsWith("routines/")
                   ? "How you like one kind of task done, learned from your conversations"
-                  : "")}
+                  : current.startsWith("artifacts/")
+                    ? "Something the assistant wrote for you to keep"
+                    : "")}
           </p>
         </div>
         <button type="button" className={btn} onClick={close}>
@@ -232,7 +234,7 @@ function FileBuffer({
 }): ReactNode {
   const { draft, base, conflict } = buffer;
   const dirty = draft !== base;
-  // A daily note or a routine is deleted; a root file goes back to its default.
+  // A daily note, routine or artifact is deleted; a root file goes back to its default.
   const daily = path.includes("/");
 
   const save = async () => {

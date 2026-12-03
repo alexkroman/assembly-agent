@@ -5,31 +5,26 @@ import {
   installStubStepDelegate,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
+import { MAX_ARTIFACTS } from "./artifacts.ts";
 import { installFakeSupabase, stubSupabaseEnv } from "./test-supabase.ts";
-import { artifactFailure, artifactFlow, BUILD_BUDGET, builder } from "./workflows/artifact.ts";
-import { builderSystem, builderTask } from "./workflows/artifact-prompts.ts";
+import { artifactFailure, artifactFlow, WRITE_BUDGET, writer } from "./workflows/artifact.ts";
+import { WRITER_SYSTEM, writerTask } from "./workflows/artifact-prompts.ts";
 
-// The build run (workflows/artifact.ts) against fake Supabase and a stubbed builder: the
-// file the builder writes is saved and the speaker says it's ready; an edit hands the
-// builder the file as it is; one deleted before or while it's built ends quietly; and a
-// failure marks the row with why and is said too.
+// The writing run (workflows/artifact.ts) against fake Supabase and a stubbed writer: a
+// new file is saved under artifacts/ with a name of its own and announced; a change hands
+// the writer the file as it is and saves over it; a file deleted before its change ends
+// quietly; and a failure is said.
 
 afterEach(() => vi.unstubAllEnvs());
 
-type Row = Record<string, unknown>;
-const row = (over: Row = {}): Row => ({
-  client_id: "u_sam",
-  slug: "packing-list",
-  kind: "document",
-  extension: "html",
-  name: "Packing List",
-  request: "a printable packing list for a week in Lisbon",
-  status: "building",
-  content: "",
-  error: null,
+const file = (path: string, content: string, client = "u_sam") => ({
+  client_id: client,
+  path,
+  content,
   updated_at: "2026-12-01T10:00:00Z",
-  ...over,
 });
+const contentOf = (db: ReturnType<typeof installFakeSupabase>, path: string) =>
+  db.tables.memory_files?.find((r) => r.client_id === "u_sam" && r.path === path)?.content;
 
 function said(inbox: ReturnType<typeof installStubClientInbox>) {
   return inbox.calls.map((c) => ({
@@ -39,139 +34,145 @@ function said(inbox: ReturnType<typeof installStubClientInbox>) {
   }));
 }
 
-describe("the build run", () => {
-  test("a new one: the builder's file is saved and announced as ready", async () => {
+describe("the writing run", () => {
+  test("a new file is saved under a free name in artifacts/, and announced", async () => {
     stubSupabaseEnv();
-    const db = installFakeSupabase({ artifacts: [row()] });
+    const db = installFakeSupabase({
+      memory_files: [file("artifacts/packing-list.md", "# Packing List\n")],
+    });
     installStubSpeech({ pcmBytes: 3200 });
     const inbox = installStubClientInbox();
     const desk = installStubStepDelegate({
-      routes: { artifact_builder: "```html\n<h1>Packing</h1>\n```" },
+      routes: { artifact_writer: "```md\n# Lisbon Packing\n\n- [ ] sunscreen\n```" },
     });
     const ctx = createWorkflowContext();
-    const out = await artifactFlow({ clientId: "u_sam", slug: "packing-list" }, ctx);
-    expect(out).toMatchObject({ slug: "packing-list", saved: true });
-    expect(ctx.steps.map((s) => s.name)).toEqual(["build", "announce"]);
-    const [call] = desk.calls;
-    expect(call?.task).toBe(builderTask("Packing List", String(row().request)));
-    expect(call?.task).not.toContain("Current file");
-    const saved = db.tables.artifacts?.[0];
-    expect(saved?.status).toBe("ready");
-    expect(String(saved?.content)).toContain("<body><h1>Packing</h1></body>");
+    const request = "a packing list for a week in Lisbon";
+    const out = await artifactFlow({ clientId: "u_sam", name: "Packing List", request }, ctx);
+    expect(out).toEqual({ saved: true, path: "artifacts/packing-list-2.md" });
+    expect(ctx.steps.map((s) => s.name)).toEqual(["write", "announce"]);
+    expect(desk.calls[0]?.task).toBe(writerTask({ name: "Packing List", request }));
+    expect(contentOf(db, "artifacts/packing-list-2.md")).toBe(
+      "# Lisbon Packing\n\n- [ ] sunscreen\n",
+    );
+    expect(contentOf(db, "artifacts/packing-list.md")).toBe("# Packing List\n");
     expect(said(inbox)).toEqual([
       {
         clientId: "u_sam",
         event: "artifact",
-        text: "Your Packing List is ready. It's under Artifacts on the page.",
+        text: "Your Packing List is saved. It's in your memory files, under artifacts.",
       },
     ]);
   });
 
-  test("an edit: the builder gets the file as it is, and it's announced as updated", async () => {
+  test("a change: the writer gets the file as it is, and it's saved over, as updated", async () => {
     stubSupabaseEnv();
-    const before = "slug,price\na,1\n";
-    installFakeSupabase({
-      artifacts: [
-        row({
-          kind: "spreadsheet",
-          extension: "csv",
-          name: "Quotes",
-          content: before,
-          request: "a table\n\nThen: add a total",
-        }),
-      ],
-    });
+    const before = "# Trip Plan\n\n- Day 1: Tokyo\n";
+    const db = installFakeSupabase({ memory_files: [file("artifacts/trip-plan.md", before)] });
     installStubSpeech({ pcmBytes: 3200 });
     const inbox = installStubClientInbox();
-    const desk = installStubStepDelegate({ reply: "slug,price\na,1\ntotal,1" });
-    await artifactFlow(
-      { clientId: "u_sam", slug: "packing-list", edit: true },
+    const desk = installStubStepDelegate({
+      reply: "# Japan Trip\n\n- Day 1: Tokyo\n- Day 2: Osaka",
+    });
+    const out = await artifactFlow(
+      { clientId: "u_sam", path: "artifacts/trip-plan.md", request: "add Osaka" },
       createWorkflowContext(),
     );
+    expect(out).toEqual({ saved: true, path: "artifacts/trip-plan.md" });
+    expect(desk.calls[0]?.task).toContain("Change:\nadd Osaka");
     expect(desk.calls[0]?.task).toContain(`Current file:\n${before}`);
-    expect(said(inbox)[0]?.text).toBe("Your Quotes is updated. It's under Artifacts on the page.");
+    expect(contentOf(db, "artifacts/trip-plan.md")).toBe(
+      "# Japan Trip\n\n- Day 1: Tokyo\n- Day 2: Osaka\n",
+    );
+    expect(said(inbox)[0]?.text).toBe(
+      "Your Japan Trip is updated. It's in your memory files, under artifacts.",
+    );
   });
 
-  test("deleted before it was built, or while: nothing saved, nothing said", async () => {
+  test("a change whose reply drops the title keeps the file's own", async () => {
     stubSupabaseEnv();
+    const db = installFakeSupabase({ memory_files: [file("artifacts/notes.md", "plain\n")] });
+    installStubSpeech();
+    installStubClientInbox();
+    installStubStepDelegate({ reply: "plainer" });
+    await artifactFlow(
+      { clientId: "u_sam", path: "artifacts/notes.md", request: "shorter" },
+      createWorkflowContext(),
+    );
+    expect(contentOf(db, "artifacts/notes.md")).toBe("# artifacts/notes.md\n\nplainer\n");
+  });
+
+  test("a file deleted before its change: nothing written, nothing said", async () => {
+    stubSupabaseEnv();
+    installFakeSupabase({ memory_files: [] });
     installStubSpeech();
     const inbox = installStubClientInbox();
-    installFakeSupabase({ artifacts: [] });
-    const desk = installStubStepDelegate({ reply: "<h1>x</h1>" });
+    const desk = installStubStepDelegate({ reply: "# x" });
     expect(
-      await artifactFlow({ clientId: "u_sam", slug: "packing-list" }, createWorkflowContext()),
-    ).toEqual({ slug: "packing-list", saved: false });
+      await artifactFlow(
+        { clientId: "u_sam", path: "artifacts/gone.md", request: "more" },
+        createWorkflowContext(),
+      ),
+    ).toEqual({ saved: false });
     expect(desk.calls).toEqual([]);
-    // Deleted while the builder was writing: the save finds no row.
-    installFakeSupabase({ artifacts: [row()] }, [
-      (req) => (req.method === "PATCH" ? { status: 200, body: [] } : undefined),
-    ]);
-    expect(
-      await artifactFlow({ clientId: "u_sam", slug: "packing-list" }, createWorkflowContext()),
-    ).toEqual({ slug: "packing-list", saved: false });
     expect(inbox.calls).toEqual([]);
   });
 
-  test("a builder that writes nothing fails the step, and the row keeps building", async () => {
+  test("a full shelf, a name with nothing usable, or an empty reply", async () => {
     stubSupabaseEnv();
-    const db = installFakeSupabase({ artifacts: [row()] });
-    installStubStepDelegate({ reply: "   " });
+    const full = Array.from({ length: MAX_ARTIFACTS }, (_, i) =>
+      file(`artifacts/a-${i}.md`, "# A\n"),
+    );
+    installFakeSupabase({ memory_files: full });
+    installStubStepDelegate({ reply: "# B" });
     await expect(
-      artifactFlow({ clientId: "u_sam", slug: "packing-list" }, createWorkflowContext()),
+      artifactFlow({ clientId: "u_sam", name: "B", request: "b" }, createWorkflowContext()),
+    ).rejects.toThrow("delete one first");
+    // A name with no letters still gets a file, under "untitled", titled as asked.
+    const db = installFakeSupabase({ memory_files: [] });
+    installStubSpeech();
+    installStubClientInbox();
+    installStubStepDelegate({ reply: "- one" });
+    await artifactFlow({ clientId: "u_sam", name: "!!", request: "x" }, createWorkflowContext());
+    expect(contentOf(db, "artifacts/untitled.md")).toBe("# !!\n\n- one\n");
+    await artifactFlow({ clientId: "u_sam", request: "x" }, createWorkflowContext());
+    expect(contentOf(db, "artifacts/untitled-2.md")).toBe("# Untitled\n\n- one\n");
+    installStubStepDelegate({ reply: "  " });
+    await expect(
+      artifactFlow({ clientId: "u_sam", name: "C", request: "c" }, createWorkflowContext()),
     ).rejects.toThrow("wrote nothing");
-    expect(db.tables.artifacts?.[0]?.status).toBe("building");
   });
 
-  test("a run that failed for good marks the row with why, and says it", async () => {
-    stubSupabaseEnv();
-    const db = installFakeSupabase({
-      artifacts: [row(), row({ client_id: "u_kim" })],
-    });
+  test("a run that failed for good is said, as a write or a change", async () => {
     installStubSpeech();
     const inbox = installStubClientInbox();
-    await artifactFailure.run(new Error("The builder timed out."), {
+    await artifactFailure.run(new Error("The writer timed out."), {
       runId: "wrun_a",
       workflow: "artifact",
-      input: { clientId: "u_sam", slug: "packing-list", edit: true },
+      input: { clientId: "u_sam", name: "P", request: "p" },
     });
-    expect(db.tables.artifacts?.[0]).toMatchObject({
-      status: "failed",
-      error: "The builder timed out.",
-    });
-    expect(db.tables.artifacts?.[1]?.status).toBe("building");
-    expect(inbox.calls[0]?.notice).toMatchObject({
-      id: "wrun_a:failed",
-      event: "artifact",
-      data: { failed: true, slug: "packing-list" },
-    });
-    expect(said(inbox)[0]?.text).toMatch(/^Sorry, I couldn't change that for you\./);
-  });
-
-  test("the failure is still said when the row can't be marked", async () => {
-    stubSupabaseEnv();
-    installFakeSupabase({}, [() => ({ status: 503, body: { message: "down" } })]);
-    installStubSpeech();
-    const inbox = installStubClientInbox();
     await artifactFailure.run(new Error("boom"), {
       runId: "wrun_b",
       workflow: "artifact",
-      input: { clientId: "u_sam", slug: "packing-list" },
+      input: { clientId: "u_sam", path: "artifacts/p.md", request: "p" },
     });
-    expect(said(inbox)[0]?.text).toMatch(/^Sorry, I couldn't build that for you\./);
+    expect(inbox.calls[0]?.notice).toMatchObject({
+      id: "wrun_a:failed",
+      event: "artifact",
+      data: { failed: true },
+    });
+    expect(said(inbox).map((s) => s.text?.split(".")[0])).toEqual([
+      "Sorry, I couldn't write that for you",
+      "Sorry, I couldn't change that for you",
+    ]);
   });
 });
 
-describe("the builder", () => {
-  test("searches the web within its budget, and is told the file's kind", () => {
-    const def = builder("page", "html");
-    expect(def.name).toBe("artifact_builder");
-    expect(def.builtinTools).toEqual(["brave_search", "visit_webpage"]);
-    expect(def.maxSteps).toBe(BUILD_BUDGET);
-    expect(def.systemPrompt).toBe(builderSystem("page", "html"));
-    expect(builderSystem("page", "html")).toContain("self-contained HTML");
-    expect(builderSystem("document", "html")).toContain("@media print");
-    expect(builderSystem("markdown", "md")).toContain("Markdown");
-    expect(builderSystem("spreadsheet", "csv")).toContain("RFC 4180");
-    expect(builderSystem("other", "ics")).toContain("This file: .ics.");
+describe("the writer", () => {
+  test("searches the web within its budget, and writes only Markdown", () => {
+    expect(writer.name).toBe("artifact_writer");
+    expect(writer.builtinTools).toEqual(["brave_search", "visit_webpage"]);
+    expect(writer.maxSteps).toBe(WRITE_BUDGET);
+    expect(writer.systemPrompt).toBe(WRITER_SYSTEM);
+    expect(WRITER_SYSTEM).toContain("Markdown and only Markdown");
   });
 });

@@ -1,22 +1,21 @@
 import { tool } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { claimForEdit, findArtifact, listArtifacts, MAX_REQUEST_CHARS } from "../artifacts.ts";
+import { findArtifact, listArtifacts, MAX_REQUEST_CHARS } from "../artifacts.ts";
 import { sessionOwner } from "../profile.ts";
 import { artifact } from "../shared.ts";
 
-// "Add a column for the price." Every change to an artifact they already have — content,
-// look, a fix — goes through here: the build run rewrites the file with the change and
-// keeps the rest, never a second artifact built over the first.
+// "Add sunscreen to the packing list." A change to an artifact they already have: the
+// run rewrites the file with the change and keeps the rest, never a second file.
 
 export default tool({
   description:
-    "Change an artifact they already have (a page, document or file you built): any " +
-    "content, look, layout or fix. Name it as they did or by its slug from " +
-    "list_artifacts. Pass the change in their own words. Takes a minute or two; the " +
-    "speaker says when it's done.",
+    "Change an artifact they already have (a Markdown file you wrote, under artifacts/): " +
+    "add, remove, reorder, rewrite or fix anything in it. Name it as they did or by its " +
+    "path from list_artifacts, and pass the change in their own words. Takes a minute; " +
+    "the speaker says when it's saved.",
   inputSchema: z.object({
-    artifact: z.string().trim().min(1).max(80).describe("Its name or slug"),
+    artifact: z.string().trim().min(1).max(80).describe("Its name or path"),
     change: z
       .string()
       .trim()
@@ -29,14 +28,11 @@ export default tool({
     if (isToolFailure(me)) return me;
     const found = findArtifact(await listArtifacts(me), said);
     if (!found) return { error: `They have no artifact called "${said}". Check list_artifacts.` };
-    if (!(await claimForEdit(me, found.slug, change))) {
-      return { error: `${found.name} is still being built. Try again once it's ready.` };
-    }
     await ctx.workflows.start(
       artifact,
-      { clientId: me.clientId, slug: found.slug, edit: true },
+      { clientId: me.clientId, path: found.path, request: change },
       { key: me.clientId, label: `Changing: ${found.name}` },
     );
-    return { changing: found.name, note: "Say you're on it; the speaker says when it's done." };
+    return { changing: found.name, note: "Say you're on it; the speaker says when it's saved." };
   },
 });

@@ -89,12 +89,11 @@ describe("the orb", () => {
 });
 
 describe("the corner links", () => {
-  test("lead to Memory, Artifacts, Apps and sign-out", () => {
+  test("lead to Memory, Apps and sign-out", () => {
     render(<Orb />, { wrapper: ui.session.wrapper });
     const settings = screen.getByRole("navigation", { name: "Settings" });
     expect([...settings.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       "#memory",
-      "#artifacts",
       "#apps",
       "/logout",
     ]);
@@ -119,15 +118,6 @@ describe("the corner links", () => {
     });
     expect(screen.queryByRole("heading", { name: "Memory" })).toBeNull();
     expect(location.hash).toBe("");
-  });
-
-  test("Artifacts opens its sheet, and Done closes it", async () => {
-    render(<Orb />, { wrapper: ui.session.wrapper });
-    await userEvent.click(screen.getByRole("link", { name: /^Artifacts/ }));
-    expect(await screen.findByRole("dialog", { name: "Artifacts" })).toBeTruthy();
-    expect(location.hash).toBe("#artifacts");
-    await userEvent.click(screen.getByRole("button", { name: "Done" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("a link straight to #apps opens with the sheet up", async () => {

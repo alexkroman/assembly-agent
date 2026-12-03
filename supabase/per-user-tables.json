@@ -6,6 +6,5 @@
   "composio_sessions",
   "app_watches",
   "calls",
-  "conversation_turns",
-  "artifacts"
+  "conversation_turns"
 ]

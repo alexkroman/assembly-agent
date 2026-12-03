@@ -1,84 +1,96 @@
 import { speaker, type WorkflowContext } from "@alexkroman1/aai";
 import { sayFailureOnClient, stepDelegate, stepEnvContext } from "@alexkroman1/aai/step";
-import { type ArtifactKind, asFile, markFailed, readArtifact, saveBuilt } from "../artifacts.ts";
+import {
+  artifactSlug,
+  asMarkdown,
+  freePath,
+  listArtifacts,
+  MAX_ARTIFACTS,
+  titleOf,
+} from "../artifacts.ts";
+import { readFile, writeFile } from "../memory.ts";
 import { owned } from "../profile.ts";
-import { builderSystem, builderTask } from "./artifact-prompts.ts";
+import { WRITER_SYSTEM, writerTask } from "./artifact-prompts.ts";
 
-// Building an artifact (artifacts.ts): create_artifact or edit_artifact saved the row as
-// `building` and started this run, because writing a whole page with a search or two
-// first takes far longer than a turn. One model with web search writes the file; it is
-// saved; the speaker says it's ready. A failure marks the row failed with the reason
-// (keeping the file it had, for an edit) and is said on the speaker too.
+// Writing an artifact (artifacts.ts): create_artifact or edit_artifact started this run,
+// because a file with a search or two behind it takes far longer than a turn. One model
+// with web search writes the Markdown; it is saved as artifacts/<name>.md among their
+// memory files; the speaker says so. A failure is said on the speaker too.
 //
-//   build      1 step   read the row, write the file, save it
-//   announce   1 step   ctx.sayOnClient: "Your trip planner is ready…"
+//   write      1 step   for an edit, read the file; write it; save it
+//   announce   1 step   ctx.sayOnClient: "Your packing list is saved…"
 //
-// Build and save are one step so the file itself, up to MAX_ARTIFACT_CHARS, is never
-// journaled; a retry writes it again.
+// Writing and saving are one step so a retry never saves a file twice under two names.
 
-export type ArtifactInput = { clientId: string; slug: string; edit?: boolean | undefined };
+/** A new file (`name` and the request), or a change to one (its `path` and the change). */
+export type ArtifactInput = {
+  clientId: string;
+  request: string;
+  name?: string | undefined;
+  path?: string | undefined;
+};
 
 /** Searches and page reads, plus the turn that writes the file. */
-export const BUILD_BUDGET = 10;
-/** Room for a rich single-file page, which is long. */
-export const BUILD_MAX_TOKENS = 32_000;
-const BUILD_ATTEMPTS = 2;
+export const WRITE_BUDGET = 10;
+const WRITE_ATTEMPTS = 2;
 
-/** The builder for one kind of file: a model that may search first, then answers the file. */
-export function builder(kind: ArtifactKind, extension: string) {
-  return speaker({
-    name: "artifact_builder",
-    systemPrompt: builderSystem(kind, extension),
-    expectedOutput: `The complete .${extension} file, and nothing else.`,
-    builtinTools: ["brave_search", "visit_webpage"],
-    maxSteps: BUILD_BUDGET,
-    maxOutputTokens: BUILD_MAX_TOKENS,
-  });
-}
+export const writer = speaker({
+  name: "artifact_writer",
+  systemPrompt: WRITER_SYSTEM,
+  expectedOutput: "The complete Markdown file, and nothing else.",
+  builtinTools: ["brave_search", "visit_webpage"],
+  maxSteps: WRITE_BUDGET,
+});
 
-type Built = { name: string; chars: number } | { deleted: true };
+type Written = { path: string; name: string } | { gone: true };
 
 export async function artifactFlow(input: ArtifactInput, ctx: WorkflowContext) {
-  const built = await ctx.step("build", () => build(input), { maxAttempts: BUILD_ATTEMPTS });
-  // Deleted while it was being built: nobody is waiting for it any more.
-  if ("deleted" in built) return { slug: input.slug, saved: false };
+  const written = await ctx.step("write", () => write(input), { maxAttempts: WRITE_ATTEMPTS });
+  // The file to change was deleted before the run got to it: nobody is waiting for it.
+  if ("gone" in written) return { saved: false };
   await ctx.sayOnClient("announce", input.clientId, {
     event: "artifact",
-    text: `Your ${built.name} is ${input.edit ? "updated" : "ready"}. It's under Artifacts on the page.`,
-    data: { slug: input.slug },
+    text: `Your ${written.name} is ${input.path ? "updated" : "saved"}. It's in your memory files, under artifacts.`,
+    data: { path: written.path },
   });
-  return { slug: input.slug, saved: true, chars: built.chars };
+  return { saved: true, path: written.path };
 }
 
-export async function build(input: ArtifactInput): Promise<Built> {
+export async function write(input: ArtifactInput): Promise<Written> {
   const me = owned(stepEnvContext(), input.clientId);
-  const row = await readArtifact(me, input.slug);
-  if (!row) return { deleted: true };
-  const current = input.edit && row.content ? row.content : undefined;
-  const result = await stepDelegate(builder(row.kind, row.extension), {
-    task: builderTask(row.name, row.request, current),
+  if (input.path) {
+    const current = await readFile(me, input.path);
+    if (!current) return { gone: true };
+    const result = await stepDelegate(writer, {
+      task: writerTask({ change: input.request, current: current.content }),
+    });
+    const name = titleOf(current.content) ?? input.path;
+    const file = asMarkdown(result.text, name);
+    await writeFile(me, input.path, file);
+    return { path: input.path, name: titleOf(file) ?? name };
+  }
+  const name = input.name ?? "Untitled";
+  const result = await stepDelegate(writer, {
+    task: writerTask({ name, request: input.request }),
   });
-  // Nothing written, or too long to keep: a throw, so the step's second attempt asks again.
-  const file = asFile(row.extension, result.text, row.name);
-  return (await saveBuilt(me, input.slug, file))
-    ? { name: row.name, chars: file.length }
-    : { deleted: true };
+  const file = asMarkdown(result.text, name);
+  // The name is picked at save time, so one saved meanwhile under it is never overwritten.
+  const taken = await listArtifacts(me);
+  if (taken.length >= MAX_ARTIFACTS) {
+    throw new Error(`You already have ${MAX_ARTIFACTS} artifacts; delete one first.`);
+  }
+  const path = freePath(
+    artifactSlug(name) ?? "untitled",
+    taken.map((a) => a.path),
+  );
+  await writeFile(me, path, file);
+  return { path, name };
 }
 
-const said = sayFailureOnClient<ArtifactInput>({
+/** Said on the speaker when the run fails for good, or a promised file is silence. */
+export const artifactFailure = sayFailureOnClient<ArtifactInput>({
   clientId: (input) => input.clientId,
   event: "artifact",
   text: (_err, input, why) =>
-    `Sorry, I couldn't ${input.edit ? "change" : "build"} that for you. ${why}`,
-  data: (input) => ({ slug: input.slug }),
+    `Sorry, I couldn't ${input.path ? "change" : "write"} that for you. ${why}`,
 });
-
-/** The row says why it failed (the page shows it), then the speaker does. */
-export const artifactFailure = {
-  maxAttempts: said.maxAttempts,
-  run: async (err: Error, failed: Parameters<typeof said.run>[1]) => {
-    const { clientId, slug } = failed.input;
-    await markFailed(owned(stepEnvContext(), clientId), slug, err.message).catch(() => {});
-    await said.run(err, failed);
-  },
-};

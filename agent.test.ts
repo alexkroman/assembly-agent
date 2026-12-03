@@ -180,12 +180,10 @@ describe("the agent", () => {
   test("the page's API is exactly these routes", () => {
     expect(Object.keys(agentDef.routes ?? {}).sort()).toEqual([
       "DELETE /apps/:app",
-      "DELETE /artifacts/:slug",
       "DELETE /memory/file",
       "DELETE /tasks/:runId",
       "DELETE /watches/:id",
       "GET /apps",
-      "GET /artifacts",
       "GET /memory",
       "GET /memory/file",
       "GET /profile",

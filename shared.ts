@@ -93,14 +93,21 @@ export const emailResult = workflow({
 });
 
 export const artifact = workflow({
-  description: "Build or change an artifact they asked for, and say on the speaker when it's ready",
-  input: z.object({
-    clientId: z.string().describe("Whose artifact (their client id), told when it's ready"),
-    slug: z.string().describe("The artifacts row create_artifact or edit_artifact saved"),
-    edit: z.boolean().optional().describe("A change to an existing file, not a new one"),
-  }),
+  description: "Write or change a Markdown artifact they asked for, and say when it's saved",
+  input: z.union([
+    z.object({
+      clientId: z.string().describe("Whose artifact (their client id), told when it's saved"),
+      name: z.string().describe("A new file's name, from their words"),
+      request: z.string().describe("What they asked for, in their words"),
+    }),
+    z.object({
+      clientId: z.string().describe("Whose artifact (their client id), told when it's saved"),
+      path: z.string().describe("The artifacts/<name>.md file to change"),
+      request: z.string().describe("The change, in their words"),
+    }),
+  ]),
   run: artifactFlow,
-  // The row is marked failed (the page shows why) and the failure is said on the speaker.
+  // Said on the speaker, or a promised file is silence.
   onFailure: artifactFailure,
 });
 

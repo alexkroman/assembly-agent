@@ -2,28 +2,19 @@ import { sessionClientId, tool } from "@alexkroman1/aai";
 import { listArtifacts } from "../artifacts.ts";
 import { owned } from "../profile.ts";
 
-// "What have you made for me?" Their artifacts, newest first: name, kind and whether
-// it's ready, so a later edit or delete can name the right one.
+// "What have you written for me?" Their artifacts by name, each with its path, so a
+// later read (read_memory_file), change or delete names the right one.
 
 export default tool({
   description:
-    "List the artifacts you've built for them (pages, documents, files), newest first, " +
-    "with whether each is ready, still building, or failed and why. Use it before " +
-    "changing or deleting one when you're not sure which they mean.",
+    "List the artifacts you've written for them (Markdown files under artifacts/), each " +
+    "with its title and path. To say what one says, open it with read_memory_file.",
   async execute(_args, ctx) {
     const clientId = sessionClientId(ctx);
     if (!clientId) return { artifacts: [] };
     const all = await listArtifacts(owned(ctx, clientId));
     return {
-      artifacts: all.map((a) => ({
-        name: a.name,
-        slug: a.slug,
-        kind: a.kind,
-        file: `${a.slug}.${a.extension}`,
-        status: a.status,
-        ...(a.error ? { error: a.error } : {}),
-        updated: a.updated_at,
-      })),
+      artifacts: all.map((a) => ({ name: a.name, path: a.path, updated: a.updated_at })),
     };
   },
 });

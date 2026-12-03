@@ -119,9 +119,6 @@ export async function createServer({
     }
     const user = auth.user(req);
     if (user && url.pathname.startsWith("/app-logo/")) return await appLogo(url, res);
-    if (user && url.pathname.startsWith("/artifacts/")) {
-      return await artifactFile(env, user.tenant, url, res);
-    }
     if (user) {
       req.url = withTenant(req.url, user.tenant);
       inner.emit("request", req, res);
@@ -234,67 +231,6 @@ async function appLogo(url, res) {
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
   });
   res.end(hit.body);
-}
-
-// --- Artifacts: what the assistant built for a user (agent artifacts.ts) ----------------
-// Served here rather than by the agent, whose routes answer only JSON: one user's own
-// file, read with the agent's Supabase key by the SIGNED-IN user's id, never one the
-// request names. A file is model-written and may carry script, so it is sandboxed by its
-// CSP: an opaque origin (no cookies, no /api as this user), nothing loaded from anywhere,
-// nothing sent anywhere. Only a page or document is HTML; every other file is text.
-
-const ARTIFACT_PATH = /^\/artifacts\/([a-z0-9][a-z0-9-]{0,47})(?:\.[a-z0-9]{1,8})?$/;
-export const ARTIFACT_CSP =
-  "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads; " +
-  "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; " +
-  "img-src data: blob:; font-src data:; media-src data: blob:; form-action 'none'; " +
-  "base-uri 'none'; frame-ancestors 'self'";
-/** What a downloaded file is; shown in the browser, every non-HTML file is plain text. */
-const DOWNLOAD_TYPES = {
-  html: "text/html",
-  csv: "text/csv",
-  md: "text/markdown",
-  ics: "text/calendar",
-  json: "application/json",
-};
-
-async function artifactFile(env, tenant, url, res) {
-  const slug = url.pathname.match(ARTIFACT_PATH)?.[1];
-  const base = env.SUPABASE_URL?.replace(/\/+$/, "");
-  const key = env.SUPABASE_SECRET_KEY;
-  const notFound = () => {
-    res.writeHead(404, {
-      "content-type": "text/plain; charset=utf-8",
-      "cache-control": "no-store",
-    });
-    res.end("No such artifact.");
-  };
-  if (!(slug && base && key)) return notFound();
-  const found = await fetch(
-    `${base}/rest/v1/artifacts?client_id=eq.${encodeURIComponent(tenant)}` +
-      `&slug=eq.${slug}&select=extension,content&limit=1`,
-    { headers: { apikey: key, authorization: `Bearer ${key}` } },
-  );
-  if (!found.ok) throw new Error(`artifact not read: ${found.status}`);
-  const [row] = await found.json();
-  if (!row?.content) return notFound();
-  const download = url.searchParams.has("download");
-  const type = download
-    ? (DOWNLOAD_TYPES[row.extension] ?? "text/plain")
-    : row.extension === "html"
-      ? "text/html"
-      : "text/plain";
-  res.writeHead(200, {
-    "content-type": `${type}; charset=utf-8`,
-    "content-security-policy": ARTIFACT_CSP,
-    "x-content-type-options": "nosniff",
-    "referrer-policy": "no-referrer",
-    "cache-control": "no-store",
-    ...(download
-      ? { "content-disposition": `attachment; filename="${slug}.${row.extension}"` }
-      : {}),
-  });
-  res.end(row.content);
 }
 
 /**

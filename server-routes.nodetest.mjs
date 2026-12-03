@@ -18,10 +18,9 @@ const sessionOf = (res) =>
     .getSetCookie()
     .find((c) => c.startsWith(`${SESSION_COOKIE}=`) && !c.includes("Max-Age=0"));
 
-// A stand-in for Supabase: GoTrue's PKCE token exchange, PostgREST's profile upsert, and
-// its artifacts table (read by the server's /artifacts/). Code "bad" is refused; code
-// "noemail" signs in a user without an email.
-const supa = { tokens: [], profiles: [], profileStatus: 201, artifacts: [], artifactReads: [] };
+// A stand-in for Supabase: GoTrue's PKCE token exchange, and PostgREST's profile upsert.
+// Code "bad" is refused; code "noemail" signs in a user without an email.
+const supa = { tokens: [], profiles: [], profileStatus: 201 };
 const supabase = http.createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => {
@@ -29,18 +28,6 @@ const supabase = http.createServer((req, res) => {
   });
   req.on("end", () => {
     const body = raw ? JSON.parse(raw) : {};
-    if (req.url.startsWith("/rest/v1/artifacts")) {
-      const q = new URL(req.url, "http://x").searchParams;
-      supa.artifactReads.push({ query: Object.fromEntries(q), key: req.headers.apikey });
-      if (q.get("slug") === "eq.broken") return res.writeHead(503).end();
-      const rows = supa.artifacts.filter(
-        (a) => `eq.${a.client_id}` === q.get("client_id") && `eq.${a.slug}` === q.get("slug"),
-      );
-      res.setHeader("content-type", "application/json");
-      return res.end(
-        JSON.stringify(rows.map(({ extension, content }) => ({ extension, content }))),
-      );
-    }
     if (req.url.startsWith("/rest/v1/profile")) {
       supa.profiles.push(body);
       return res.writeHead(supa.profileStatus).end();
@@ -370,73 +357,4 @@ test("a second Ctrl-C exits at once when shutdown hangs", async () => {
   const { code, out } = await runMain(["SIGINT", "SIGINT"], { STUB_HANG: "1" });
   assert.equal(code, 1);
   assert.match(out, /shutting down/);
-});
-
-// --- Artifacts: one user's own files, sandboxed ---------------------------------------------
-
-test("an artifact is served to its owner only, sandboxed, read by the signed-in user's id", async () => {
-  const mine = tenantId(ALICE);
-  supa.artifacts = [
-    { client_id: mine, slug: "trip-planner", extension: "html", content: "<h1>Trip</h1>" },
-    { client_id: "u_someone_else", slug: "theirs", extension: "html", content: "<h1>No</h1>" },
-  ];
-  supa.artifactReads = [];
-  const res = await get("/artifacts/trip-planner.html?client=u_someone_else", { cookie: alice });
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get("content-type"), "text/html; charset=utf-8");
-  assert.match(res.headers.get("content-security-policy"), /^sandbox allow-scripts/);
-  assert.match(res.headers.get("content-security-policy"), /default-src 'none'/);
-  assert.ok(!res.headers.get("content-security-policy").includes("allow-same-origin"));
-  assert.equal(res.headers.get("x-content-type-options"), "nosniff");
-  assert.equal(res.headers.get("content-disposition"), null);
-  assert.equal(await res.text(), "<h1>Trip</h1>");
-  assert.deepEqual(supa.artifactReads[0], {
-    query: {
-      client_id: `eq.${mine}`,
-      slug: "eq.trip-planner",
-      select: "extension,content",
-      limit: "1",
-    },
-    key: "sb_secret_test",
-  });
-  // Someone else's slug is simply not theirs.
-  assert.equal((await get("/artifacts/theirs.html", { cookie: alice })).status, 404);
-  // Signed out: never read.
-  assert.equal((await get("/artifacts/trip-planner.html")).status, 401);
-});
-
-test("an artifact that isn't HTML is shown as text, and downloads as what it is", async () => {
-  const mine = tenantId(ALICE);
-  supa.artifacts = [
-    { client_id: mine, slug: "quotes", extension: "csv", content: "a,b\n1,2\n" },
-    { client_id: mine, slug: "notes", extension: "srt", content: "1\n" },
-    { client_id: mine, slug: "page", extension: "html", content: "<p>x</p>" },
-  ];
-  const shown = await get("/artifacts/quotes.csv", { cookie: alice });
-  assert.equal(shown.headers.get("content-type"), "text/plain; charset=utf-8");
-  const saved = await get("/artifacts/quotes.csv?download=1", { cookie: alice });
-  assert.equal(saved.headers.get("content-type"), "text/csv; charset=utf-8");
-  assert.equal(saved.headers.get("content-disposition"), 'attachment; filename="quotes.csv"');
-  assert.equal(await saved.text(), "a,b\n1,2\n");
-  const other = await get("/artifacts/notes?download=1", { cookie: alice });
-  assert.equal(other.headers.get("content-type"), "text/plain; charset=utf-8");
-  const page = await get("/artifacts/page.html?download=1", { cookie: alice });
-  assert.equal(page.headers.get("content-type"), "text/html; charset=utf-8");
-  assert.match(page.headers.get("content-security-policy"), /^sandbox/);
-});
-
-test("a bad artifact path, one still empty, or a Supabase failure never serves a file", async () => {
-  const mine = tenantId(ALICE);
-  supa.artifacts = [{ client_id: mine, slug: "building", extension: "html", content: "" }];
-  supa.artifactReads = [];
-  for (const path of ["/artifacts/", "/artifacts/Bad_Slug", "/artifacts/a/b", "/artifacts/-x"]) {
-    assert.equal((await get(path, { cookie: alice })).status, 404, path);
-  }
-  assert.deepEqual(supa.artifactReads, []);
-  const empty = await get("/artifacts/building.html", { cookie: alice });
-  assert.equal(empty.status, 404);
-  assert.equal(await empty.text(), "No such artifact.");
-  const res = await get("/artifacts/broken", { cookie: alice });
-  assert.equal(res.status, 500);
-  assert.deepEqual(await res.json(), { error: "server error" });
 });
