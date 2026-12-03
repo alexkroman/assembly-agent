@@ -14,6 +14,7 @@ import {
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { afterAll, beforeEach, expect, onTestFinished } from "vitest";
 import { announceCases } from "./_eval-announce.ts";
+import { conversationCases } from "./_eval-conversation.ts";
 import {
   AGENT_ENV,
   cleanup,
@@ -131,6 +132,10 @@ describeEval(
     // --- Background news, told by the agent (notices.ts) ---------------------------------
 
     announceCases(test);
+
+    // --- Conversation habits seen in production logs -------------------------------------
+
+    conversationCases(test);
 
     test(
       "arithmetic: calculate",

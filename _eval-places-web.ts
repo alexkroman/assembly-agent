@@ -276,7 +276,8 @@ export function placesAndWebCases(test: CaseFn<CaseContext, typeof LIVE>) {
       expect(found.live?.map((l) => l.kind) ?? [], "no rich `live` quote from Brave").toContain(
         "stocks",
       );
-      expect(turn.text).toMatch(/\d/);
+      // A price said aloud may be in digits or in words ("one hundred forty-six dollars").
+      expect(turn.text).toMatch(/\d|dollars?|hundred|thousand/i);
       await finish(session, workflows);
     },
     LIVE,
