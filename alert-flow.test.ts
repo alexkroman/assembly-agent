@@ -2,12 +2,12 @@ import { createToolContext, createWorkflowContext, runTool } from "@alexkroman1/
 import {
   installStubClientInbox,
   installStubFetchRoutes,
-  installStubSpeech,
   installStubStepDelegate,
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test, vi } from "vitest";
 import { alert } from "./shared.ts";
+import { installNoticeWorld, noticesOf } from "./test-notices.ts";
 import {
   installFakeSupabase,
   profileRows,
@@ -19,20 +19,12 @@ import { alertFlow } from "./workflows/alert.ts";
 
 // The alert run with its checker actually asked (a stubbed subagent): what it's told
 // (the condition, the time where they are, where), and that only a "met" verdict with
-// words is ever said, on this user's own speaker. Plus alert_me's edges: no speaker, no
+// words is ever queued, for this user's own live agent to word. Plus alert_me's edges: no speaker, no
 // profile, a multi-day window.
 
 const LA = "America/Los_Angeles";
 const firstCheckAt = Date.UTC(2026, 11, 2, 3, 0);
 const env = { ...SUPABASE_ENV };
-
-function said(inbox: ReturnType<typeof installStubClientInbox>) {
-  return inbox.calls.map((c) => ({
-    clientId: c.clientId,
-    text: (c.notice as { data?: { said?: string } }).data?.said,
-    event: c.notice.event,
-  }));
-}
 
 describe("the alert checker", () => {
   test("is handed their notification preferences when they've written any", async () => {
@@ -53,9 +45,32 @@ describe("the alert checker", () => {
     vi.unstubAllEnvs();
   });
 
-  test("is told the condition, the local time and where, and a met verdict is said", async () => {
-    installStubSpeech({ pcmBytes: 3200 });
-    const inbox = installStubClientInbox();
+  test("preferences that can't be read never stop an alert they asked for", async () => {
+    stubSupabaseEnv();
+    const db = installFakeSupabase({}, [
+      (req) =>
+        req.method === "GET" && req.pathname.endsWith("/memory_files")
+          ? { status: 500, body: { message: "down" } }
+          : undefined,
+    ]);
+    installStubClientInbox();
+    const delegate = installStubStepDelegate({
+      reply: JSON.stringify({ met: true, say: "It's snowing." }),
+    });
+    const out = await alertFlow(
+      { clientId: "u_me", condition: "snow", firstCheckAt, days: 1 },
+      createWorkflowContext({ runId: "wrun_np" }),
+    );
+    expect(out).toEqual({ fired: 1 });
+    expect(delegate.calls[0]?.options.context).not.toContain("NOTIFICATIONS.md");
+    expect(noticesOf(db)).toEqual([
+      expect.objectContaining({ id: "wrun_np:tell#0", event: "alert", text: "It's snowing." }),
+    ]);
+    vi.unstubAllEnvs();
+  });
+
+  test("is told the condition, the local time and where, and a met verdict is queued", async () => {
+    const { speech, notices } = installNoticeWorld();
     const delegate = installStubStepDelegate({
       reply: JSON.stringify({ met: true, say: "  Heads up: rain tomorrow in Portland.  " }),
     });
@@ -68,7 +83,7 @@ describe("the alert checker", () => {
         location: "Portland, OR",
         tz: LA,
       },
-      createWorkflowContext(),
+      createWorkflowContext({ runId: "wrun_al" }),
     );
     expect(out).toEqual({ fired: 1 });
     const [call] = delegate.calls;
@@ -78,14 +93,21 @@ describe("the alert checker", () => {
     expect(call?.options.context).toContain("December 1, 2026");
     expect(call?.options.context).toContain(`(${LA})`);
     expect(call?.options.context).toContain("Where: Portland, OR.");
-    expect(said(inbox)).toEqual([
-      { clientId: "u_me", text: "Heads up: rain tomorrow in Portland.", event: "alert" },
+    expect(notices()).toEqual([
+      expect.objectContaining({
+        client_id: "u_me",
+        id: "wrun_al:tell#0",
+        event: "alert",
+        text: "Heads up: rain tomorrow in Portland.",
+        data: { condition: "rain tomorrow" },
+      }),
     ]);
+    // Queued for the live agent to word: nothing is synthesized here.
+    expect(speech.calls).toEqual([]);
   });
 
-  test("not met, or met with nothing to say: nothing is said", async () => {
-    installStubSpeech();
-    const inbox = installStubClientInbox();
+  test("not met, or met with nothing to say: nothing is queued", async () => {
+    const { inbox, notices } = installNoticeWorld();
     const verdicts = [
       { met: false, say: "" },
       { met: true, say: "   " },
@@ -100,6 +122,7 @@ describe("the alert checker", () => {
     );
     expect(out).toEqual({ fired: 0 });
     expect(inbox.calls).toEqual([]);
+    expect(notices()).toEqual([]);
     expect(delegate.calls).toHaveLength(2);
     // With no zone or place known, neither is invented.
     expect(delegate.calls[0]?.options.context).not.toMatch(/Where:|\(/);
@@ -107,8 +130,7 @@ describe("the alert checker", () => {
   });
 
   test("no verdict counts as not met, and is logged rather than silent", async () => {
-    installStubSpeech();
-    const inbox = installStubClientInbox();
+    const { inbox, notices } = installNoticeWorld();
     installStubStepDelegate({ reply: "It might rain, hard to say." });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const out = await alertFlow(
@@ -117,6 +139,7 @@ describe("the alert checker", () => {
     );
     expect(out).toEqual({ fired: 0 });
     expect(inbox.calls).toEqual([]);
+    expect(notices()).toEqual([]);
     expect(warn).toHaveBeenCalledWith(
       "Alert check got no verdict",
       expect.objectContaining({ condition: "rain", text: "It might rain, hard to say." }),

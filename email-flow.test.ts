@@ -2,12 +2,13 @@ import { createWorkflowContext } from "@alexkroman1/aai/testing";
 import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { GMAIL_SEND, MAX_EMAIL_CHARS } from "./email.ts";
+import { noticesOf } from "./test-notices.ts";
 import { installFakeSupabase, profileRows, stubSupabaseEnv } from "./test-supabase.ts";
 import { emailFlow } from "./workflows/email.ts";
 
 // The email run with its send step actually run against fake Supabase and Composio: it
 // goes to the user's own saved address, a long body is cut, and a send Gmail refused for
-// a reason other than a missing connection is said on the speaker with Gmail's reason.
+// a reason other than a missing connection is queued for the agent with Gmail's reason.
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -24,11 +25,11 @@ function fake(error: string | null) {
       if (req.pathname.endsWith("/tool_router/session")) return { body: { session_id: "trs_e" } };
       if (req.pathname.endsWith("/execute")) return { body: { data: {}, error, log_id: "log_e" } };
     },
-  ]).net;
+  ]);
 }
 
 test("the run sends to this user's saved address, cutting a long body", async () => {
-  const net = fake(null);
+  const { net } = fake(null);
   const ctx = createWorkflowContext();
   const out = await emailFlow(
     { clientId: "kitchen", subject: "Notes", body: "x".repeat(MAX_EMAIL_CHARS + 50) },
@@ -45,9 +46,9 @@ test("the run sends to this user's saved address, cutting a long body", async ()
   expect(ctx.steps.map((s) => s.name)).toEqual(["send"]);
 });
 
-test("a send Gmail refused is said with its reason, marked as a failure", async () => {
-  fake("Rate limit exceeded for this mailbox");
-  installStubSpeech({ pcmBytes: 3200 });
+test("a send Gmail refused is queued with its reason, marked as a failure", async () => {
+  const db = fake("Rate limit exceeded for this mailbox");
+  const speech = installStubSpeech();
   const inbox = installStubClientInbox();
   const ctx = createWorkflowContext({ runId: "wrun_m" });
   const out = await emailFlow({ clientId: "kitchen", subject: "Notes", body: "b" }, ctx);
@@ -55,14 +56,21 @@ test("a send Gmail refused is said with its reason, marked as a failure", async 
     sent: false,
     why: "The email didn't send: Rate limit exceeded for this mailbox",
   });
-  expect(inbox.calls).toHaveLength(1);
-  expect(inbox.calls[0]?.clientId).toBe("kitchen");
-  expect(inbox.calls[0]?.notice).toMatchObject({
-    id: "wrun_m:failed",
-    event: "email",
-    data: {
-      failed: true,
-      said: "I couldn't email you \"Notes\". The email didn't send: Rate limit exceeded for this mailbox",
+  expect(noticesOf(db)).toEqual([
+    expect.objectContaining({
+      client_id: "kitchen",
+      id: "wrun_m:failed",
+      event: "email",
+      text: "I couldn't email you \"Notes\". The email didn't send: Rate limit exceeded for this mailbox",
+      data: { failed: true },
+    }),
+  ]);
+  // The page is only woken to fetch it; nothing is synthesized or spoken here.
+  expect(inbox.calls).toEqual([
+    {
+      clientId: "kitchen",
+      notice: { id: "wrun_m:failed", event: "notice", data: { event: "email" } },
     },
-  });
+  ]);
+  expect(speech.calls).toEqual([]);
 });

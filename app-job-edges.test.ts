@@ -16,6 +16,7 @@ import {
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
+import { noticesOf } from "./test-notices.ts";
 import {
   installFakeSupabase,
   profileRows,
@@ -211,22 +212,19 @@ describe("whenAndWhere", () => {
 });
 
 describe("the whole run, with its own steps", () => {
-  test("says the answer, texts it to their phone, and says the email couldn't go", async () => {
-    installStubSpeech({ pcmBytes: 3200 });
-    const inbox = installStubClientInbox();
+  test("queues the answer, texts it to their phone, and tells them the email couldn't go", async () => {
+    const speech = installStubSpeech();
+    installStubClientInbox();
     vi.stubEnv("TEXTBELT_KEY", "tb-test");
     const model = stubGatewayRoute([
       "You have three new emails, one from Sam.",
       `  Your inbox: 3 new, 1 from Sam. ${"x".repeat(400)}`,
     ]);
-    const { net } = installFakeSupabase(
-      { profile: profileRows("kitchen", { phone: "+15035550100" }) },
-      [
-        (req) => model.route(req),
-        (req) =>
-          req.host === "textbelt.com" ? { body: { success: true, textId: "t1" } } : undefined,
-      ],
-    );
+    const db = installFakeSupabase({ profile: profileRows("kitchen", { phone: "+15035550100" }) }, [
+      (req) => model.route(req),
+      (req) =>
+        req.host === "textbelt.com" ? { body: { success: true, textId: "t1" } } : undefined,
+    ]);
     // The worker itself is the SDK's delegate, stubbed: Composio is connected for kitchen.
     const mcp = stubStepMcp({});
     installStubReporter();
@@ -246,18 +244,21 @@ describe("the whole run, with its own steps", () => {
     });
     expect(model.calls[0]?.prompt).toContain("Task: check my email\n\nAnswer:\nThree new emails.");
     // The text is trimmed and capped to one message, sent to the verified number only.
-    const [sent] = net.to("POST textbelt.com");
+    const [sent] = db.net.to("POST textbelt.com");
     const body = JSON.stringify(sent?.body);
     expect(body).toContain("+15035550100");
     expect(body).toContain("Your inbox: 3 new");
-    expect(inbox.calls.at(-1)?.notice).toMatchObject({
-      id: "wrun_5",
-      data: {
-        said:
+    expect(noticesOf(db)).toEqual([
+      expect.objectContaining({
+        client_id: "kitchen",
+        id: "wrun_5:announce#0",
+        event: "app",
+        text:
           "You have three new emails, one from Sam. I've texted it to you too. " +
           "I couldn't email it to you: No email address is saved for you yet.",
-      },
-    });
+      }),
+    ]);
+    expect(speech.calls).toEqual([]);
   });
 });
 

@@ -1,4 +1,3 @@
-import { DEFAULT_CLIENT_DELIVERY_ATTEMPTS } from "@alexkroman1/aai/step";
 import {
   createRecordingWorkflows,
   createRunSnapshot,
@@ -6,14 +5,11 @@ import {
   createWorkflowContext,
   runTool,
 } from "@alexkroman1/aai/testing";
-import {
-  installStubClientInbox,
-  installStubSpeech,
-  installStubWorkflows,
-} from "@alexkroman1/aai/testing/vitest";
+import { installStubClientInbox, installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { matchReminders, reminderRun } from "./reminder-runs.ts";
 import { MAX_REMINDER_MS, remind, reminderDueAt } from "./shared.ts";
+import { installNoticeWorld, noticesOf } from "./test-notices.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";
 import listReminders from "./tools/list_reminders.ts";
 import remindMe from "./tools/remind_me.ts";
@@ -223,38 +219,45 @@ describe("cancel_reminders", () => {
 });
 
 describe("the remind workflow", () => {
-  test("sleeps until it is due, then delivers in one retried step", async () => {
+  test("sleeps until it is due, then queues it in one step", async () => {
     const dueAt = NOW.getTime() + 60_000;
     const ctx = createWorkflowContext({ runSteps: false });
     await remindFlow({ clientId: "kitchen", text: "flip the laundry", dueAt }, ctx);
     expect(ctx.slept).toEqual([{ label: "due", until: new Date(dueAt) }]);
-    expect(ctx.steps).toEqual([{ name: "deliver", maxAttempts: DEFAULT_CLIENT_DELIVERY_ATTEMPTS }]);
+    expect(ctx.steps.map((s) => s.name)).toEqual(["deliver"]);
   });
 
-  test("deliver says the reminder on the speaker under the run id", async () => {
-    const speech = installStubSpeech({ pcmBytes: 3200 });
-    const inbox = installStubClientInbox();
+  test("deliver queues the reminder for the agent under the run's step id, and speaks nothing", async () => {
+    const { inbox, speech, notices } = installNoticeWorld();
     const ctx = createWorkflowContext({ runId: "wrun_7" });
     await remindFlow({ clientId: "kitchen", text: "flip the laundry", dueAt: 0 }, ctx);
-    expect(speech.calls).toMatchObject([{ text: "Reminder: flip the laundry" }]);
-    expect(inbox.calls).toHaveLength(1);
-    const [{ clientId, notice }] = inbox.calls as [(typeof inbox.calls)[number]];
-    expect(clientId).toBe("kitchen");
-    expect(notice).toMatchObject({
-      id: "wrun_7",
-      event: "reminder",
-      // `said` is what the page shows as the speaker's turn: the words it spoke.
-      data: { text: "flip the laundry", said: "Reminder: flip the laundry" },
-    });
-    expect(notice.audio?.length).toBe(3200);
+    expect(notices()).toMatchObject([
+      {
+        client_id: "kitchen",
+        id: "wrun_7:deliver#0",
+        event: "reminder",
+        text: "Reminder: flip the laundry",
+        data: { text: "flip the laundry" },
+      },
+    ]);
+    expect(speech.calls).toEqual([]);
+    // The page is woken, with no audio: the live agent words it.
+    expect(inbox.calls).toMatchObject([
+      {
+        clientId: "kitchen",
+        notice: { id: "wrun_7:deliver#0", event: "notice", data: { event: "reminder" } },
+      },
+    ]);
+    expect(inbox.calls[0]?.notice.audio).toBeUndefined();
   });
 
-  test("a speaker that is busy fails the attempt as retryable, so the step redelivers", async () => {
-    installStubSpeech();
+  test("a page that is busy or gone still leaves the reminder queued, and the run completes", async () => {
+    const { db } = installNoticeWorld();
     installStubClientInbox({ answer: "busy" });
     const ctx = createWorkflowContext({ runId: "wrun_8" });
-    await expect(
-      remindFlow({ clientId: "kitchen", text: "x", dueAt: 0 }, ctx),
-    ).rejects.toMatchObject({ name: "ClientUnreachableError", reason: "busy" });
+    await expect(remindFlow({ clientId: "kitchen", text: "x", dueAt: 0 }, ctx)).resolves.toEqual({
+      delivered: true,
+    });
+    expect(noticesOf(db)).toMatchObject([{ id: "wrun_8:deliver#0", text: "Reminder: x" }]);
   });
 });

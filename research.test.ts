@@ -1,14 +1,12 @@
-import { DEFAULT_CLIENT_DELIVERY_ATTEMPTS } from "@alexkroman1/aai/step";
 import { createToolContext, createWorkflowContext, runTool } from "@alexkroman1/aai/testing";
 import {
-  installStubClientInbox,
   installStubFetchRoutes,
   installStubGateway,
-  installStubSpeech,
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { research } from "./shared.ts";
+import { installNoticeWorld } from "./test-notices.ts";
 import deepResearch from "./tools/deep_research.ts";
 import { readyText, researchWorkflow, withSources } from "./workflows/research.ts";
 import { BRIEF_SYSTEM } from "./workflows/research-prompts.ts";
@@ -42,11 +40,15 @@ describe("withSources", () => {
 });
 
 describe("deep_research", () => {
-  test("starts a run that only says the results on this session's speaker", async () => {
+  test("starts a run whose results only the agent tells them", async () => {
     const workflows = installStubWorkflows({ runId: "wrun_1" });
     const ctx = createToolContext({ clientId: "kitchen", workflows });
     const result = await runTool(deepResearch, { topic: "heat pumps for an old house" }, ctx);
-    expect(result).toEqual({ started: true, delivery: "said on the speaker" });
+    expect(result).toEqual({
+      started: true,
+      delivery:
+        "you tell them when it's done (if their orb is off by then, the next time they turn it on)",
+    });
     expect(workflows.start).toHaveBeenCalledWith(
       research,
       {
@@ -63,7 +65,8 @@ describe("deep_research", () => {
     const ctx = createToolContext({ clientId: "kitchen", workflows });
     expect(await runTool(deepResearch, { topic: "heat pumps", text: true }, ctx)).toEqual({
       started: true,
-      delivery: "said on the speaker, and texted",
+      delivery:
+        "you tell them when it's done (if their orb is off by then, the next time they turn it on), and it's texted",
     });
     expect(workflows.start).toHaveBeenCalledWith(
       research,
@@ -100,7 +103,7 @@ describe("the research workflow", () => {
   afterEach(() => vi.unstubAllEnvs());
   const input = { topic: "heat pumps", clientId: "kitchen" };
 
-  test("says the summary on the speaker, and texts only when asked", async () => {
+  test("queues the summary for the agent, and texts only when asked", async () => {
     const ctx = createWorkflowContext({ runSteps: false, results: stages });
     expect(await researchWorkflow.run(input, ctx)).toEqual({
       topic: "heat pumps",
@@ -109,9 +112,7 @@ describe("the research workflow", () => {
       texted: { sent: false },
       announced: true,
     });
-    expect(ctx.steps.slice(-1)).toEqual([
-      { name: "announce", maxAttempts: DEFAULT_CLIENT_DELIVERY_ATTEMPTS },
-    ]);
+    expect(ctx.steps.slice(-1).map((s) => s.name)).toEqual(["announce"]);
     expect(ctx.steps.map((s) => s.name)).not.toContain("text");
   });
 
@@ -122,58 +123,55 @@ describe("the research workflow", () => {
     });
     const out = await researchWorkflow.run({ ...input, text: true }, ctx);
     expect(out).toMatchObject({ texted: { sent: true } });
-    expect(ctx.steps.slice(-2)).toEqual([
+    expect(ctx.steps.slice(-2)).toMatchObject([
       { name: "text", maxAttempts: TEXT_STEP.maxAttempts },
-      { name: "announce", maxAttempts: DEFAULT_CLIENT_DELIVERY_ATTEMPTS },
+      { name: "announce" },
     ]);
   });
 
-  /** The engine's failure hook: sayFailureOnClient's `{ run, maxAttempts }`. */
+  /** The engine's failure hook: tellFailure's `{ run, maxAttempts }`. */
   function failureHook() {
     const hook = researchWorkflow.onFailure;
     if (typeof hook !== "object") throw new Error("onFailure is not the engine's handler");
     return hook;
   }
 
-  test("a failure fails the run, and the ENGINE's hook says it on the speaker", async () => {
+  test("a failure fails the run, and the ENGINE's hook queues it for the agent", async () => {
     // No angles planned: the fan-out has nothing to map, and the pass throws.
     const ctx = createWorkflowContext({ runSteps: false, results: { writeBrief: brief } });
     await expect(researchWorkflow.run(input, ctx)).rejects.toThrow();
     expect(ctx.steps.map((s) => s.name)).not.toContain("announce");
 
-    installStubSpeech();
-    const inbox = installStubClientInbox();
+    const { speech, notices } = installNoticeWorld();
     const hook = failureHook();
-    expect(hook.maxAttempts).toBe(DEFAULT_CLIENT_DELIVERY_ATTEMPTS);
+    // One write, retried a few times: never an hour of redelivery.
+    expect(hook.maxAttempts).toBeLessThan(10);
     await hook.run(new Error("The search service is down."), {
       runId: "wrun_4",
       workflow: "research",
       input,
     });
-    expect(inbox.calls).toMatchObject([
+    expect(notices()).toMatchObject([
       {
-        clientId: "kitchen",
-        notice: {
-          id: "wrun_4:failed",
-          event: "research",
-          data: {
-            topic: "heat pumps",
-            failed: true,
-            said: "Sorry, the research on heat pumps didn't finish. The search service is down.",
-          },
-        },
+        client_id: "kitchen",
+        id: "wrun_4:failed",
+        event: "research",
+        text: "Sorry, the research on heat pumps didn't finish. The search service is down.",
+        data: { failed: true },
       },
     ]);
+    expect(speech.calls).toEqual([]);
   });
 
-  test("with no speaker to say it on, a failure says nothing", async () => {
-    const inbox = installStubClientInbox();
+  test("with nobody to tell, a failure queues nothing", async () => {
+    const { inbox, notices } = installNoticeWorld();
     await failureHook().run(new Error("down"), {
       runId: "wrun_5",
       workflow: "research",
       input: { topic: "heat pumps" },
     });
     expect(inbox.calls).toEqual([]);
+    expect(notices()).toEqual([]);
   });
 
   test("the brief is written with the speaker's prompt", async () => {
@@ -255,24 +253,20 @@ describe("textOwner", () => {
 });
 
 describe("the announcement", () => {
-  test("says the summary on the speaker under the run id", async () => {
-    installStubSpeech({ pcmBytes: 3200 });
-    const inbox = installStubClientInbox();
+  test("queues the summary for the agent under the run's step id, speaking nothing", async () => {
+    const { speech, notices } = installNoticeWorld();
     const ctx = createWorkflowContext({ runId: "wrun_9", results: stages });
     await researchWorkflow.run({ topic: "heat pumps", clientId: "kitchen" }, ctx);
-    expect(inbox.calls).toMatchObject([
+    expect(notices()).toMatchObject([
       {
-        clientId: "kitchen",
-        notice: {
-          id: "wrun_9",
-          event: "research",
-          data: {
-            topic: "heat pumps",
-            said: "Your research on heat pumps is ready. Rebates make them affordable.",
-          },
-        },
+        client_id: "kitchen",
+        id: "wrun_9:announce#0",
+        event: "research",
+        text: "Your research on heat pumps is ready. Rebates make them affordable.",
+        data: { topic: "heat pumps" },
       },
     ]);
+    expect(speech.calls).toEqual([]);
   });
 
   test("and whether the report was texted", () => {

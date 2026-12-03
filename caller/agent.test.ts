@@ -49,6 +49,8 @@ function line(outcome: "played" | "dropped") {
       said.push({ text, options });
       return { done: Promise.resolve(outcome), interrupt() {} };
     },
+    // The caller only ever says its own sentences; it never hands the model a turn.
+    announce: () => false,
     interrupt: () => false,
   };
   return { said, speech };
