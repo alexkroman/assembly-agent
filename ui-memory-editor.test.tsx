@@ -249,6 +249,26 @@ describe("editing and saving", () => {
   });
 });
 
+describe("expanding", () => {
+  test("Expand hides the file list, keeps it hidden across files, and Show files brings it back", async () => {
+    await open({ files: files() });
+    await userEvent.click(nav().getByText("USER.md"));
+    await vi.waitFor(() => expect(text()).toBe("Name: Ana"));
+    typeInto("!");
+    await userEvent.click(screen.getByRole("button", { name: "Expand" }));
+    expect(screen.queryByRole("navigation", { name: "Memory files" })).toBeNull();
+    // The open file and its unsaved text are untouched.
+    expect(text()).toBe("Name: Ana!");
+    const show = screen.getByRole("button", { name: "Show files" });
+    expect(show.getAttribute("aria-pressed")).toBe("true");
+    await userEvent.click(show);
+    expect(nav().getByText(/USER\.md •/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Expand" }).getAttribute("aria-pressed")).toBe(
+      "false",
+    );
+  });
+});
+
 describe("when the assistant rewrites the open file", () => {
   async function rewrite(server: Server, content: string) {
     server.files["MEMORY.md"] = { content, updated_at: "2026-12-02T11:00:00Z" };
