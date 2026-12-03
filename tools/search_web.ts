@@ -9,6 +9,8 @@ import {
   isAddress,
   moreOf,
   plain,
+  RichHint,
+  richOf,
   siteOf,
 } from "../brave.ts";
 
@@ -32,6 +34,7 @@ const BraveResponse = z.object({
   query: z.object({ altered: z.string().optional() }).optional(),
   web: z.object({ results: z.array(BraveResult) }).optional(),
   news: z.object({ results: z.array(BraveResult) }).optional(),
+  rich: RichHint.optional(),
 });
 
 function shape(r: BraveResult) {
@@ -48,7 +51,8 @@ function shape(r: BraveResult) {
 export default tool({
   description:
     "Search the web for a fact you don't already know for sure, or one that changes: " +
-    "prices, hours, schedules, scores, who holds a job, whether something is " +
+    "prices, hours, schedules, game scores and standings, stock prices, exchange rates, " +
+    "crypto, package tracking, who holds a job, whether something is " +
     "still true. Search rather than answer from memory then. The query is a question " +
     "or a few key words with their specifics (the town, the model, the year); a link " +
     "or web address is not a query, so to read a page they named or a result gave, use " +
@@ -87,7 +91,9 @@ export default tool({
       extra_snippets: "true",
       text_decorations: "false",
       safesearch: "moderate",
-      result_filter: "web,news",
+      // Rich: live scores, prices, rates, tracking and the like, when the query has them.
+      result_filter: "web,news,rich",
+      enable_rich_callback: "true",
     });
     if (freshness) params.set("freshness", FRESHNESS[freshness]);
 
@@ -96,11 +102,14 @@ export default tool({
 
     const parsed = BraveResponse.safeParse(body);
     if (!parsed.success) return toolFailure("Web search answered in a shape it doesn't know.");
-    const { web, news, query: ran } = parsed.data;
+    const { web, news, rich, query: ran } = parsed.data;
     const results = (web?.results ?? []).slice(0, MAX_RESULTS).map(shape);
     const headlines = (news?.results ?? []).slice(0, 3).map(shape);
 
-    if (!(results.length || headlines.length)) {
+    // Fetched only when Brave says it has some: one more call, worth it for a live score.
+    const live = await richOf(ctx, rich?.hint);
+
+    if (!(results.length || headlines.length || live)) {
       return toolFailure(
         `Nothing found for "${query}". Try once more with different or fewer words before ` +
           "saying you couldn't find it, and never fill the gap from memory.",
@@ -108,6 +117,8 @@ export default tool({
     }
     return {
       ...(ran?.altered && ran.altered !== query ? { searched_for: ran.altered } : {}),
+      // First, because when it is there it IS the answer: a score beats a page about one.
+      ...(live ?? {}),
       results,
       ...(headlines.length ? { news: headlines } : {}),
       note:
