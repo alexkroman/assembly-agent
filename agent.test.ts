@@ -90,6 +90,7 @@ describe("the agent", () => {
       "cancel_reminders",
       "confirm_phone",
       "create_artifact",
+      "datetime",
       "deep_research",
       "delete_artifact",
       "edit_artifact",
@@ -98,6 +99,7 @@ describe("the agent", () => {
       "list_artifacts",
       "list_reminders",
       "place_call",
+      "place_details",
       "pollen",
       "prepare_call",
       "read_memory_file",
@@ -108,6 +110,7 @@ describe("the agent", () => {
       "search_web",
       "stop",
       "text_me",
+      "travel_time",
       "update_call",
       "update_memory_file",
       "update_profile",
@@ -132,7 +135,14 @@ describe("the agent", () => {
     ]);
     const named = new Set(prompt.match(/\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b/g) ?? []);
     // Words the prompt quotes from tool inputs and results, not tool names.
-    for (const word of ["about_them", "email_answer", "in_seconds", "offer_times", "read_back"])
+    for (const word of [
+      "about_them",
+      "email_answer",
+      "in_seconds",
+      "offer_times",
+      "open_now",
+      "read_back",
+    ])
       named.delete(word);
     // The scan above only sees snake_case; these are named by a single word.
     for (const word of ["pollen", "stop"]) {

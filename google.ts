@@ -10,7 +10,7 @@ import { HttpError, isRecord, isToolFailure, jsonClient } from "@alexkroman1/aai
 import { z } from "zod";
 import { missingField, readProfile, sessionOwner } from "./profile.ts";
 
-// Shared by the Google environment tools (`tools/pollen.ts`,
+// Shared by the Google tools (`tools/pollen.ts`, `tools/place_details.ts`, `tools/travel_time.ts`,
 // `tools/air_quality.ts`) and `update_profile`. It lives beside agent.ts because
 // `tools/` is flat and every file there must be a tool.
 //
@@ -24,6 +24,7 @@ const LocateResponse = z.object({
       z.object({
         location: z.object({ latitude: z.number(), longitude: z.number() }),
         formattedAddress: z.string().optional(),
+        displayName: z.object({ text: z.string() }).optional(),
       }),
     )
     .optional(),
@@ -54,7 +55,7 @@ const googleKey = (env: Readonly<Partial<Record<string, string>>>) => ({
   "x-goog-api-key": requireEnv({ env }, "GOOGLE_PLACES_API_KEY"),
 });
 
-const places = jsonClient({
+export const placesApi = jsonClient({
   label: "Google Places",
   baseUrl: "https://places.googleapis.com/v1",
   headers: googleKey,
@@ -71,12 +72,27 @@ export const pollenApi = jsonClient({
   errorMessage: googleSentence,
 });
 
+// Routes API (computeRoutes), for travel times: tools/travel_time.ts. The project needs the
+// Routes API enabled on the same key.
+export const routesApi = jsonClient({
+  label: "Google Routes",
+  baseUrl: "https://routes.googleapis.com",
+  headers: googleKey,
+  errorMessage: googleSentence,
+});
+
 export const airQualityApi = jsonClient({
   label: "Google Air Quality",
   baseUrl: "https://airquality.googleapis.com/v1",
   headers: googleKey,
   errorMessage: googleSentence,
 });
+
+/** Drops undefined and empty-list fields, so the model reads only what Google knew. */
+export const known = (o: Record<string, unknown>) =>
+  Object.fromEntries(
+    Object.entries(o).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)),
+  );
 
 /** A Google API call, with a refusal answered as a failure the model can read out. */
 export async function askGoogle(
@@ -91,18 +107,46 @@ export async function askGoogle(
   }
 }
 
-export type Geocoded = { latitude: number; longitude: number; formattedAddress: string };
+export type Geocoded = {
+  latitude: number;
+  longitude: number;
+  formattedAddress: string;
+  /** The place's own name ("Costco Wholesale"); for a bare address, the address. */
+  name: string;
+};
 
-/** The best match for `query`, or a failure the model can read out. */
-export async function geocode(query: string, ctx: EnvContext): Promise<Geocoded | ToolFailure> {
+export type Coords = { latitude: number; longitude: number };
+
+/** How far a bias reaches, in meters: "near" for a home speaker, as the builtin has it. */
+export const BIAS_RADIUS_M = 15_000;
+
+/** A Places `locationBias` around `near`: favors it, never limits to it. */
+export const biasToward = (near: Coords) => ({
+  circle: { center: { latitude: near.latitude, longitude: near.longitude }, radius: BIAS_RADIUS_M },
+});
+
+/**
+ * The best match for `query`, or a failure the model can read out. With `near`, results
+ * lean toward it ("the Costco" is the one nearby), but a place named elsewhere is still
+ * found there. displayName costs nothing more: location already bills at its tier.
+ */
+export async function geocode(
+  query: string,
+  ctx: EnvContext,
+  near?: Coords,
+): Promise<Geocoded | ToolFailure> {
   let body: unknown;
   try {
-    body = await places(
+    body = await placesApi(
       ctx,
       "POST",
       "/places:searchText",
-      { textQuery: query, pageSize: 1 },
-      { headers: { "x-goog-fieldmask": "places.location,places.formattedAddress" } },
+      { textQuery: query, pageSize: 1, ...(near ? { locationBias: biasToward(near) } : {}) },
+      {
+        headers: {
+          "x-goog-fieldmask": "places.location,places.formattedAddress,places.displayName",
+        },
+      },
     );
   } catch (err) {
     if (!(err instanceof HttpError)) throw err;
@@ -111,7 +155,8 @@ export async function geocode(query: string, ctx: EnvContext): Promise<Geocoded 
   }
   const found = LocateResponse.parse(body).places?.[0];
   if (!found) return toolFailure(`Could not find a place called "${query}".`);
-  return { ...found.location, formattedAddress: found.formattedAddress ?? query };
+  const formattedAddress = found.formattedAddress ?? query;
+  return { ...found.location, formattedAddress, name: found.displayName?.text ?? formattedAddress };
 }
 
 export async function locate(
@@ -134,6 +179,11 @@ export async function locate(
   if (live)
     return { latitude: Number(live[1]), longitude: Number(live[2]), place: "where you are" };
 
+  return home(ctx);
+}
+
+/** Their saved home, never read back as a street address: "from home", "near home". */
+export async function home(ctx: ToolContext): Promise<Located | ToolFailure> {
   const me = sessionOwner(ctx);
   if (isToolFailure(me)) return me;
   const profile = await readProfile(me);
