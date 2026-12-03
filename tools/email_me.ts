@@ -6,14 +6,14 @@ import { emailResult } from "../shared.ts";
 // "Email me that." To the address saved on the page, from their own Gmail (email.ts).
 // Where text_me can't go: links, and anything too long for a text. Sent by a run
 // (workflows/email.ts), because Gmail through Composio is too slow to hold the turn for;
-// the speaker says so only if it didn't go.
+// they hear about it only if it didn't go (a notice, notices.ts).
 export default tool({
   description:
     "Email something to their own saved address (the email they signed in with, never " +
     "chosen here): a note they dictate ('email me a note that…'), search results with " +
     "links, a recipe, directions, a list, anything too long to say or with links a text " +
     "can't carry. Use this, not app_task, for anything you can write yourself. Then just " +
-    "say it's on its way; the speaker tells them if it couldn't be sent.",
+    "say it's on its way; you'll tell them if it couldn't be sent.",
   inputSchema: z.object({
     subject: z.string().trim().min(1).max(150).describe("A short subject line"),
     body: z

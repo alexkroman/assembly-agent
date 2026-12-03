@@ -13,7 +13,7 @@ export default tool({
     "Change an artifact they already have (a Markdown file you wrote, under artifacts/): " +
     "add, remove, reorder, rewrite or fix anything in it. Name it as they did or by its " +
     "path from list_artifacts, and pass the change in their own words. Takes a minute; " +
-    "the speaker says when it's saved.",
+    "you tell them when it's saved.",
   inputSchema: z.object({
     artifact: z.string().trim().min(1).max(80).describe("Its name or path"),
     change: z
@@ -33,6 +33,6 @@ export default tool({
       { clientId: me.clientId, path: found.path, request: change },
       { key: me.clientId, label: `Changing: ${found.name}` },
     );
-    return { changing: found.name, note: "Say you're on it; the speaker says when it's saved." };
+    return { changing: found.name, note: "Say you're on it; you'll tell them when it's saved." };
   },
 });

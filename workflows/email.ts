@@ -1,10 +1,11 @@
 import type { WorkflowContext } from "@alexkroman1/aai";
 import { stepEnvContext } from "@alexkroman1/aai/step";
 import { type EmailResult, emailHousehold } from "../email.ts";
+import { tell } from "../notices.ts";
 
 // email_me's send: through Composio's Gmail (email.ts), which is round trips too slow to
-// hold a turn for, so a run. The agent already said it's on its way; the speaker only
-// speaks again when it did NOT go, so a failure is never silent.
+// hold a turn for, so a run. The agent already said it's on its way; it only hears from
+// this run again when it did NOT go (a queued notice, notices.ts), so a failure is never silent.
 
 export type EmailInput = { clientId: string; subject: string; body: string };
 
@@ -14,9 +15,9 @@ const SEND_ATTEMPTS = 2;
 export async function emailFlow(input: EmailInput, ctx: WorkflowContext) {
   const result = await ctx.step("send", () => send(input), { maxAttempts: SEND_ATTEMPTS });
   if (!result.sent) {
-    // Not a failed run (it completes with sent: false), so not sayFailureOnClient, but the
-    // id and data.failed that one uses: a screen tells it from a success notice.
-    await ctx.sayOnClient("announceFailure", input.clientId, {
+    // Not a failed run (it completes with sent: false), so not tellFailure, but the id and
+    // data.failed that one uses.
+    await tell(ctx, "announceFailure", input.clientId, {
       id: `${ctx.runId}:failed`,
       event: "email",
       text: `I couldn't email you "${input.subject}". ${result.why}`,

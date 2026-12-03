@@ -4,15 +4,15 @@ import { research } from "../shared.ts";
 
 // "Do some deep research on heat pumps for an old house." Minutes of work, so it can't
 // happen in this conversation: this starts a durable run (workflows/research.ts) and
-// answers now. The run says a summary on the speaker when it is done, and texts the
-// report to their own verified phone only
+// answers now. The run queues a summary for you to tell them when it is done
+// (notices.ts), and texts the report to their own verified phone only
 // when they asked for a text: nothing is texted unasked.
 export default tool({
   description:
     "Start a deep research job that takes a few minutes: several searches and pages " +
     "read, then a written report. Use it when they ask you to research, look into, " +
     "dig into, or compare something in depth, not for a quick fact you can search " +
-    "now. The speaker says the results when it's done. Set text only when they asked " +
+    "now. You tell them the results when it's done. Set text only when they asked " +
     "for the report to be texted.",
   inputSchema: z.object({
     topic: z
@@ -29,11 +29,11 @@ export default tool({
   }),
   async execute({ topic, text = false }, ctx) {
     const clientId = sessionClientId(ctx);
-    // A browser tab has no speaker to say it on, and a text they didn't ask for is the
-    // one thing this must not do: ask instead.
+    // A session with no user has nobody to tell it to, and a text they didn't ask for is
+    // the one thing this must not do: ask instead.
     if (!(clientId || text)) {
       return toolFailure(
-        "There's no speaker here to say the results on. Ask whether to text them the report.",
+        "There's nobody signed in to tell the results to. Ask whether to text them the report.",
       );
     }
     // Keyed by the user, so their runs can be listed (GET /api/tasks).
@@ -44,12 +44,12 @@ export default tool({
     );
     return {
       started: true,
-      // What the model can promise: the speaker only announces to a speaker.
+      // What the model can promise: it can only tell a signed-in user.
       delivery: !clientId
         ? "texted"
         : text
-          ? "said on the speaker, and texted"
-          : "said on the speaker",
+          ? "you tell them when it's done (if their orb is off by then, the next time they turn it on), and it's texted"
+          : "you tell them when it's done (if their orb is off by then, the next time they turn it on)",
     };
   },
 });

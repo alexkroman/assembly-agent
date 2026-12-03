@@ -16,9 +16,14 @@ small Node server that holds every API key.
 - **Artifacts**: ask for something to keep ("write me a packing list for Lisbon", "put
   those quotes in a table") and a background run, with web search, writes it as Markdown
   to `artifacts/<name>.md` among the memory files (`artifacts.ts`,
-  `workflows/artifact.ts`, the `*_artifact` tools). The speaker says when it's saved; it
-  is viewed, edited and deleted on the Memory page like any other file, and changed by
+  `workflows/artifact.ts`, the `*_artifact` tools). The agent tells them when it's saved;
+  it is viewed, edited and deleted on the Memory page like any other file, and changed by
   voice too.
+- **Background news, told by the agent** (`notices.ts`): a reminder coming due, a
+  finished job, a call's outcome or a watch firing is queued in the `notices` table,
+  never spoken by the run itself. The live agent words it (the SDK's
+  `speech.announce`, via `POST /api/announce`) as soon as it arrives while the orb is on,
+  or the next time the orb is turned on. Nothing plays while the orb is off.
 
 ## Run it locally
 
@@ -45,7 +50,7 @@ before the AssemblyAI Connected App exists. It refuses to start unless bound to
 ## Deploy (Fly.io)
 
 Live at <https://heyblurt.fly.dev>: ONE always-on machine (`fly.toml`), because the
-voice sessions, the inbox socket that plays reminders and the reminder timers all live
+voice sessions, the inbox socket that wakes a live page and the reminder timers all live
 in that process (durable in Postgres via `DATABASE_URL`). Serverless hosts freeze idle
 instances and cap WebSocket lifetimes, which breaks exactly those.
 

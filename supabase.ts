@@ -86,7 +86,8 @@ export type PerUserTable =
   | "composio_sessions"
   | "app_watches"
   | "calls"
-  | "conversation_turns";
+  | "conversation_turns"
+  | "notices";
 
 type Row = Record<string, unknown>;
 

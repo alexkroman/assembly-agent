@@ -2,9 +2,9 @@
 // The orb's behaviour (ui/use-orb.ts): one press goes live, the next goes quiet with
 // disconnect() (never end(), so the next press resumes the same session); the first press
 // waits for the location answer; Space does the same except while typing or on a button;
-// inbox notices are played when off and handed to the live agent (POST /api/say) when
-// live, one at a time (a notice is refused as busy while the last is still playing); and
-// the agent's `stop` tool cuts it off.
+// nothing is ever played from the inbox: queued notices are handed to the live agent
+// (POST /api/announce) once per connect and on each notice while live; and the agent's
+// `stop` tool cuts it off.
 
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { act, fireEvent, renderHook } from "@testing-library/react";
@@ -40,20 +40,21 @@ const chimes = vi.hoisted(() => {
   return played;
 });
 
-const SAY = "POST http://localhost:3000/api/say";
+const ANNOUNCE = "POST http://localhost:3000/api/announce";
 
 beforeEach(() => {
   ui.reset();
+  // A live orb hands over what was queued meanwhile; a spec that cares installs its own.
+  installStubFetchRoutes({ [ANNOUNCE]: { body: { told: 0 } } });
   chimes.length = 0;
   fakeNavigator("denied");
 });
 
 describe("pressing the orb", () => {
-  test("off, a press starts the session with the start chime, after silencing a notice", async () => {
+  test("off, a press starts the session with the start chime", async () => {
     const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
     expect(result.current).toMatchObject({ state: "off", live: false });
     await act(() => result.current.toggle());
-    expect(ui.stopPlayback).toHaveBeenCalled();
     expect(chimes).toEqual(["start"]);
     expect(called("start")).toBe(1);
     expect(called("toggle")).toBe(0);
@@ -140,7 +141,6 @@ describe("Space", () => {
     fireEvent.keyDown(document.body, { code: "Enter" });
     await act(flush);
     expect(called("start")).toBe(0);
-    expect(ui.stopPlayback).not.toHaveBeenCalled();
     input.remove();
     button.remove();
   });
@@ -151,7 +151,6 @@ describe("the agent's stop tool", () => {
     ui.session.update({ started: true, running: true, state: "speaking" });
     renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
     act(() => ui.session.update({ customEvents: [{ id: 1, event: "stop", data: {} }] }));
-    expect(ui.stopPlayback).toHaveBeenCalled();
     expect(called("cancel")).toBeGreaterThan(0);
     expect(called("disconnect")).toBeGreaterThan(0);
     expect(chimes).toEqual(["stop"]);
@@ -165,103 +164,73 @@ describe("the agent's stop tool", () => {
   });
 });
 
-describe("inbox notices", () => {
-  const notice = (data?: Record<string, unknown>) => ({
+describe("queued notices", () => {
+  const notice = {
     id: "run-1",
-    event: "reminder",
+    event: "notice",
+    data: { event: "reminder" },
     pcm: new Uint8Array(),
-    ...(data ? { data } : {}),
-  });
+  };
 
-  test("off: played aloud, never held back, never sent to a session", () => {
+  test("off: nothing is played, nothing is held back, nothing is sent", () => {
     const net = installStubFetchRoutes({});
     renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
-    expect(ui.inbox?.play).toBe(true);
-    expect(ui.inbox?.busy?.()).toBe(false);
-    ui.inbox?.onNotice?.(notice({ said: "Call mum" }));
-    expect(net.hits).toEqual([]);
-  });
-
-  test("off: a second notice is held back until the first has played, then taken", () => {
-    vi.useFakeTimers();
-    try {
-      renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
-      // Two seconds of 16 kHz PCM16.
-      ui.inbox?.onNotice?.({
-        ...notice({ said: "Your report is ready" }),
-        pcm: new Uint8Array(64_000),
-      });
-      expect(ui.inbox?.busy?.()).toBe(true);
-      vi.advanceTimersByTime(2000);
-      expect(ui.inbox?.busy?.()).toBe(true);
-      vi.advanceTimersByTime(600);
-      expect(ui.inbox?.busy?.()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  test("off: silencing a notice (a press, the stop tool) stops holding the next one back", async () => {
-    const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
-    ui.inbox?.onNotice?.({ ...notice(), pcm: new Uint8Array(64_000) });
-    expect(ui.inbox?.busy?.()).toBe(true);
-    act(() => ui.session.update({ customEvents: [{ id: 1, event: "stop", data: {} }] }));
-    expect(ui.inbox?.busy?.()).toBe(false);
-    ui.inbox?.onNotice?.({ ...notice(), pcm: new Uint8Array(64_000) });
-    await act(() => result.current.toggle());
-    expect(ui.inbox?.busy?.()).toBe(false);
-  });
-
-  test("live: held back only while the agent is mid-reply", () => {
-    ui.session.update({ running: true, state: "listening" });
-    const { rerender } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
     expect(ui.inbox?.play).toBe(false);
     expect(ui.inbox?.busy?.()).toBe(false);
-    for (const state of ["speaking", "thinking", "connecting"]) {
+    ui.inbox?.onNotice?.(notice);
+    expect(net.hits).toEqual([]);
+  });
+
+  test("turned on: once the session is up, what was queued is handed to it, once", async () => {
+    const net = installStubFetchRoutes({ [ANNOUNCE]: { body: { told: 2 } } });
+    ui.session.update({ running: true, state: "connecting" });
+    const { rerender } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+    expect(net.hits).toEqual([]);
+    for (const state of ["listening", "speaking", "listening"]) {
       act(() => ui.session.update({ state }));
       rerender();
-      expect(ui.inbox?.busy?.(), state).toBe(true);
     }
-  });
-
-  test("live: what the notice said is handed to this session to say", async () => {
-    const net = installStubFetchRoutes({ [SAY]: { body: { said: true } } });
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    ui.session.update({ running: true, state: "listening" });
-    renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
-    ui.inbox?.onNotice?.(notice({ said: "Time to call mum" }));
     await vi.waitFor(() => expect(net.hits).toHaveLength(1));
-    expect(net.hits[0]?.json).toEqual({ sessionId: "sess-1", text: "Time to call mum" });
-    await flush();
-    expect(warn).not.toHaveBeenCalled();
+    expect(net.hits[0]?.json).toEqual({ sessionId: "sess-1" });
   });
 
-  test("live: a notice the session didn't say, or couldn't be reached for, is logged", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    installStubFetchRoutes({ [SAY]: { body: { said: false } } });
-    ui.session.update({ running: true, state: "listening" });
-    renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
-    ui.inbox?.onNotice?.(notice({ said: "hello" }));
-    await vi.waitFor(() =>
-      expect(warn).toHaveBeenCalledWith("notice not said in the live session", "run-1"),
-    );
-
-    installStubFetchRoutes({ [SAY]: { status: 500, body: { error: "gone" } } });
-    ui.inbox?.onNotice?.(notice({ said: "hello" }));
-    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(2));
-    expect(String(warn.mock.calls[1]?.[1])).toContain("gone");
-  });
-
-  test("live: nothing is sent without a session id or without words to say", () => {
-    const net = installStubFetchRoutes({});
+  test("turned off and on again: asked again on the new connect", async () => {
+    const net = installStubFetchRoutes({ [ANNOUNCE]: { body: { told: 0 } } });
     ui.session.update({ running: true, state: "listening" });
     const { rerender } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
-    ui.inbox?.onNotice?.(notice());
-    ui.inbox?.onNotice?.(notice({ said: 42 }));
-    ui.inbox?.onNotice?.(notice({ said: "   " }));
-    ui.sessionId = undefined;
+    act(() => ui.session.update({ running: false, state: "disconnected" }));
     rerender();
-    ui.inbox?.onNotice?.(notice({ said: "hi" }));
+    act(() => ui.session.update({ running: true, state: "listening" }));
+    rerender();
+    await vi.waitFor(() => expect(net.hits).toHaveLength(2));
+  });
+
+  test("live: each notice is the cue to hand it over, even mid-reply (the agent queues it)", async () => {
+    const net = installStubFetchRoutes({ [ANNOUNCE]: { body: { told: 1 } } });
+    ui.session.update({ running: true, state: "speaking" });
+    renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+    expect(ui.inbox?.busy?.()).toBe(false);
+    await vi.waitFor(() => expect(net.hits).toHaveLength(1));
+    ui.inbox?.onNotice?.(notice);
+    await vi.waitFor(() => expect(net.hits).toHaveLength(2));
+  });
+
+  test("a failed hand-over is logged; nothing is sent without a session id", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const net = installStubFetchRoutes({ [ANNOUNCE]: { status: 500, body: { error: "gone" } } });
+    ui.session.update({ running: true, state: "listening" });
+    ui.sessionId = undefined;
+    const { rerender } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+    ui.inbox?.onNotice?.(notice);
     expect(net.hits).toEqual([]);
+    ui.sessionId = "sess-1";
+    rerender();
+    await vi.waitFor(() =>
+      expect(warn).toHaveBeenCalledWith(
+        "notices not handed to the live session",
+        expect.anything(),
+      ),
+    );
+    expect(String(warn.mock.calls[0]?.[1])).toContain("gone");
   });
 });

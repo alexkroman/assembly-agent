@@ -7,7 +7,6 @@ import {
   stepEnv,
   stepEnvContext,
   stepPlaceCall,
-  stepSayOnClient,
 } from "@alexkroman1/aai/step";
 import { throwStepError } from "@alexkroman1/aai/step-errors";
 import { errorMessage } from "@alexkroman1/aai/utils";
@@ -21,16 +20,17 @@ import {
   releaseCall,
   updateCall,
 } from "../calls.ts";
+import { queueNotice, tell } from "../notices.ts";
 
 // A call the user approved (tools/place_call.ts): dial it through Twilio, wait for
-// it to end, and say how it went on the speaker that asked. The call itself is run by the
+// it to end, and queue how it went for the live agent to tell them (notices.ts). The call itself is run by the
 // calling agent (caller/), which writes its transcript and outcome to the calls row.
 //
 //   dial      1 step    the SDK's stepPlaceCall: Twilio dials, the answered call streamed
 //                       to caller/'s /phone with the call id as a <Parameter>
 //   check     N steps   ctx.poll every POLL_MS: the row, and Twilio's own status of the call
 //   callee    1 step    who was called, read from the row for the sentence below
-//   announce  1 step    ctx.sayOnClient: the outcome (or why it didn't happen), on the speaker
+//   announce  1 step    tell: the outcome (or why it didn't happen), queued for the agent
 //
 // `callee` is new beside the older steps: a step journals by name and occurrence, so a run
 // in flight across its arrival just takes it fresh and replays `announce` as before.
@@ -59,7 +59,7 @@ export async function callFlow(input: CallInput, ctx: WorkflowContext) {
         ).value
       : { over: false };
   const callee = await ctx.step("callee", () => readCallee(input.callId, input.clientId));
-  const said = await ctx.sayOnClient("announce", input.clientId, {
+  const said = await tell(ctx, "announce", input.clientId, {
     event: "call",
     text: callReport(callee, dialled, last),
   });
@@ -137,14 +137,15 @@ export async function placeCall(callId: string, clientId: string): Promise<Diall
 /**
  * What they hear WHILE the call is going, from each check (every POLL_MS): that it was
  * answered, and each question the calling agent asked them (caller/tools/ask_owner.ts),
- * which they answer through update_call. Said on their page or live conversation; a
- * page that's offline or mid-reply just hears it on the next check (each has its own
- * notice id, so a repeat is one notice).
+ * which they answer through update_call. Queued for the live agent (notices.ts), each
+ * under its own id, and only worth saying while the call can still last: an orb turned
+ * on after that never hears it. A notice that failed to queue is tried on the next check.
  */
 export async function tellLive(db: EnvContext, call: CallRow, twilio: string, clientId: string) {
+  const expiresAt = Date.now() + CALL_TIME_LIMIT_S * 1000;
   const say = async (id: string, text: string) => {
     try {
-      await stepSayOnClient(clientId, { id, event: "call", text });
+      await queueNotice(db, clientId, id, { event: "call", text, expiresAt });
       return true;
     } catch {
       return false;

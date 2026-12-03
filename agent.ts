@@ -38,10 +38,10 @@ export default agent({
   // and how to search and results that name their site and date. The runs keep the builtin.
   builtinTools: ["think", "open_meteo", "google_places", "calculate", "visit_webpage"],
   // Reminders (tools/remind_me.ts): a durable run per reminder that sleeps until it is due
-  // and pushes the spoken reminder to the speaker's inbox socket. Under `aai dev` without a
+  // and queues it for the live agent to say (notices.ts). Under `aai dev` without a
   // DATABASE_URL a pending reminder lives only as long as the dev server.
   // Deep research (tools/deep_research.ts): minutes of searching and reading, so a run
-  // that says a summary on the speaker when it is done, and texts the report if asked.
+  // that queues a summary for the agent when it is done, and texts the report if asked.
   // After-the-conversation memory (workflows/memorize.ts), the "dream": the session goes
   // into today's daily note and what lasts into MEMORY.md (memory.ts).
   // The household's apps (apps.ts, watches.ts), all as runs because a Composio action is
@@ -60,9 +60,6 @@ export default agent({
     emailResult,
     artifact,
   },
-  // What the speaker plays pushed notices at (ctx.sayOnClient): the board's own rate, so
-  // the firmware needs no resampler.
-  clientInbox: { sampleRate: 16_000 },
   // Every connect of a user (their ?client= id, set by server.mjs from their sign-in) is
   // ONE long conversation: the SDK replays the last few hours verbatim, and this adds
   // their memory files (context.ts). Fixed for the session.

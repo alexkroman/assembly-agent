@@ -1,8 +1,9 @@
 import type { WorkflowContext } from "@alexkroman1/aai";
 import { nextOccurrence, type Repeat, type Weekday } from "@alexkroman1/aai/experimental";
+import { tell } from "../notices.ts";
 
-// A reminder (tools/remind_me.ts): sleep until it is due, then say it on their page. A
-// RECURRING one ("every weekday at 8") is the same run looping: say it, work out the next
+// A reminder (tools/remind_me.ts): sleep until it is due, then queue it for the live agent
+// to say (notices.ts). A RECURRING one ("every weekday at 8") is the same run looping: queue it, work out the next
 // occurrence in THEIR time zone, sleep, again. Each occurrence's sleep and
 // delivery are their own journaled steps, so a restart resumes at the right one.
 // cancel_reminders cancels the run, which stops every occurrence still to come.
@@ -27,7 +28,7 @@ export async function remindFlow(input: RemindInput, ctx: WorkflowContext) {
   for (let i = 0; i < total; i++) {
     // One name per kind of step: the journal tells repeats apart by occurrence.
     await ctx.sleep("due", new Date(due));
-    await ctx.sayOnClient("deliver", input.clientId, {
+    await tell(ctx, "deliver", input.clientId, {
       event: "reminder",
       text: `Reminder: ${input.text}`,
       data: { text: input.text },

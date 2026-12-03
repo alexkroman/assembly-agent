@@ -3,6 +3,7 @@ import { stepEnvContext, stepGenerateJson } from "@alexkroman1/aai/step";
 import { orFail } from "@alexkroman1/aai/step-errors";
 import { z } from "zod";
 import { notificationPreferences } from "../memory.ts";
+import { tell } from "../notices.ts";
 import { owned } from "../profile.ts";
 
 const stepGenerateJsonOrFail = orFail(stepGenerateJson);
@@ -10,7 +11,7 @@ const stepGenerateJsonOrFail = orFail(stepGenerateJson);
 // One event from a watched app (watches.ts): the webhook verified it and matched it to
 // the speaker's watch. A trigger is coarser than what was asked ("a new email", not "a new
 // email from Sam"), so a model first judges whether THIS event is one they wanted, and
-// only then is it said on the speaker, the way a reminder is.
+// only then is it queued for the agent to tell (notices.ts), the way a reminder is.
 
 export type AppEventInput = {
   clientId: string;
@@ -42,8 +43,8 @@ export const JUDGE_SYSTEM =
 export async function appEventFlow(input: AppEventInput, ctx: WorkflowContext) {
   const verdict = await ctx.step("judge", () => judge(input));
   if (!(verdict.tell && verdict.say)) return { told: false };
-  // As reminders do: one "tell" step under the run id, so a redelivery is a repeat.
-  await ctx.sayOnClient("tell", input.clientId, {
+  // Queued for the live agent to say, as reminders are (notices.ts).
+  await tell(ctx, "tell", input.clientId, {
     event: "app",
     text: verdict.say,
     data: { app: input.app },

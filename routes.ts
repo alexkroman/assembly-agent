@@ -24,6 +24,7 @@ import {
   readFile,
   writeFile,
 } from "./memory.ts";
+import { announcement, claimNotices, releaseNotices } from "./notices.ts";
 import { normalizeEmail, owned, readProfile, writeProfile } from "./profile.ts";
 import { appEvent } from "./shared.ts";
 import { deleteDayLines } from "./turns.ts";
@@ -102,22 +103,32 @@ async function profileView(ctx: RouteContext, clientId: string) {
 
 export const routes: Record<string, RouteHandler> = {
   // --- The profile: the one address everything uses --------------------------
-  // A finished job's answer (or a due reminder), said INSIDE their live conversation:
-  // the page hands over a notice that arrived while the orb was live (ui/use-orb.ts), and
-  // the live agent says it verbatim and keeps it in the history, so "move it to four"
-  // works next. Only into one of THIS user's own sessions: ctx.speech reaches a call only
-  // for the request's own ?client= (forced by server.mjs), and the id is checked against
-  // their transcript too.
-  "POST /say": route({
-    body: z.object({ sessionId: z.string().max(100), text: z.string().trim().min(1).max(2000) }),
+  // What background runs queued for them (notices.ts: a due reminder, a finished job, a
+  // call's outcome), handed to their LIVE agent to tell them in its own words: the page
+  // asks when a notice arrives while the orb is on, and when the orb is turned on. The
+  // notices are claimed (marked told) as they're handed over, so a second ask tells
+  // nothing twice, and given back if the agent couldn't take them. Only into one of THIS
+  // user's own sessions: ctx.speech reaches a call only for the request's own ?client=
+  // (forced by server.mjs), and the id is checked against their transcript too.
+  "POST /announce": route({
+    body: z.object({ sessionId: z.string().max(100) }),
     requireClient: true,
     handler: async ({ body, clientId }, ctx) => {
       const { sessions } = await ctx.clientTranscript(clientId);
-      if (!sessions.some((s) => s.sessionId === body.sessionId)) return { said: false };
+      if (!sessions.some((s) => s.sessionId === body.sessionId)) return { told: 0 };
       const speech = ctx.speech(body.sessionId);
-      if (!speech) return { said: false };
-      speech.say(body.text);
-      return { said: true };
+      if (!speech) return { told: 0 };
+      const me = owned(ctx, clientId);
+      const notices = await claimNotices(me);
+      if (notices.length === 0) return { told: 0 };
+      if (!speech.announce(announcement(notices))) {
+        await releaseNotices(
+          me,
+          notices.map((n) => n.id),
+        );
+        return { told: 0 };
+      }
+      return { told: notices.length };
     },
   }),
 

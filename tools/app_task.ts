@@ -5,8 +5,8 @@ import { appJob } from "../shared.ts";
 // EVERYTHING on the user's apps goes through here: "what's on my calendar", "email Sam
 // I'm running late", "summarize my last 50 emails", "tell me when Sam emails". A Composio
 // action is round trips too slow to hold the turn for, so this starts a durable run
-// (workflows/app-job.ts) and answers now; the run SAYS the answer on the speaker when it
-// is done, the way a reminder rings. It is texted too only when they asked for a text.
+// (workflows/app-job.ts) and answers now; the run queues the answer for the agent to
+// tell them when it is done (notices.ts), the way a reminder comes due. It is texted too only when they asked for a text.
 
 // What the agent says as it hands off is the SDK's TOOLS rule for a tool that starts work
 // and answers later: one short line fitted to what they asked ("Checking your calendar.",
@@ -71,8 +71,8 @@ export default tool({
     return {
       started: true,
       delivery: text
-        ? "the speaker says the answer out loud when it's done, and texts it"
-        : "the speaker says the answer out loud when it's done; nothing is texted",
+        ? "you tell them when it's done (if their orb is off by then, the next time they turn it on), and it's texted"
+        : "you tell them when it's done (if their orb is off by then, the next time they turn it on); nothing is texted",
     };
   },
 });

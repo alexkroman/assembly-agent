@@ -7,7 +7,7 @@ import { artifact } from "../shared.ts";
 
 // "Write me a packing list for Lisbon." A Markdown file to keep, written in the
 // background (workflows/artifact.ts) with web search when it needs facts, saved among
-// their memory files under artifacts/, and announced on the speaker when it's saved.
+// their memory files under artifacts/, and told to them when it's saved (notices.ts).
 
 export default tool({
   description:
@@ -16,8 +16,8 @@ export default tool({
     "you to make, write or create one (or say yes to your offer); a question about whether " +
     "you could is answered first, and to change one they already have use edit_artifact. " +
     "It is always Markdown, whatever format they name. When a detail would change what " +
-    "you write and they haven't said it, ask first. It takes a minute or two; the speaker " +
-    "says when it's saved.",
+    "you write and they haven't said it, ask first. It takes a minute or two; you tell " +
+    "them when it's saved.",
   inputSchema: z.object({
     name: z
       .string()
@@ -46,7 +46,7 @@ export default tool({
     );
     return {
       writing: name,
-      note: "Say in one sentence that you're on it; the speaker says when it's saved.",
+      note: "Say in one sentence that you're on it; you'll tell them when it's saved.",
     };
   },
 });
