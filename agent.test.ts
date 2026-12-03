@@ -108,6 +108,7 @@ describe("the agent", () => {
       "search_memory",
       "stop",
       "text_me",
+      "travel_time",
       "update_call",
       "update_memory_file",
       "update_profile",

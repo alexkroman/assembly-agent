@@ -1,7 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { askGoogle, locate, placesApi } from "../google.ts";
+import { askGoogle, biasToward, known, locate, placesApi } from "../google.ts";
 
 // The Places skill's second half. The `google_places` builtin FINDS places: a list, each
 // with its address, phone, rating, hours and drive time. This answers about ONE place, the
@@ -45,8 +45,6 @@ const FIELD_MASK = [
   .map((f) => `places.${f}`)
   .join(",");
 
-/** "Near" for a home speaker, as the builtin has it. */
-const BIAS_RADIUS_M = 15_000;
 /** Reviews are read aloud as a gist: a few, each cut short. */
 const MAX_REVIEWS = 3;
 const REVIEW_CHARS = 240;
@@ -165,12 +163,6 @@ const closure = (status: string | undefined) =>
 const clip = (text: string) =>
   text.length > REVIEW_CHARS ? `${text.slice(0, REVIEW_CHARS).trimEnd()}…` : text;
 
-/** Drops undefined and empty-list fields, so the model reads only what Google knew. */
-const known = (o: Record<string, unknown>) =>
-  Object.fromEntries(
-    Object.entries(o).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)),
-  );
-
 export function describePlace(p: Place) {
   const hours = p.currentOpeningHours;
   const services = Object.entries(SERVICES);
@@ -249,14 +241,7 @@ export default tool({
         {
           textQuery: place,
           pageSize: 1,
-          locationBias: isToolFailure(near)
-            ? undefined
-            : {
-                circle: {
-                  center: { latitude: near.latitude, longitude: near.longitude },
-                  radius: BIAS_RADIUS_M,
-                },
-              },
+          locationBias: isToolFailure(near) ? undefined : biasToward(near),
         },
         { headers: { "x-goog-fieldmask": FIELD_MASK } },
       ),
