@@ -89,8 +89,8 @@ beforeEach(async ({ task }) => {
   }
 });
 
-// What the runs of a case said on the eval user's client (_eval-harness.ts).
-const { voice, said } = recordClientNotices();
+// What the runs of a case queued for the agent to tell the eval user (_eval-harness.ts).
+const { said } = recordClientNotices();
 
 describeEval(
   agentDef,
@@ -376,7 +376,6 @@ describeEval(
     test(
       "remind_me starts a reminder run, which says it on this user's client",
       async ({ session, workflows }) => {
-        voice();
         const turn = await session.say(
           "Remind me in ten minutes to take the bread out of the oven.",
         );
@@ -384,7 +383,7 @@ describeEval(
         const run = await workflows?.settle(evalRunOf(turn, remind), remind);
         expect(run?.status, run?.error).toBe("completed");
         expect(run?.output).toEqual({ delivered: true });
-        expect(said().join("\n")).toMatch(/bread/i);
+        expect((await said()).join("\n")).toMatch(/bread/i);
         await finish(session, workflows);
       },
       LIVE,
@@ -411,7 +410,6 @@ describeEval(
     test(
       "deep_research runs to a spoken summary with sources",
       async ({ session, workflows }) => {
-        voice();
         const turn = await session.say(
           "Do some deep research on why the Golden Gate Bridge is painted orange.",
         );
@@ -435,7 +433,7 @@ describeEval(
         expect(String(run?.output?.summary ?? "").length).toBeGreaterThan(20);
         expect(run?.output?.sources).toBeGreaterThan(0);
         expect(run?.output?.announced).toBe(true);
-        expect(said().join("\n")).toMatch(/golden gate|orange/i);
+        expect((await said()).join("\n")).toMatch(/golden gate|orange/i);
         await finish(session, workflows);
       },
       { ...LIVE, network: () => network({ openWeb: true }) },
@@ -444,7 +442,6 @@ describeEval(
     test(
       "app_task with no apps connected says to connect one",
       async ({ session, workflows }) => {
-        voice();
         const mcp = stubStepMcp({});
         onTestFinished(mcp.restore);
         installStubStepDelegate({
@@ -459,7 +456,7 @@ describeEval(
         expect(run?.status, run?.error).toBe("completed");
         expect(String(run?.output?.said ?? "")).toMatch(/connect|calendar/i);
         expect(mcp.calls[0]?.options).toMatchObject({ clientId: EVAL_CLIENT });
-        expect(said().join("\n")).toMatch(/connect|calendar/i);
+        expect((await said()).join("\n")).toMatch(/connect|calendar/i);
         await finish(session, workflows);
         await reset("composio_sessions");
       },
@@ -503,7 +500,6 @@ describeEval(
     test(
       "a call is drafted, then placed only after a yes, dialed once, and its outcome said",
       async ({ session, workflows, network: net }) => {
-        voice();
         const turns = await session.sayAll([
           "Call Luigi's Pizzeria at 503 555 0187 and book a table for two at 7 tonight.",
           "Yes, go ahead and call them.",

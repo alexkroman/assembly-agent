@@ -9,10 +9,10 @@ import {
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test, vi } from "vitest";
 import agentDef from "./agent.ts";
-import { markAsked, markReported } from "./call.ts";
+import { markAsked, markReported, ownerUpdate } from "./call.ts";
 
 // What the evals can't reach. An eval session isn't claimed the way a real connection is,
-// so `ctx.speech.say` from an events handler is dropped there: the owner-update relay is
+// so `ctx.speech` from an events handler is dropped there: the owner-update relay is
 // pinned here instead, through the deployed handler with a fake line.
 
 const env = { SUPABASE_URL: "http://supabase.test", SUPABASE_SECRET_KEY: "sb-test" };
@@ -41,19 +41,25 @@ function calls(row: { updates_said: number; owner_updates: { text: string }[] })
   return { row, patches };
 }
 
-/** A line that settles `outcome`, recording how it was asked to speak. */
-function line(outcome: "played" | "dropped") {
-  const said: { text: string; options: unknown }[] = [];
+/** A line that takes (or can't take) what the agent is asked to say, recording it. */
+function line(takes: boolean) {
+  const announced: string[] = [];
+  const cut: number[] = [];
   const speech = {
-    say: (text: string, options?: unknown) => {
-      said.push({ text, options });
-      return { done: Promise.resolve(outcome), interrupt() {} };
+    // The caller never says fixed text: everything is worded by its agent.
+    say: () => {
+      throw new Error("the caller never uses say");
     },
-    // The caller only ever says its own sentences; it never hands the model a turn.
-    announce: () => false,
-    interrupt: () => false,
+    announce: (instruction: string) => {
+      announced.push(instruction);
+      return takes;
+    },
+    interrupt: () => {
+      cut.push(announced.length);
+      return true;
+    },
   };
-  return { said, speech };
+  return { announced, cut, speech };
 }
 
 const heard = (speech: ReturnType<typeof line>["speech"]) =>
@@ -78,41 +84,48 @@ describe("the calling agent", () => {
       expect(Object.keys(deployedDef.tools ?? {}), name).toContain(name);
   });
 
-  test("an owner's update is said at once, over the reply in flight, and can't be cut", async () => {
+  test("an owner's update is the agent's next turn, cutting the reply in flight", async () => {
     const db = calls({ updates_said: 0, owner_updates: [{ text: "9 PM is fine, book it." }] });
-    const { said, speech } = line("played");
+    const { announced, cut, speech } = line(true);
     await heard(speech);
-    await vi.waitFor(() => expect(said).toHaveLength(1));
-    expect(said[0]).toEqual({
-      text: "Quick update from Sam: 9 PM is fine, book it.",
-      options: { interrupt: true, interruptible: false },
-    });
+    await vi.waitFor(() => expect(announced).toHaveLength(1));
+    expect(announced).toEqual([ownerUpdate("Sam", ["9 PM is fine, book it."])]);
+    expect(cut, "cut before it was asked").toEqual([0]);
     expect(db.row.updates_said).toBe(1);
     // Relayed once: the next turn has nothing new to say.
     await heard(speech);
     await new Promise((r) => setTimeout(r, 20));
-    expect(said).toHaveLength(1);
+    expect(announced).toHaveLength(1);
   });
 
-  test("a line that didn't play gives its claim back, so the next turn relays it", async () => {
+  test("one the session couldn't take gives its claim back, so the next turn relays it", async () => {
     const db = calls({ updates_said: 0, owner_updates: [{ text: "Four works." }] });
-    const dropped = line("dropped");
-    await heard(dropped.speech);
+    const refused = line(false);
+    await heard(refused.speech);
     await vi.waitFor(() => expect(db.patches).toHaveLength(2));
     expect(db.row.updates_said, "released").toBe(0);
-    const played = line("played");
-    await heard(played.speech);
-    await vi.waitFor(() => expect(played.said).toHaveLength(1));
-    expect(played.said[0]?.text).toBe("Quick update from Sam: Four works.");
+    const taken = line(true);
+    await heard(taken.speech);
+    await vi.waitFor(() => expect(taken.announced).toHaveLength(1));
+    expect(taken.announced[0]).toContain("- Four works.");
     expect(db.row.updates_said).toBe(1);
   });
 
   test("two turns finishing at once relay an update only once", async () => {
     calls({ updates_said: 0, owner_updates: [{ text: "Make it outdoors." }] });
-    const { said, speech } = line("played");
+    const { announced, speech } = line(true);
     await Promise.all([heard(speech), heard(speech)]);
     await new Promise((r) => setTimeout(r, 30));
-    expect(said.map((s) => s.text)).toEqual(["Quick update from Sam: Make it outdoors."]);
+    expect(announced).toHaveLength(1);
+  });
+
+  test("the agent is asked to pass every update on in its own words, keeping the facts", () => {
+    const asked = ownerUpdate("Sam", ["Four works.", "Make it outdoors."]);
+    expect(asked).toMatch(/^Sam just sent you an update/);
+    expect(asked).toMatch(/in your own words/);
+    expect(asked).toMatch(/keeping every name, number, time and place exactly/);
+    expect(asked.split("\n").slice(1)).toEqual(["- Four works.", "- Make it outdoors."]);
+    expect(ownerUpdate("", ["x"])).toMatch(/^The person you're calling for just sent/);
   });
 
   test("they hang up mid-question: the open question is recorded as the outcome", async () => {

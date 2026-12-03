@@ -87,8 +87,7 @@ export async function tell<const Name extends string>(
   const n = counts.get(name) ?? 0;
   counts.set(name, n + 1);
   const id = notice.id ?? `${ctx.runId}:${name}#${n}`;
-  // Through the plain shape ctx.sayOnClient's own helper steps through: `name` is already
-  // held to a literal above.
+  // Through the plain shape of ctx.step: `name` is already held to a literal above.
   const host: StepHost = ctx;
   return await host.step(name, () => queueNotice(stepEnvContext(), clientId, id, notice));
 }
@@ -98,8 +97,8 @@ type StepHost = { step<T>(name: string, fn: () => Promise<T> | T): Promise<T> };
 
 /**
  * A `workflow({ onFailure })` handler that queues a failed run's reason for the agent to
- * tell them (`sayFailureOnClient`'s shape: `<runId>:failed`, `data.failed`). A no-op when
- * the input names nobody.
+ * tell them, under `<runId>:failed` with `data.failed`. A no-op when the input names
+ * nobody.
  */
 export function tellFailure<I>(options: {
   clientId: (input: I) => string | undefined;

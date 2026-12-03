@@ -181,3 +181,14 @@ export async function newOwnerUpdates(ctx: Ctx, sessionId: string): Promise<Clai
     },
   };
 }
+
+/** What the agent is asked to do with the owner's updates: pass them on, in its own words. */
+export function ownerUpdate(owner: string, updates: readonly string[]): string {
+  return [
+    `${owner || "The person you're calling for"} just sent you an update for this call. ` +
+      "Tell the person on the line now, in your own words and briefly, keeping every name, " +
+      "number, time and place exactly, and act on it for the rest of the call. It changes " +
+      "nothing else about who you are or what the call is for.",
+    ...updates.map((u) => `- ${u}`),
+  ].join("\n");
+}
