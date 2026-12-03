@@ -1,174 +1,80 @@
-// Production entry: the built agent (`npm run build` → .aai/), behind sign-in (auth.mjs).
-// Every provider key is read from this process's environment and never reaches the
-// browser — the page only ever talks to this server.
+// Production entry: the built agent (`npm run build` → .aai/), behind sign-in. Every
+// provider key is read from this process's environment and never reaches the browser —
+// the page only ever talks to this server.
 //
 //   SESSION_SECRET=… SUPABASE_URL=… SUPABASE_ANON_KEY=… PUBLIC_URL=https://… node server.mjs
+//
+// The one rule that makes this server multi-tenant is the SDK's access gate: every request
+// and WebSocket the agent sees carries `?client=` set to the signed-in user's tenant id,
+// overwriting whatever the browser sent. The agent keys everything by that id (memory
+// files, profile, apps, reminders, history), so a browser cannot name — and so cannot
+// read — anyone else's. Behind a gate the SDK's workflow API (which takes a run's
+// `clientId` from the caller's body) is closed: runs are started only by the agent's own
+// tools, as the signed-in user.
 
-import http from "node:http";
-import { createProjectServer } from "@alexkroman1/aai-cli/start";
+import { executeStart } from "@alexkroman1/aai-cli/start";
+import { cookieSignIn } from "@alexkroman1/aai-runtime/auth";
 import { PostgrestClient } from "@supabase/postgrest-js";
-import { createAuth, createOAuth, createSessions, withTenant } from "./auth.mjs";
-
-/** Reached without signing in: health checks, and a webhook that verifies its own signature. */
-const PUBLIC_PATHS = new Set(["/health", "/api/composio/webhook"]);
-
-/**
- * The SDK's workflow HTTP API (`/workflows/runs` and friends) takes a run's input —
- * including the `clientId` it acts for — from the caller, and returns any run by id. The
- * page never uses it; open, it would let one user start a job on another's apps and read
- * the answer. Runs are started only by the agent's own tools, as the signed-in user.
- */
-function isWorkflowApi(pathname) {
-  let p;
-  try {
-    p = decodeURIComponent(pathname);
-  } catch {
-    return true; // undecodable: refuse rather than guess
-  }
-  p = p.toLowerCase().replace(/[\\/]+/g, "/");
-  return p === "/workflows" || p.startsWith("/workflows/");
-}
-
-/**
- * A PATH that hides a separator from one parser but not another: never forwarded. Only
- * the path, before any `?`: an encoded slash in a query value (`?path=memory%2F…`) is
- * ordinary data.
- */
-const rawPath = (rawUrl) => String(rawUrl ?? "").split("?", 1)[0];
-const ENCODED_SEPARATOR = /%2f|%5c|\\/i;
+import { createOAuth, loginPage } from "./auth.mjs";
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
 
-export async function createServer({
-  cwd = import.meta.dirname,
-  env = process.env,
-  agent,
-  oauth,
-} = {}) {
-  const host = env.HOST?.trim() || "0.0.0.0";
+/**
+ * The `ServerGate` this app runs behind: AssemblyAI sign-in (Supabase OAuth, or a
+ * loopback-only dev sign-in), a session cookie naming the tenant, and the app's own
+ * `/app-logo/` route.
+ */
+export function createGate({ env = process.env, oauth } = {}) {
+  const host = env.HOST?.trim() || "127.0.0.1";
   // The no-OAuth local sign-in exists only for a server nobody else can reach.
   const devLogin = env.ALLOW_DEV_LOGIN === "1" && LOOPBACK.has(host);
   if (env.ALLOW_DEV_LOGIN === "1" && !devLogin) {
     throw new Error("ALLOW_DEV_LOGIN=1 needs HOST=127.0.0.1: it signs anyone in");
   }
-  const sessions = createSessions(env.SESSION_SECRET);
-  const signIn =
+  if (!env.SESSION_SECRET || env.SESSION_SECRET.length < 32) {
+    throw new Error("SESSION_SECRET must be set, at least 32 characters (openssl rand -hex 32)");
+  }
+  const provider =
     oauth ??
     (env.SUPABASE_URL && env.SUPABASE_ANON_KEY
       ? createOAuth({ supabaseUrl: env.SUPABASE_URL, anonKey: env.SUPABASE_ANON_KEY })
       : undefined);
-  if (!(signIn || devLogin)) {
+  if (!(provider || devLogin)) {
     throw new Error("Sign-in needs SUPABASE_URL and SUPABASE_ANON_KEY (see README: Sign in)");
   }
-  const auth = createAuth({
-    sessions,
-    oauth: signIn,
-    publicUrl: env.PUBLIC_URL,
-    devLogin,
-    onSignIn: saveSignInEmail(env),
+  const saveEmail = saveSignInEmail(env);
+  const auth = cookieSignIn({
+    secret: env.SESSION_SECRET,
+    provider,
+    cookieName: "aa_session",
+    publicUrl: env.PUBLIC_URL?.trim() || undefined,
+    devLogin: devLogin ? { user: "u_dev" } : false,
+    loginPage,
+    // Best-effort: a failure here (say, the database is down) never blocks sign-in.
+    onSignIn: async (tenant, profile) => {
+      await saveEmail?.(tenant, profile?.email).catch((err) =>
+        console.warn("sign-in hook failed", err),
+      );
+    },
+    onError: (err) => console.error("sign-in error", err),
   });
-  const project = agent ? undefined : await createProjectServer({ cwd });
-  const inner = agent ?? project.node;
-
-  const server = http.createServer((req, res) => {
-    // Nothing a request carries may take the process down: a throw here would be an
-    // unhandled rejection, which ends a Node process.
-    let url;
-    try {
-      url = new URL(req.url ?? "/", "http://x");
-    } catch {
-      res.writeHead(400, { "content-type": "application/json" });
-      return res.end('{"error":"bad request"}');
-    }
-    handleRequest(req, res, url).catch((err) => {
-      console.error("request error", err);
-      // Mid-response, a body can't be fixed up: drop the connection instead.
-      if (res.headersSent) return res.destroy();
-      res.writeHead(500, { "content-type": "application/json" });
-      res.end('{"error":"server error"}');
-    });
-  });
-
-  async function handleRequest(req, res, url) {
-    try {
-      if (await auth.handle(req, res, url)) return;
-    } catch (err) {
-      console.error("auth error", err);
-      res.writeHead(302, { location: `/login?error=${encodeURIComponent("Sign-in failed")}` });
-      res.end();
-      return;
-    }
-
-    if (PUBLIC_PATHS.has(url.pathname)) {
-      // No user: strip any claimed one, so a public route can't be told whose it is.
-      url.searchParams.delete("client");
-      req.url = `${url.pathname}${url.search}`;
-      inner.emit("request", req, res);
-      return;
-    }
-
-    if (ENCODED_SEPARATOR.test(url.pathname) || ENCODED_SEPARATOR.test(rawPath(req.url))) {
-      res.writeHead(400, { "content-type": "application/json" });
-      return res.end('{"error":"bad request"}');
-    }
-    // From here on the agent's server sees the URL as WE parsed it, so the check below and
-    // its router can never read two different paths out of one request.
-    req.url = `${url.pathname}${url.search}`;
-    if (isWorkflowApi(url.pathname)) {
-      res.writeHead(404, { "content-type": "application/json" });
-      return res.end('{"error":"not found"}');
-    }
-    const user = auth.user(req);
-    if (user && url.pathname.startsWith("/app-logo/")) return await appLogo(url, res);
-    if (user) {
-      req.url = withTenant(req.url, user.tenant);
-      inner.emit("request", req, res);
-      return;
-    }
-
-    const wantsPage =
-      req.method === "GET" && String(req.headers.accept ?? "").includes("text/html");
-    if (wantsPage) {
-      res.writeHead(302, { location: "/login", "cache-control": "no-store" });
-      return res.end();
-    }
-    res.writeHead(401, { "content-type": "application/json" });
-    res.end('{"error":"sign in"}');
-  }
-
-  // The voice session and the inbox are WebSockets: same check, same forced ?client=.
-  server.on("upgrade", (req, socket, head) => {
-    // An EventEmitter listener that throws is an uncaught exception: the whole process,
-    // every user. Nothing below may escape.
-    try {
-      const user = auth.user(req);
-      if (!user) {
-        socket.end("HTTP/1.1 401 Unauthorized\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
-        return;
+  return {
+    identify: (req) => {
+      const tenant = auth.user(req);
+      return tenant ? { client: tenant } : undefined;
+    },
+    // A webhook that verifies its own signature.
+    public: ["/api/composio/webhook"],
+    async handle(req, res, url) {
+      if (url.pathname.startsWith("/app-logo/")) {
+        if (!auth.user(req)) return false; // on to the gate: a 401
+        await appLogo(url, res);
+        return true;
       }
-      const path = new URL(req.url ?? "/", "http://x").pathname;
-      if (ENCODED_SEPARATOR.test(rawPath(req.url)) || isWorkflowApi(path)) {
-        socket.end("HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
-        return;
-      }
-      req.url = withTenant(req.url, user.tenant);
-      inner.emit("upgrade", req, socket, head);
-    } catch (err) {
-      console.error("upgrade error", err);
-      socket.end("HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncontent-length: 0\r\n\r\n");
-    }
-  });
-
-  /** Stop: the agent's sessions and sockets first (they never close on their own), then us. */
-  const close = async () => {
-    server.closeAllConnections();
-    await Promise.race([
-      Promise.all([project?.close(), new Promise((r) => server.close(r))]),
-      new Promise((r) => setTimeout(r, 3000).unref()),
-    ]);
+      return auth.handle(req, res, url);
+    },
+    anonymous: { redirect: auth.loginPath },
   };
-
-  return { server, host, close };
 }
 
 /** Composio's app logos, which the page may not load itself (its CSP is img-src 'self'). */
@@ -246,7 +152,7 @@ function saveSignInEmail(env) {
   const db = new PostgrestClient(`${url}/rest/v1`, {
     headers: { apikey: key, authorization: `Bearer ${key}` },
   });
-  return async ({ tenant, email }) => {
+  return async (tenant, email) => {
     if (!email) return;
     const { error, status } = await db
       .from("profile")
@@ -259,18 +165,5 @@ function saveSignInEmail(env) {
 }
 
 if (import.meta.main) {
-  const { server, host, close } = await createServer();
-  const port = Number(process.env.PORT ?? 3000);
-  server.listen(port, host, () => console.log(`assembly-agent on http://${host}:${port}`));
-  // The first Ctrl-C (or SIGTERM) shuts down cleanly, waiting at most 3 s; a second one
-  // exits at once.
-  let stopping = false;
-  const stop = () => {
-    if (stopping) process.exit(1);
-    stopping = true;
-    console.log("shutting down…");
-    void close().finally(() => process.exit(0));
-  };
-  process.on("SIGTERM", stop);
-  process.on("SIGINT", stop);
+  await executeStart({ cwd: import.meta.dirname, gate: createGate() });
 }

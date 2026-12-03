@@ -1,4 +1,4 @@
-import { sessionClientLocation } from "@alexkroman1/aai";
+import { sessionClientLocation, sessionClientTimeZone } from "@alexkroman1/aai";
 import type { EnvContext } from "@alexkroman1/aai/step";
 import { type ArtifactEntry, listArtifacts } from "./artifacts.ts";
 import {
@@ -11,7 +11,7 @@ import {
   readFiles,
   usage,
 } from "./memory.ts";
-import { describeProfile, owned, type Profile, readProfile } from "./profile.ts";
+import { describeProfile, owned, type Profile, readProfile, writeProfile } from "./profile.ts";
 import { indexLine, listRoutines, type Routine } from "./routines.ts";
 
 /** Conversation this recent is replayed word for word (the SDK's `historySince`). */
@@ -53,10 +53,21 @@ export async function sessionContext(
       : undefined;
   // Where they are RIGHT NOW, when the page reported it (?location=, the browser's own
   // geolocation, client.tsx): it wins over the saved home address, which is the fallback.
-  const live = ctx.sessionId ? sessionClientLocation({ sessionId: ctx.sessionId }) : undefined;
+  const session = ctx.sessionId ? { sessionId: ctx.sessionId } : undefined;
+  const live = session ? sessionClientLocation(session) : undefined;
+  // The browser's zone (?tz=, sent by aai-ui on every connect): what "at five" and "now"
+  // mean for them. Kept on the profile, written only when it changed, because reminders,
+  // alerts and app jobs run with no session to read it from.
+  const zone = session ? sessionClientTimeZone(session) : undefined;
+  const saved = value(profile);
+  if (zone && saved && saved.timezone !== zone) {
+    await writeProfile(user, { timezone: zone }).catch(() => {});
+  }
   const instructions = renderContext({
     now,
-    profile: value(profile),
+    profile: saved && zone ? { ...saved, timezone: zone } : saved,
+    // The SDK's prompt already says the time when the client reported a zone.
+    clock: !zone,
     files,
     recent: recent.map((n) => n.path),
     older: paths.slice(RECENT_DAILY_NOTES),
@@ -87,15 +98,22 @@ export function renderContext(parts: {
   artifacts?: readonly ArtifactEntry[];
   /** The page's live location, "lat,lng", when it shared one. */
   live?: string | undefined;
+  /** Say the time; false when the SDK's prompt already does (a reported ?tz=). */
+  clock?: boolean;
 }): string {
   const tz = parts.profile?.timezone;
-  const sections: string[] = [
-    `It is now ${when(parts.now, tz)}${tz ? ` (${tz}, their time zone)` : ""}.` +
-      (parts.live
-        ? ` They are right now at ${parts.live} (their browser's location): that is what ` +
-          '"near me", "here" and "the weather" mean, not their home address.'
-        : ""),
-  ];
+  const opening = [
+    ...(parts.clock === false
+      ? []
+      : [`It is now ${when(parts.now, tz)}${tz ? ` (${tz}, their time zone)` : ""}.`]),
+    ...(parts.live
+      ? [
+          `They are right now at ${parts.live} (their browser's location): that is what ` +
+            '"near me", "here" and "the weather" mean, not their home address.',
+        ]
+      : []),
+  ].join(" ");
+  const sections: string[] = opening ? [opening] : [];
   if (!parts.files) {
     sections.push(
       "## Memory\nYour memory files could not be read for this conversation. If they ask " +

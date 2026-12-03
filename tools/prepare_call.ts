@@ -1,5 +1,4 @@
-import { requireSessionClient, tool, toolFailure } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
+import { tool, toolFailure } from "@alexkroman1/aai";
 import { z } from "zod";
 import { draftCall } from "../calls.ts";
 import { normalizePhone, owned, readProfile, spokenPhone } from "../profile.ts";
@@ -54,12 +53,8 @@ export default tool({
           "Leave it out for any other call: then no times are offered.",
       ),
   }),
-  async execute({ callee, phone, goal, may_agree, must_not, offer_times }, ctx) {
-    const clientId = requireSessionClient(
-      ctx,
-      "Calls can only be placed from a speaker or the page.",
-    );
-    if (isToolFailure(clientId)) return clientId;
+  requiresClient: "Calls can only be placed from a speaker or the page.",
+  async execute({ callee, phone, goal, may_agree, must_not, offer_times }, ctx, { clientId }) {
     const to = normalizePhone(phone);
     if (!to)
       return toolFailure("That isn't a phone number I can call. Ask for it with the area code.");

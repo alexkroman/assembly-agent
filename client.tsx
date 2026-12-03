@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import "@alexkroman1/aai-ui/styles.css";
-import { mountClient, routeFetch } from "@alexkroman1/aai-ui";
+import { mountClient } from "@alexkroman1/aai-ui";
 import { here } from "./ui/location.ts";
 import { ORB_CSS, Orb } from "./ui/orb.tsx";
 
@@ -33,7 +33,4 @@ mountClient({
   },
 });
 
-// What "now" and "at five" mean for them: the browser's zone, every load.
-const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-void routeFetch("PUT", "/timezone", { timezone }, { client: CLIENT_ID }).catch(() => {});
 void here.refresh();

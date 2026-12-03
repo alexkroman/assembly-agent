@@ -4,7 +4,7 @@ import { routes } from "./routes.ts";
 import { callRoute, refusal } from "./test-routes.ts";
 import { installFakeSupabase, profileOf, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
 
-// The page's profile routes (GET/PUT /api/profile, PUT /api/timezone): each reads and
+// The page's profile routes (GET/PUT /api/profile): each reads and
 // writes only the signed-in user's rows, shows the phone only as its last digits, and a
 // bad field (an unknown zone, a malformed email, an address Google can't find) is a 400
 // that saves nothing — not even the good fields beside it. Also the door every page route
@@ -56,33 +56,6 @@ describe("GET /profile", () => {
     installFakeSupabase(seed());
     const out = await callRoute("GET /profile", { clientId: "u_new" }, ctx);
     expect(out).toEqual({ name: "", home_address: "", phone_last4: "", email: "" });
-  });
-});
-
-describe("PUT /timezone", () => {
-  const put = (clientId: string, timezone: string) =>
-    callRoute("PUT /timezone", { clientId, body: { timezone } }, ctx);
-
-  test("saves a changed zone on the user's own profile only", async () => {
-    const db = installFakeSupabase(seed());
-    expect(await put("u_me", "Europe/Paris")).toEqual({ timezone: "Europe/Paris" });
-    expect(profileOf(db, "u_me").timezone).toBe("Europe/Paris");
-    expect(profileOf(db, "u_other").timezone).toBeUndefined();
-  });
-
-  test("an unchanged zone is not written again", async () => {
-    const db = installFakeSupabase(seed());
-    expect(await put("u_me", "America/Chicago")).toEqual({ timezone: "America/Chicago" });
-    expect(db.requests().filter((r) => !r.startsWith("GET"))).toEqual([]);
-  });
-
-  test("a zone that isn't one is a 400 and saves nothing", async () => {
-    const db = installFakeSupabase(seed());
-    expect(await refusal(put("u_me", "Mars/Olympus"))).toEqual({
-      status: 400,
-      error: "not a time zone",
-    });
-    expect(db.requests()).toEqual([]);
   });
 });
 

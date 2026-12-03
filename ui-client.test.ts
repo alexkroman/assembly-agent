@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The page entry (client.tsx), which runs as it loads: it mounts the orb as client "web"
 // (server.mjs swaps in the signed-in user) with the live location read on every connect,
-// tells the agent the browser's time zone, reads the location silently when already
+// reads the location silently when already
 // allowed, and closes the tab Composio sent back after connecting an app.
 
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
@@ -20,8 +20,6 @@ vi.mock("@alexkroman1/aai-ui", async (original) => ({
   },
 }));
 
-const TIMEZONE = "PUT http://localhost:3000/api/timezone";
-
 async function load(url = "/") {
   history.replaceState(null, "", url);
   mounted.length = 0;
@@ -38,7 +36,7 @@ function isConfig(value: unknown): value is ClientConfig {
 
 test("mounts the orb as the placeholder client with the page's look", async () => {
   fakeNavigator("denied");
-  installStubFetchRoutes({ [TIMEZONE]: { body: { ok: true } } });
+  installStubFetchRoutes({});
   const { config, orb } = await load();
   expect(mounted).toHaveLength(1);
   expect(config).toMatchObject({
@@ -55,26 +53,9 @@ test("mounts the orb as the placeholder client with the page's look", async () =
   });
 });
 
-test("tells the agent the browser's time zone, as client web", async () => {
-  fakeNavigator("denied");
-  const net = installStubFetchRoutes({ [TIMEZONE]: { body: { ok: true } } });
-  await load();
-  await vi.waitFor(() => expect(net.hits).toHaveLength(1));
-  expect(net.hits[0]?.url).toBe("http://localhost:3000/api/timezone?client=web");
-  expect(net.hits[0]?.json).toEqual({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone });
-});
-
-test("a time zone the server refuses doesn't break the page", async () => {
-  fakeNavigator("denied");
-  const net = installStubFetchRoutes({ [TIMEZONE]: { status: 500, body: { error: "down" } } });
-  await load();
-  await vi.waitFor(() => expect(net.hits[0]?.status).toBe(500));
-  await flush(); // an unhandled rejection would fail the run here
-});
-
 test("an allowed location is read on load and carried on every connect", async () => {
   const nav = fakeNavigator("granted");
-  installStubFetchRoutes({ [TIMEZONE]: { body: { ok: true } } });
+  installStubFetchRoutes({});
   const { config } = await load();
   await vi.waitFor(() => expect(nav.asks).toHaveLength(1));
   nav.pending[0]?.ok(48.8566, 2.3522);
@@ -85,7 +66,7 @@ test("an allowed location is read on load and carried on every connect", async (
 
 test("without permission, loading the page never asks for the location", async () => {
   const nav = fakeNavigator("prompt");
-  installStubFetchRoutes({ [TIMEZONE]: { body: { ok: true } } });
+  installStubFetchRoutes({});
   const { config } = await load();
   await flush();
   expect(nav.asks).toEqual([]);
@@ -96,7 +77,7 @@ test("without permission, loading the page never asks for the location", async (
 
 test("the tab Composio sends back after connecting closes itself and drops the query", async () => {
   fakeNavigator("denied");
-  installStubFetchRoutes({ [TIMEZONE]: { body: { ok: true } } });
+  installStubFetchRoutes({});
   const close = vi.spyOn(window, "close").mockImplementation(() => {});
   await load("/?connected_account_id=ca_123&status=success");
   expect(close).toHaveBeenCalledOnce();
@@ -105,7 +86,7 @@ test("the tab Composio sends back after connecting closes itself and drops the q
 
 test("an ordinary load keeps its tab and address", async () => {
   fakeNavigator("denied");
-  installStubFetchRoutes({ [TIMEZONE]: { body: { ok: true } } });
+  installStubFetchRoutes({});
   const close = vi.spyOn(window, "close").mockImplementation(() => {});
   await load("/?utm=mail#apps");
   expect(close).not.toHaveBeenCalled();

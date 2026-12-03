@@ -3,51 +3,46 @@ import { spokenTime } from "@alexkroman1/aai";
 import { civilDateIn, clockTimeIn } from "@alexkroman1/aai/experimental";
 import { remind } from "./shared.ts";
 
-// A reminder's run carries no input a tool can read back, only its label, so the label is
-// written to be read later: the text, then " · ", then WHEN in words that don't go stale
-// ("Wed, Dec 2 at 5 PM", "every weekday at 8 AM"), never "in ten minutes". list_reminders
-// and cancel_reminders read it back; GET /api/tasks shows it.
+// A reminder's run is started with what a tool needs to read it back, as its `meta`: the
+// text, and WHEN in words that don't go stale ("Wed, Dec 2 at 5 PM", "every weekday at
+// 8 AM"), never "in ten minutes". Its label is the two together, the line GET /api/tasks
+// shows. list_reminders and cancel_reminders read the meta back.
 
-const SEP = " · ";
-
-/** A one-off due at `dueAt`, or a repeating one described by `every` ("every weekday"). */
-export function reminderLabel(text: string, dueAt: number, tz?: string, every?: string): string {
+/**
+ * The `label` and `meta` a reminder's run starts with: a one-off due at `dueAt`, or a
+ * repeating one described by `every` ("every weekday").
+ */
+export function reminderRun(text: string, dueAt: number, tz?: string, every?: string) {
   const time = spokenTime(clockTimeIn(new Date(dueAt), tz));
-  if (every) return `${text}${SEP}${every} at ${time}`;
   const day = new Date(`${civilDateIn(new Date(dueAt), tz)}T00:00:00Z`).toLocaleDateString(
     "en-US",
-    {
-      timeZone: "UTC",
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    },
+    { timeZone: "UTC", weekday: "short", month: "short", day: "numeric" },
   );
-  return `${text}${SEP}${day} at ${time}`;
+  const when = `${every ?? day} at ${time}`;
+  return { label: `${text} · ${when}`, meta: { text, when } };
 }
 
 export type PendingReminder = { id: string; text: string; when: string };
-
-/** A label split back into its text and when; a label not written here is all text. */
-export function parseLabel(label: string | undefined): { text: string; when: string } {
-  const all = label ?? "";
-  const at = all.lastIndexOf(SEP);
-  if (at < 0) return { text: all, when: "" };
-  return { text: all.slice(0, at), when: all.slice(at + SEP.length) };
-}
 
 /** Their reminders that have not gone off yet (a repeating one until it is cancelled). */
 export async function pendingReminders(
   workflows: WorkflowClient,
   clientId: string,
 ): Promise<PendingReminder[]> {
-  const runs = await workflows.find(remind, clientId);
+  const runs = await workflows.find(remind, clientId, {
+    statuses: ["pending", "running"],
+    limit: 100,
+  });
   // find answers newest first: reversed, then sorted, so equal times stay oldest first.
   return [...runs]
     .reverse()
-    .filter((r) => r.status === "pending" || r.status === "running")
     .sort((a, b) => a.createdAt - b.createdAt)
-    .map((r) => ({ id: r.runId, ...parseLabel(r.label) }));
+    .map((r) => ({
+      id: r.runId,
+      // A run started before reminders carried meta: its label says it all.
+      text: String(r.meta?.text ?? r.label ?? ""),
+      when: String(r.meta?.when ?? ""),
+    }));
 }
 
 // Words that say nothing about WHICH reminder: "never mind the plumber reminder".

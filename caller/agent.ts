@@ -1,5 +1,4 @@
 import { agent } from "@alexkroman1/aai";
-import { assemblyAITts } from "@alexkroman1/aai/tts";
 import {
   appendTurn,
   callGreeting,
@@ -30,7 +29,6 @@ export default agent({
   // first reply. sessionContext replaces it per call with the owner's name (callGreeting);
   // this is what a call whose task can't name one says.
   greeting: callGreeting(""),
-  tts: assemblyAITts({ voice: "aai-jane" }),
   telephony: ["twilio"],
   // Only its own tools (ask_owner, report_outcome, hang_up): no search, no texting, no
   // memory. A call does one thing.
