@@ -5,6 +5,7 @@ import {
   createAssemblyAIOAuth,
   createKeyStore,
   renewalDue,
+  tokenShape,
 } from "./assemblyai-keys.mjs";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -82,6 +83,24 @@ test("a member the exchange forbids gets no key, and the reason", async () => {
     return true;
   });
   assert.equal(await keys.keyFor("u_a"), undefined);
+});
+
+test("a refused exchange says why, and what token it was, never the token itself", async () => {
+  const jwt = (claims) =>
+    ["e30", Buffer.from(JSON.stringify(claims)).toString("base64url"), "c2lnbmF0dXJl"].join(".");
+  const token = jwt({ iss: "https://idp", aud: "x", scope: "openid email", sub: "u1", exp: 1 });
+  const { oauth } = fakeAssemblyAI(() => [401, { error: "invalid_token" }]);
+  const keys = createKeyStore({ oauth, table: memoryTable(), now: () => T0 });
+  await assert.rejects(keys.connect("u_a", { accessToken: token }), (err) => {
+    assert.equal(err.kind, "rejected");
+    assert.match(err.message, /401: invalid_token/);
+    assert.match(err.message, /"scope":"openid email"/);
+    assert.match(err.message, /"exp":"1970-01-01T00:00:01.000Z"/);
+    assert.doesNotMatch(err.message, /c2lnbmF0dXJl|"sub"/);
+    return true;
+  });
+  assert.equal(tokenShape("abc"), "opaque, 3 chars");
+  assert.equal(tokenShape("a.!!!.c"), "opaque, 7 chars");
 });
 
 test("a due key still valid is answered at once and renewed once, in the background", async () => {

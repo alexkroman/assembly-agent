@@ -17,6 +17,12 @@ if (back.searchParams.has("connected_account_id")) {
   back.search = "";
   history.replaceState(null, "", back);
 }
+// Back from the sign-in that connects their AssemblyAI key (server.mjs sendToConnect):
+// drop the marker, so a reload or bookmark checks for a key again.
+if (back.searchParams.has("connect")) {
+  back.searchParams.delete("connect");
+  history.replaceState(null, "", back);
+}
 
 mountClient({
   component: Orb,

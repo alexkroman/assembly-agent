@@ -99,6 +99,7 @@ export function createGate({ env = process.env, oauth, keys } = {}) {
     // A webhook that verifies its own signature.
     public: ["/api/composio/webhook"],
     async handle(req, res, url) {
+      if (await sendToConnect(req, res, url, auth.user(req), keys)) return true;
       if (url.pathname.startsWith("/app-logo/")) {
         if (!auth.user(req)) return false; // on to the gate: a 401
         await appLogo(url, res);
@@ -171,6 +172,35 @@ async function appLogo(url, res) {
     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
   });
   res.end(hit.body);
+}
+
+/** The page's address once sign-in has been asked to connect a key: it is not asked twice. */
+const CONNECT_RETURN = "/?connect=1";
+
+/**
+ * A signed-in user with no key of their own (say, signed in before per-user keys)
+ * opening the page is sent through sign-in, which makes their key, rather than shown an
+ * orb whose every session is refused. Once only: back from it (`?connect=1`) still
+ * without a key, or with the key store unreadable, the page loads and the session says
+ * why. Without that, an exchange that keeps failing would bounce between the page and an
+ * IdP that consents at once, forever.
+ */
+async function sendToConnect(req, res, url, tenant, keys) {
+  if (!(keys && tenant) || tenant === DEV_USER) return false;
+  if (req.method !== "GET" || url.pathname !== "/" || url.searchParams.has("connect")) {
+    return false;
+  }
+  try {
+    if (await keys.keyFor(tenant)) return false;
+  } catch {
+    return false; // unreadable: the session says so (KEY_UNAVAILABLE)
+  }
+  res.writeHead(302, {
+    location: `/auth/start?next=${encodeURIComponent(CONNECT_RETURN)}`,
+    "cache-control": "no-store",
+  });
+  res.end();
+  return true;
 }
 
 /**
