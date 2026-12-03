@@ -18,7 +18,8 @@
 //   4. `disconnect` (sign-out) revokes the grant, which disables the key, and forgets it.
 //
 // A refused refresh or exchange means the connection was ended elsewhere: the row is
-// dropped and the user signs in again. An unreachable server changes nothing: the key
+// dropped and the user signs in again — unless another worker has meanwhile renewed it
+// with a newer refresh token, which only a conditional delete can tell. An unreachable server changes nothing: the key
 // in hand keeps being used until it expires, and the renewal is retried after
 // RETRY_MS, not on every session.
 
@@ -32,6 +33,8 @@ const RENEW_BEFORE_EXPIRY_MS = 2 * 24 * 60 * 60 * 1000;
 const CACHE_MS = 60 * 1000;
 /** How long after a renewal AssemblyAI could not answer before it is tried again. */
 const RETRY_MS = 5 * 60 * 1000;
+/** How far out the next renewal goes when the server answers the same, already-expired key. */
+const SAME_KEY_DEFER_MS = 24 * 60 * 60 * 1000;
 const TIMEOUT_MS = 15 * 1000;
 const TABLE = "assemblyai_connections";
 
@@ -181,8 +184,16 @@ export function createConnectionTable({ supabaseUrl, secretKey }) {
         .upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: "client_id" });
       if (res.error) fail("write", res);
     },
-    async delete(tenant) {
-      const res = await db.from("assemblyai_connections").delete().eq("client_id", tenant);
+    /**
+     * Deletes `tenant`'s row. With `refreshToken` (a string, or null for none), only while
+     * the row still holds that token, so a refusal of a stale token never drops the row
+     * another worker just renewed.
+     */
+    async delete(tenant, { refreshToken } = {}) {
+      let query = db.from("assemblyai_connections").delete().eq("client_id", tenant);
+      if (refreshToken === null) query = query.is("refresh_token", null);
+      else if (refreshToken !== undefined) query = query.eq("refresh_token", refreshToken);
+      const res = await query;
       if (res.error) fail("delete", res);
     },
   };
@@ -269,15 +280,20 @@ export function createKeyStore({ oauth, table, now = Date.now, log = console }) 
 
   /** `renew`, with its failure decided here: the renewed row, or undefined. */
   async function settle(tenant, row) {
+    // The refresh token the renewal holds: the row's, or the one a refresh rotated to.
+    const held = { refreshToken: row.refresh_token ?? null };
     try {
-      const next = await renew(tenant, row);
+      const next = await renew(tenant, row, held);
       retryAt.delete(tenant);
       return next;
     } catch (err) {
       if (err instanceof ConnectionError && err.kind === "rejected") {
         log.warn?.(`AssemblyAI connection for ${tenant} ended: ${err.message}`);
+        // Another worker may have renewed the row with a newer token meanwhile: drop it
+        // only if it still holds the one refused, and read it afresh next time.
+        cache.delete(tenant);
         try {
-          await forget(tenant);
+          await table.delete(tenant, held);
         } catch (e) {
           log.error?.("forget failed", e);
         }
@@ -289,7 +305,7 @@ export function createKeyStore({ oauth, table, now = Date.now, log = console }) 
     }
   }
 
-  async function renew(tenant, row) {
+  async function renew(tenant, row, held) {
     if (!row.refresh_token) throw new ConnectionError("rejected", "no refresh token to renew with");
     const tokens = await oauth.refresh(row.refresh_token);
     const refreshToken = tokens.refreshToken ?? row.refresh_token;
@@ -298,13 +314,21 @@ export function createKeyStore({ oauth, table, now = Date.now, log = console }) 
     if (refreshToken !== row.refresh_token) {
       const kept = { ...row, refresh_token: refreshToken };
       await table.put(kept);
+      held.refreshToken = refreshToken;
       remember(tenant, kept);
     }
     const key = await oauth.exchange(tokens.accessToken);
     const next = rowOf(tenant, key, refreshToken);
-    // The same key back with its renewal already due (a server that did not rotate
-    // early): wait for expiry instead of asking on every session.
-    if (key.apiKey === row.api_key && renewalDue(next) <= now()) next.api_key_rotates_at = null;
+    // The same key back with its renewal still due (a server that did not rotate
+    // early): defer the next renewal to the key's expiry, or a day out once it has
+    // expired, instead of asking again on every session. It is stored, so every worker
+    // defers alike.
+    if (key.apiKey === row.api_key && renewalDue(next) <= now()) {
+      const expiry = expiryOf(next);
+      const deferTo =
+        Number.isFinite(expiry) && expiry > now() ? expiry : now() + SAME_KEY_DEFER_MS;
+      next.api_key_rotates_at = new Date(deferTo).toISOString();
+    }
     await table.put(next);
     remember(tenant, next);
     return next;
