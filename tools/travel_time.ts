@@ -178,6 +178,8 @@ async function computeRoute(
   return route;
 }
 
+const stepsOf = (route: Route) => route.legs?.flatMap((l) => l.steps ?? []) ?? [];
+
 /**
  * When a transit trip actually starts and ends: its first ride's departure less the walk
  * to the stop, and its last ride's arrival plus the walk from it. Undefined for a route
@@ -244,7 +246,10 @@ export default tool({
       .enum(["drive", "walk", "bike", "transit"])
       .optional()
       .describe("How they're getting there; drive when they didn't say"),
-    leave_at: clockTime("the time they'd leave, when they said one (five pm is 17:00)").optional(),
+    leave_at: clockTime(
+      "the time they'd leave, only when they SAID one (five pm is 17:00); leave it out for " +
+        "leaving now, and always when arrive_by is set",
+    ).optional(),
     arrive_by: clockTime(
       "the time they need to be there, when they said one (seven pm is 19:00)",
     ).optional(),
@@ -276,8 +281,19 @@ export default tool({
         route = then;
       }
     }
+    // Transit plans BACKWARD from an arrival time: for a deadline too soon, Google's trip
+    // would have had to start already, and clamping it to now made a 1-minute trip that
+    // was never late. Ask for the next trip leaving now instead; it comes back `late`.
+    if (mode === "transit" && arriveBy !== undefined) {
+      const planned = transitSpan(stepsOf(route));
+      if (planned && planned.start < now) {
+        const next = await computeRoute(ctx, from, to, mode);
+        if (isToolFailure(next)) return next;
+        route = next;
+      }
+    }
 
-    const steps = route.legs?.flatMap((l) => l.steps ?? []) ?? [];
+    const steps = stepsOf(route);
     const took = seconds(route.duration) * 1000;
     const span = mode === "transit" ? transitSpan(steps) : undefined;
     const planned = span?.start ?? departAt ?? (arriveBy === undefined ? now : arriveBy - took);

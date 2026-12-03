@@ -209,8 +209,8 @@ export async function finish(session: EvalSession, workflows: EvalWorkflows | un
   return (await workflows?.settleAll({ timeoutMs: 240_000 })) ?? [];
 }
 
-type CaseContext = { readonly session: EvalSession; readonly workflows?: EvalWorkflows };
-type CaseFn<C, O> = (name: string, body: (ctx: C) => Promise<void>, options?: O) => void;
+export type CaseContext = { readonly session: EvalSession; readonly workflows?: EvalWorkflows };
+export type CaseFn<C, O> = (name: string, body: (ctx: C) => Promise<void>, options?: O) => void;
 
 /**
  * describeEval's `test`, made safe to fail. A body that throws skips its own finish()

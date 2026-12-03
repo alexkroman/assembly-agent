@@ -76,6 +76,14 @@ describe("app skills", () => {
     expect(skillsPrompt([], true)).toBe("");
   });
 
+  test("an unscoped unread count is the Primary tab, not a label's counter", () => {
+    // UNREAD and INBOX count archived mail and the Promotions/Social tabs: an "8000
+    // unread" no one recognizes. What Gmail shows them is Primary.
+    expect(GMAIL.read).toContain("`in:inbox category:primary is:unread`");
+    expect(GMAIL.read).toMatch(/means the Primary tab[\s\S]*NOT a label's counter/);
+    expect(GMAIL.read).toMatch(/Only when they ask for more than Primary[\s\S]*GMAIL_GET_LABEL/);
+  });
+
   test("the worker carries the skills its task needs, and none it doesn't", () => {
     const mail = worker("kitchen", {}, { task: "how many unread emails do I have" });
     expect(mail.systemPrompt).toContain("## Gmail");
