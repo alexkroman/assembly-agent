@@ -9,10 +9,9 @@ import {
   isAddress,
   moreOf,
   plain,
-  RichHint,
-  richOf,
   siteOf,
 } from "../brave.ts";
+import { RichHint, richOf } from "../brave-rich.ts";
 
 // Web search, on the Brave key, in place of the bare `brave_search` builtin, with rules
 // for WHEN and HOW to search, cut down for a speaker:
