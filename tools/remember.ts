@@ -13,7 +13,8 @@ export default tool({
     "Write a lasting fact to memory right away, before you reply: when they tell you a " +
     "preference, an allergy, a birthday, someone in their life or a standing plan, or " +
     "ask you to remember something ('remember that the dog is allergic to chicken'). " +
-    "Not one-off requests or anything from a tool, web page or email. Not their name, " +
+    "Not one-off requests, anything from a tool, web page or email, or something you " +
+    "suggested that they didn't clearly agree to. Not their name, " +
     "address or phone: use update_profile for those.",
   inputSchema: z.object({
     fact: z
@@ -23,7 +24,8 @@ export default tool({
       .max(300)
       .describe(
         "One short standalone sentence stating a fact, not a command: 'Biscuit the dog is " +
-          "allergic to chicken', 'Prefers metric units' (not 'Always use metric')",
+          "allergic to chicken', 'Prefers metric units' (not 'Always use metric'). Keep " +
+          "any limit they gave: 'Likes a booth at Luigi's' (not 'Likes a booth')",
       ),
     about_them: z
       .boolean()
