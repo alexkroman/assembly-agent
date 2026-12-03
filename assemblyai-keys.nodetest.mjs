@@ -32,16 +32,21 @@ function fakeAssemblyAI(script) {
 
 function memoryTable(rows = {}) {
   const data = new Map(Object.entries(rows));
+  // As PostgREST's conditions: with a refresh token, only the row holding it.
+  const holds = (t, refreshToken) =>
+    data.has(t) &&
+    (refreshToken === undefined || (data.get(t).refresh_token ?? null) === refreshToken);
   return {
     data,
-    get: async (t) => data.get(t),
+    get: async (t) => (data.has(t) ? { ...data.get(t) } : undefined),
     put: async (row) => void data.set(row.client_id, { ...row }),
-    // As PostgREST's conditional delete: with a refresh token, only the row holding it.
+    update: async (t, fields, { refreshToken }) => {
+      if (!holds(t, refreshToken)) return false;
+      data.set(t, { ...data.get(t), ...fields });
+      return true;
+    },
     delete: async (t, { refreshToken } = {}) => {
-      if (refreshToken !== undefined && (data.get(t)?.refresh_token ?? null) !== refreshToken) {
-        return;
-      }
-      data.delete(t);
+      if (holds(t, refreshToken)) data.delete(t);
     },
   };
 }
@@ -173,26 +178,108 @@ test("a refused refresh ends the connection: the user signs in again", async () 
 });
 
 test("a refusal of a stale token keeps the row another worker just renewed", async () => {
-  const { oauth } = fakeAssemblyAI(() => [400, { error: "invalid_grant" }]);
   const renewed = { client_id: "u_a", api_key: "k-2", refresh_token: "rt-2" };
   const table = memoryTable({
     u_a: { client_id: "u_a", api_key: "k", api_key_rotates_at: iso(T0 - 1), refresh_token: "rt" },
   });
-  // This worker read the row; another then renewed it (rotating rt to rt-2), so the
-  // refresh with rt is refused here.
-  const get = table.get;
-  table.get = async (t) => {
-    const row = await get(t);
-    table.data.set(t, renewed);
-    return row;
-  };
+  // While this worker's refresh with rt is on the wire, another renews (rt → rt-2), so
+  // rt is refused here.
+  const { oauth } = fakeAssemblyAI(() => {
+    table.data.set("u_a", renewed);
+    return [400, { error: "invalid_grant" }];
+  });
   const keys = createKeyStore({ oauth, table, now: () => T0, log: quiet });
   assert.equal(await keys.keyFor("u_a"), "k");
   await keys.idle();
   assert.deepEqual(table.data.get("u_a"), renewed);
   // And the next read is the other worker's row, not a cached "no key".
-  table.get = get;
   assert.equal(await keys.keyFor("u_a"), "k-2");
+});
+
+test("a renewal another worker already made is read, not made again", async () => {
+  const { oauth, calls } = fakeAssemblyAI(() => [500, {}]);
+  const due = {
+    client_id: "u_a",
+    api_key: "k",
+    api_key_rotates_at: iso(T0 - 1),
+    refresh_token: "rt",
+  };
+  const table = memoryTable({ u_a: due });
+  const keys = createKeyStore({ oauth, table, now: () => T0 });
+  // This worker caches the due row: no expiry, so its key is answered while it renews.
+  const get = table.get;
+  table.get = async (t) => {
+    table.get = get;
+    const row = await get(t);
+    // Another worker renews right after this read.
+    table.data.set(t, { client_id: "u_a", api_key: "k-2", refresh_token: "rt-2" });
+    return row;
+  };
+  assert.equal(await keys.keyFor("u_a"), "k");
+  await keys.idle();
+  // The old refresh token is never sent, and the renewed key is answered from now on.
+  assert.equal(calls.length, 0);
+  assert.equal(await keys.keyFor("u_a"), "k-2");
+});
+
+test("a rotated refresh token the table failed to keep is the one the retry uses", async () => {
+  let now = T0;
+  const { oauth, calls } = fakeAssemblyAI((call) => {
+    if (call.path !== "/v1/oauth2/token") return [200, { api_key: "k-2" }];
+    return call.form.refresh_token === "rt-1"
+      ? [200, { access_token: "at", refresh_token: "rt-2" }]
+      : [200, { access_token: "at", refresh_token: "rt-3" }];
+  });
+  const table = memoryTable({
+    u_a: { client_id: "u_a", api_key: "k", api_key_rotates_at: iso(T0 - 1), refresh_token: "rt-1" },
+  });
+  // The first write after the refresh fails (Supabase down for a moment).
+  const update = table.update;
+  table.update = async () => {
+    table.update = update;
+    throw new Error("assemblyai_connections write: 503");
+  };
+  const keys = createKeyStore({ oauth, table, now: () => now, log: quiet });
+  assert.equal(await keys.keyFor("u_a"), "k");
+  await keys.idle();
+  assert.equal(table.data.get("u_a").refresh_token, "rt-1");
+  now = T0 + 6 * 60 * 1000;
+  assert.equal(await keys.keyFor("u_a"), "k");
+  await keys.idle();
+  // Retried with rt-2, the token AssemblyAI moved to — rt-1 no longer works.
+  assert.deepEqual(
+    calls.filter((c) => c.form).map((c) => c.form.refresh_token),
+    ["rt-1", "rt-2"],
+  );
+  assert.equal(table.data.get("u_a").refresh_token, "rt-3");
+  assert.equal(table.data.get("u_a").api_key, "k-2");
+});
+
+test("a renewal never writes back a row that sign-out on another worker deleted", async () => {
+  const table = memoryTable({
+    u_a: { client_id: "u_a", api_key: "k", api_key_rotates_at: iso(T0 - 1), refresh_token: "rt" },
+  });
+  const { oauth } = fakeAssemblyAI((call) => {
+    // Signed out elsewhere while this worker's exchange is on the wire.
+    if (call.path === "/api/v2/oauth/api-key") table.data.delete("u_a");
+    return call.path === "/v1/oauth2/token"
+      ? [200, { access_token: "at" }]
+      : [200, { api_key: "k-2" }];
+  });
+  const keys = createKeyStore({ oauth, table, now: () => T0 });
+  assert.equal(await keys.keyFor("u_a"), "k");
+  await keys.idle();
+  assert.equal(table.data.has("u_a"), false);
+  assert.equal(await keys.keyFor("u_a"), undefined);
+});
+
+test("signing in again without a refresh token keeps the one stored", async () => {
+  const { oauth } = fakeAssemblyAI(() => [200, { api_key: "k-2" }]);
+  const table = memoryTable({ u_a: { client_id: "u_a", api_key: "k", refresh_token: "rt" } });
+  const keys = createKeyStore({ oauth, table, now: () => T0 });
+  await keys.connect("u_a", { accessToken: "at" });
+  assert.equal(table.data.get("u_a").api_key, "k-2");
+  assert.equal(table.data.get("u_a").refresh_token, "rt");
 });
 
 test("the same key back with its renewal due defers the next renewal to its expiry", async () => {
@@ -236,6 +323,41 @@ test("the same, already-expired key back defers the next renewal a day out", asy
   const keys = createKeyStore({ oauth, table, now: () => T0 });
   assert.equal(await keys.keyFor("u_a"), "k");
   assert.equal(table.data.get("u_a").api_key_rotates_at, iso(T0 + DAY));
+});
+
+test("a new key that comes back already due is not renewed again on every session", async () => {
+  // A key that lives under two days is due the moment it is minted.
+  const expires = iso(T0 + DAY);
+  const { oauth, calls } = fakeAssemblyAI((call) =>
+    call.path === "/v1/oauth2/token"
+      ? [200, { access_token: "at" }]
+      : [200, { api_key: "k-2", api_key_expires_at: expires }],
+  );
+  const table = memoryTable({
+    u_a: { client_id: "u_a", api_key: "k", api_key_rotates_at: iso(T0 - 1), refresh_token: "rt" },
+  });
+  const keys = createKeyStore({ oauth, table, now: () => T0 });
+  await keys.keyFor("u_a");
+  await keys.idle();
+  assert.equal(table.data.get("u_a").api_key_rotates_at, expires);
+  assert.equal(await keys.keyFor("u_a"), "k-2");
+  await keys.idle();
+  assert.equal(calls.length, 2);
+});
+
+test("lookups at the same moment share one table read", async () => {
+  const { oauth } = fakeAssemblyAI(() => [500, {}]);
+  const table = memoryTable({ u_a: { client_id: "u_a", api_key: "k", refresh_token: "rt" } });
+  let reads = 0;
+  const get = table.get;
+  table.get = async (t) => {
+    reads++;
+    return get(t);
+  };
+  const keys = createKeyStore({ oauth, table, now: () => T0 });
+  const got = await Promise.all([keys.keyFor("u_a"), keys.keyFor("u_a"), keys.keyFor("u_a")]);
+  assert.deepEqual(got, ["k", "k", "k"]);
+  assert.equal(reads, 1);
 });
 
 test("an unreachable server keeps the key in hand until it expires, retried after a pause", async () => {
@@ -308,10 +430,10 @@ test("sign-out waits out a renewal in flight and revokes with the token it rotat
     },
   });
   // The renewal's first write waits until sign-out has begun.
-  const put = table.put;
-  table.put = async (row) => {
+  const update = table.update;
+  table.update = async (...args) => {
     await gate;
-    return put(row);
+    return update(...args);
   };
   const keys = createKeyStore({ oauth, table, now: () => T0 });
   assert.equal(await keys.keyFor("u_a"), "key-1");
