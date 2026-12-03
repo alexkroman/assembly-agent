@@ -15,6 +15,7 @@ import {
 import { afterAll, beforeEach, expect, onTestFinished } from "vitest";
 import { announceCases } from "./_eval-announce.ts";
 import { conversationCases } from "./_eval-conversation.ts";
+import { groundingCases, groundingSeeds } from "./_eval-grounding.ts";
 import {
   AGENT_ENV,
   cleanup,
@@ -77,6 +78,7 @@ afterAll(cleanup);
 // what a case needs in memory at the start is seeded here, by case name.
 const SEEDED_BIOGRAPHY = "a fact in MEMORY.md before the session is in what it knows";
 beforeEach(async ({ task }) => {
+  await groundingSeeds(task.name);
   if (task.name === SEEDED_BIOGRAPHY) {
     await seedFile(
       "MEMORY.md",
@@ -136,6 +138,10 @@ describeEval(
     // --- Conversation habits seen in production logs -------------------------------------
 
     conversationCases(test);
+
+    // --- Memory keeps only what they agreed to, with its limits --------------------------
+
+    groundingCases(test);
 
     test(
       "arithmetic: calculate",
