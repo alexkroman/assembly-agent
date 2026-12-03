@@ -1,4 +1,5 @@
 import { agent } from "@alexkroman1/aai";
+import { llm } from "@alexkroman1/aai/llm";
 import { sessionContext } from "./context.ts";
 import { routes } from "./routes.ts";
 import {
@@ -16,7 +17,7 @@ import {
 // The whole agent: this file and `system-prompt.md` beside it, which is found
 // by WHERE IT SITS rather than imported.
 //
-// The default all-AssemblyAI cascaded pipeline, billed to ASSEMBLYAI_API_KEY: STT,
+// The all-AssemblyAI cascaded pipeline, billed to ASSEMBLYAI_API_KEY: STT,
 // turn-taking and the voice (ASSEMBLYAI_TTS_DEFAULT_VOICE) are the SDK's defaults.
 export default agent({
   name: "Home Speaker",
@@ -27,6 +28,10 @@ export default agent({
   // The first thing a caller hears. Without one the agent waits for them to
   // speak, which on a phone call reads as a dead line.
   greeting: "Hi, what can I do for you?",
+  // The LLM Gateway model in place of the SDK's default (STT and TTS stay the defaults).
+  // Not yet in the SDK's model table, so it passes through as a plain id; the context
+  // window is gemma-4-31b's, since the SDK has no entry to read it from.
+  llm: llm({ provider: "assemblyai", model: "gemma-4-31b-general", contextWindow: 256_000 }),
   // Host-side tools, enabled by name. Setting this REPLACES the default
   // (`["think"]`), so `think` is listed to keep it. `open_meteo`, `calculate`
   // and `visit_webpage` are keyless; the rest read their keys from `.env`.
