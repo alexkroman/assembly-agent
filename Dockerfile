@@ -15,7 +15,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev && npm cache clean --force
 COPY --from=build /app/.aai ./.aai
-COPY server.mjs auth.mjs .env.example ./
+COPY server.mjs auth.mjs assemblyai-keys.mjs service-db.mjs .env.example ./
 # node:24-slim's `node` user, by number, so a runtime can see it isn't root.
 USER 1000:1000
 EXPOSE 8080

@@ -12,6 +12,7 @@
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
+import { PROVIDER, SCOPES } from "../auth.mjs";
 
 let dotenv = {};
 try {
@@ -41,12 +42,14 @@ for (const [k, v] of Object.entries({
 const admin = createClient(url, secret, { auth: { persistSession: false } }).auth.admin;
 const provider = {
   provider_type: "oidc",
-  identifier: "custom:assemblyai",
+  identifier: PROVIDER,
   name: "AssemblyAI",
   client_id: clientId,
   client_secret: clientSecret,
   issuer,
-  scopes: ["openid", "email", "profile"],
+  // The scopes sign-in asks for: `aai:api` for the per-user key exchange, `offline_access`
+  // to renew it. A scope missing here is one Supabase never asks AssemblyAI for.
+  scopes: SCOPES.split(" "),
   pkce_enabled: true,
   enabled: true,
 };

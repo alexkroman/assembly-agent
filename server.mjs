@@ -11,20 +11,39 @@
 // read — anyone else's. Behind a gate the SDK's workflow API (which takes a run's
 // `clientId` from the caller's body) is closed: runs are started only by the agent's own
 // tools, as the signed-in user.
+//
+// And every user runs on their OWN AssemblyAI key (assemblyai-keys.mjs): sign-in trades
+// their AssemblyAI tokens for it, sign-out revokes it, and `credentials` hands it to
+// each of their sessions and to the runs those start, in place of the operator's. A
+// user with no key is refused, told to sign in again; their runs spend no key at all.
 
 import { executeStart } from "@alexkroman1/aai-cli/start";
 import { cookieSignIn } from "@alexkroman1/aai-runtime/auth";
-import { PostgrestClient } from "@supabase/postgrest-js";
+import {
+  createAssemblyAIOAuth,
+  createConnectionTable,
+  createKeyStore,
+} from "./assemblyai-keys.mjs";
 import { createOAuth, loginPage } from "./auth.mjs";
+import { serviceDb } from "./service-db.mjs";
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "localhost"]);
+/** The local dev sign-in's tenant: it runs on `.env`'s key. */
+const DEV_USER = "u_dev";
+
+/** Why a signed-in user with no key of their own cannot talk to the assistant. */
+export const NOT_CONNECTED =
+  "Your AssemblyAI account isn't connected to this assistant. Sign out and sign in again to connect it.";
+/** Why one whose key could not be read right now cannot either. */
+export const KEY_UNAVAILABLE =
+  "Your AssemblyAI key couldn't be read just now. Try again in a minute.";
 
 /**
  * The `ServerGate` this app runs behind: AssemblyAI sign-in (Supabase OAuth, or a
  * loopback-only dev sign-in), a session cookie naming the tenant, and the app's own
  * `/app-logo/` route.
  */
-export function createGate({ env = process.env, oauth } = {}) {
+export function createGate({ env = process.env, oauth, keys } = {}) {
   const host = env.HOST?.trim() || "127.0.0.1";
   // The no-OAuth local sign-in exists only for a server nobody else can reach.
   const devLogin = env.ALLOW_DEV_LOGIN === "1" && LOOPBACK.has(host);
@@ -48,13 +67,27 @@ export function createGate({ env = process.env, oauth } = {}) {
     provider,
     cookieName: "aa_session",
     publicUrl: env.PUBLIC_URL?.trim() || undefined,
-    devLogin: devLogin ? { user: "u_dev" } : false,
+    devLogin: devLogin ? { user: DEV_USER } : false,
     loginPage,
-    // Best-effort: a failure here (say, the database is down) never blocks sign-in.
+    // Best-effort: a failure here (say, the database is down) never blocks sign-in. A
+    // user whose key could not be made is told so by their session (`credentials`).
     onSignIn: async (tenant, profile) => {
-      await saveEmail?.(tenant, profile?.email).catch((err) =>
-        console.warn("sign-in hook failed", err),
-      );
+      await Promise.all([
+        saveEmail?.(tenant, profile?.email).catch((err) =>
+          console.warn("sign-in hook failed", err),
+        ),
+        profile?.accessToken
+          ? keys
+              ?.connect(tenant, profile)
+              .catch((err) => console.warn("AssemblyAI key not connected", err))
+          : undefined,
+      ]);
+    },
+    // Revokes the user's key, so a signed-out browser leaves nothing spendable behind.
+    onSignOut: async (tenant) => {
+      await keys
+        ?.disconnect(tenant)
+        .catch((err) => console.warn("AssemblyAI key not revoked", err));
     },
     onError: (err) => console.error("sign-in error", err),
   });
@@ -141,17 +174,82 @@ async function appLogo(url, res) {
 }
 
 /**
+ * Each user's own AssemblyAI key store (assemblyai-keys.mjs), or undefined where this
+ * deployment issues none (no ASSEMBLYAI_OAUTH_CLIENT_ID: everyone runs on `.env`'s key).
+ * It needs the AssemblyAI Connected App's client (the same one sign-in uses) and the
+ * agent's Supabase secret key, which the keys are kept under; a client id without the
+ * rest is a startup error, not a deployment that turns every user away.
+ */
+export function createKeys(env = process.env) {
+  const clientId = env.ASSEMBLYAI_OAUTH_CLIENT_ID;
+  if (!clientId) return;
+  const clientSecret = env.ASSEMBLYAI_OAUTH_CLIENT_SECRET;
+  const supabaseUrl = env.SUPABASE_URL;
+  const secretKey = env.SUPABASE_SECRET_KEY;
+  const missing = Object.entries({
+    ASSEMBLYAI_OAUTH_CLIENT_SECRET: clientSecret,
+    SUPABASE_URL: supabaseUrl,
+    SUPABASE_SECRET_KEY: secretKey,
+  })
+    .filter(([, v]) => !v)
+    .map(([k]) => k);
+  if (missing.length > 0) {
+    throw new Error(
+      `ASSEMBLYAI_OAUTH_CLIENT_ID is set, so per-user keys need ${missing.join(", ")}`,
+    );
+  }
+  return createKeyStore({
+    oauth: createAssemblyAIOAuth({ clientId, clientSecret }),
+    table: createConnectionTable({ supabaseUrl, secretKey }),
+  });
+}
+
+const NOT_CONNECTED_ANSWER = Object.freeze({ refuse: NOT_CONNECTED });
+const KEY_UNAVAILABLE_ANSWER = Object.freeze({ refuse: KEY_UNAVAILABLE });
+
+/**
+ * The SDK's per-client `credentials` lookup, for their sessions and the runs those start:
+ * the user's own key IN PLACE of the operator's (`{ keys }`), or — with none, or none
+ * readable — a refusal with the reason (`{ refuse }`: the session tells them, and a run
+ * spends no key). The dev sign-in runs on `.env`'s key (undefined: the server's own).
+ *
+ * The same key answers the same object, so the SDK's models built on it are reused
+ * from session to session and walk to walk rather than rebuilt per call.
+ */
+export function sessionCredentials(keys, log = console) {
+  /** tenant → { key, answer } for the key last answered. */
+  const answers = new Map();
+  return async (client) => {
+    if (client === DEV_USER) return;
+    let key;
+    try {
+      key = await keys.keyFor(client);
+    } catch (err) {
+      log.warn("AssemblyAI key lookup failed", err);
+      return KEY_UNAVAILABLE_ANSWER;
+    }
+    if (!key) {
+      answers.delete(client);
+      return NOT_CONNECTED_ANSWER;
+    }
+    const known = answers.get(client);
+    if (known?.key === key) return known.answer;
+    const answer = Object.freeze({ keys: Object.freeze({ ASSEMBLYAI_API_KEY: key }) });
+    answers.set(client, { key, answer });
+    return answer;
+  };
+}
+
+/**
  * On sign-in, keep the AssemblyAI account's email as the user's profile email unless one
  * is saved: it is where "email me" sends (email.ts), and no page asks for it. Needs the
  * agent's Supabase secret key; without it, nothing is saved.
  */
 function saveSignInEmail(env) {
-  const url = env.SUPABASE_URL?.replace(/\/+$/, "");
-  const key = env.SUPABASE_SECRET_KEY;
-  if (!(url && key)) return;
-  const db = new PostgrestClient(`${url}/rest/v1`, {
-    headers: { apikey: key, authorization: `Bearer ${key}` },
-  });
+  const supabaseUrl = env.SUPABASE_URL;
+  const secretKey = env.SUPABASE_SECRET_KEY;
+  if (!(supabaseUrl && secretKey)) return;
+  const db = serviceDb({ supabaseUrl, secretKey });
   return async (tenant, email) => {
     if (!email) return;
     const { error, status } = await db
@@ -165,5 +263,11 @@ function saveSignInEmail(env) {
 }
 
 if (import.meta.main) {
-  await executeStart({ cwd: import.meta.dirname, gate: createGate() });
+  const keys = createKeys();
+  await executeStart({
+    cwd: import.meta.dirname,
+    gate: createGate({ keys }),
+    // Without a key store, everyone runs on `.env`'s key, as before per-user keys.
+    ...(keys ? { credentials: sessionCredentials(keys) } : {}),
+  });
 }

@@ -12,6 +12,14 @@ import { createClient } from "@supabase/supabase-js";
 
 export const PROVIDER = "custom:assemblyai";
 
+/**
+ * What sign-in asks AssemblyAI for. `aai:api` is what the API-key exchange checks for
+ * (each user's sessions run on their own key, assemblyai-keys.mjs); `offline_access`
+ * gets a refresh token, so the key can be renewed before it rotates. The same list is
+ * registered on the Supabase provider (scripts/setup-auth.mjs).
+ */
+export const SCOPES = "openid email profile offline_access aai:api";
+
 /** The agent's id for a Supabase user: "u_" and the uuid's hex. */
 export function tenantId(userId) {
   const hex = String(userId).replace(/-/g, "").toLowerCase();
@@ -46,7 +54,7 @@ export function createOAuth({ supabaseUrl, anonKey }) {
       const store = new Map();
       const { data, error } = await client(store).auth.signInWithOAuth({
         provider: PROVIDER,
-        options: { redirectTo, skipBrowserRedirect: true, scopes: "openid email profile" },
+        options: { redirectTo, skipBrowserRedirect: true, scopes: SCOPES },
       });
       if (error || !data?.url) throw new Error(error?.message ?? "no sign-in URL");
       return { url: data.url, carry: JSON.stringify([...store]) };
@@ -55,7 +63,17 @@ export function createOAuth({ supabaseUrl, anonKey }) {
       const store = new Map(JSON.parse(carry ?? "[]"));
       const { data, error } = await client(store).auth.exchangeCodeForSession(code);
       if (error || !data?.user) throw new Error(error?.message ?? "sign-in failed");
-      return { user: tenantId(data.user.id), profile: { email: data.user.email ?? "" } };
+      // AssemblyAI's own tokens, which Supabase passes through: what `onSignIn` trades
+      // for the user's API key (assemblyai-keys.mjs). `profile` reaches `onSignIn`
+      // only, never the cookie or the browser.
+      return {
+        user: tenantId(data.user.id),
+        profile: {
+          email: data.user.email ?? "",
+          accessToken: data.session?.provider_token ?? undefined,
+          refreshToken: data.session?.provider_refresh_token ?? undefined,
+        },
+      };
     },
   };
 }
