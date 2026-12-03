@@ -1,5 +1,5 @@
 import { routeFetch, useEvent, useInbox, useSession, useSessionId } from "@alexkroman1/aai-ui";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { here } from "./location.ts";
 import { isTyping } from "./sheet.ts";
 import { playStart, playStop } from "./sounds.ts";
@@ -22,16 +22,26 @@ export function useOrb() {
 
   // Reminders and finished jobs (calendar answers, research) arrive on the inbox. Off:
   // played aloud. LIVE: handed to the live agent (POST /api/say), which says it in the
-  // conversation and remembers it. Held back only while the agent is mid-reply.
+  // conversation and remembers it. Held back while the agent is mid-reply, and while an
+  // earlier notice is still playing: the inbox player starts each notice the moment it
+  // lands, so two jobs finishing together would talk over each other. Busy sends the
+  // second back to the server, which offers it again a few seconds later. (Live needs no
+  // such guard: the agent queues each `say` behind the one before.)
   const sessionId = useSessionId();
+  const playingUntil = useRef(0);
   const inbox = useInbox({
     busy: () =>
-      session.running &&
-      (session.state === "speaking" ||
-        session.state === "thinking" ||
-        session.state === "connecting"),
+      Date.now() < playingUntil.current ||
+      (session.running &&
+        (session.state === "speaking" ||
+          session.state === "thinking" ||
+          session.state === "connecting")),
     play: !session.running,
     onNotice: (notice) => {
+      if (!session.running) {
+        playingUntil.current =
+          Math.max(Date.now(), playingUntil.current) + noticeMs(notice.pcm.byteLength);
+      }
       const said = notice.data?.said;
       if (!(session.running && sessionId) || typeof said !== "string" || !said.trim()) return;
       void routeFetch<{ said: boolean }>("POST", "/say", { sessionId, text: said })
@@ -41,7 +51,11 @@ export function useOrb() {
         .catch((err: unknown) => console.warn("notice not said in the live session", err));
     },
   });
-  const { stopPlayback } = inbox;
+  const { stopPlayback: stopInbox } = inbox;
+  const stopPlayback = useCallback(() => {
+    stopInbox();
+    playingUntil.current = 0;
+  }, [stopInbox]);
 
   const toggle = useCallback(async () => {
     if (session.running) {
@@ -79,6 +93,11 @@ export function useOrb() {
   }, [toggle]);
 
   return { state: orbState(live, session.state, session.error != null), live, toggle };
+}
+
+/** How long a notice's audio plays: PCM16 mono at the inbox's 16 kHz, plus a beat. */
+function noticeMs(bytes: number): number {
+  return bytes === 0 ? 0 : (bytes / 2 / 16_000) * 1000 + 500;
 }
 
 function orbState(

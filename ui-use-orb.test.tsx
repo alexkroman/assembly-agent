@@ -3,7 +3,8 @@
 // disconnect() (never end(), so the next press resumes the same session); the first press
 // waits for the location answer; Space does the same except while typing or on a button;
 // inbox notices are played when off and handed to the live agent (POST /api/say) when
-// live; and the agent's `stop` tool cuts it off.
+// live, one at a time (a notice is refused as busy while the last is still playing); and
+// the agent's `stop` tool cuts it off.
 
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { act, fireEvent, renderHook } from "@testing-library/react";
@@ -179,6 +180,36 @@ describe("inbox notices", () => {
     expect(ui.inbox?.busy?.()).toBe(false);
     ui.inbox?.onNotice?.(notice({ said: "Call mum" }));
     expect(net.hits).toEqual([]);
+  });
+
+  test("off: a second notice is held back until the first has played, then taken", () => {
+    vi.useFakeTimers();
+    try {
+      renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+      // Two seconds of 16 kHz PCM16.
+      ui.inbox?.onNotice?.({
+        ...notice({ said: "Your report is ready" }),
+        pcm: new Uint8Array(64_000),
+      });
+      expect(ui.inbox?.busy?.()).toBe(true);
+      vi.advanceTimersByTime(2000);
+      expect(ui.inbox?.busy?.()).toBe(true);
+      vi.advanceTimersByTime(600);
+      expect(ui.inbox?.busy?.()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  test("off: silencing a notice (a press, the stop tool) stops holding the next one back", async () => {
+    const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+    ui.inbox?.onNotice?.({ ...notice(), pcm: new Uint8Array(64_000) });
+    expect(ui.inbox?.busy?.()).toBe(true);
+    act(() => ui.session.update({ customEvents: [{ id: 1, event: "stop", data: {} }] }));
+    expect(ui.inbox?.busy?.()).toBe(false);
+    ui.inbox?.onNotice?.({ ...notice(), pcm: new Uint8Array(64_000) });
+    await act(() => result.current.toggle());
+    expect(ui.inbox?.busy?.()).toBe(false);
   });
 
   test("live: held back only while the agent is mid-reply", () => {
