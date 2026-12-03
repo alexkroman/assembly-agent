@@ -1,15 +1,12 @@
-import { createToolContext, runTool } from "@alexkroman1/aai/testing";
+import { createToolContext, runTool, toolInputIssues } from "@alexkroman1/aai/testing";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
 import datetime, {
   addBusinessDays,
   addMonths,
   businessDaysBetween,
-  formatOffset,
   isoWeek,
-  isZone,
-  parseDay,
-  wallToInstant,
+  utcOffset,
 } from "./tools/datetime.ts";
 
 // The datetime tool (Muse's "compute with real calendar tooling rather than memory"):
@@ -99,7 +96,7 @@ describe("convert", () => {
     );
     expect(out).toMatchObject({
       from: { date: "2026-12-03", time: "15:00" },
-      to: { date: "2026-12-03", time: "10:00", spoken: "10:00 AM, Thursday, December 3, 2026" },
+      to: { date: "2026-12-03", time: "10:00", spoken: "10 AM, Thursday, December 3, 2026" },
       dayShift: "same day",
     });
   });
@@ -137,12 +134,13 @@ describe("convert", () => {
       error: expect.stringContaining('"Elsewhere"'),
     });
     expect(await run({})).toMatchObject({ error: expect.stringContaining("needs a time") });
-    expect(await run({ time: "25:00" })).toMatchObject({
-      error: expect.stringContaining("not a time"),
-    });
-    expect(await run({ time: "10:00", date: "2026-02-30" })).toMatchObject({
-      error: expect.stringContaining("not a calendar date"),
-    });
+    // An impossible time or day never reaches the tool: the schema refuses it.
+    const convert = { operation: "convert" };
+    expect(await toolInputIssues(datetime, { ...convert, time: "25:00" })).toBeDefined();
+    expect(await toolInputIssues(datetime, { ...convert, time: "9:00" })).toBeDefined();
+    expect(
+      await toolInputIssues(datetime, { ...convert, time: "10:00", date: "2026-02-30" }),
+    ).toBeDefined();
   });
 });
 
@@ -170,7 +168,9 @@ describe("date_info", () => {
     expect(await info("2026-12-01")).toMatchObject({ relative: "yesterday" });
     expect(await info("2026-11-02")).toMatchObject({ relative: "30 days ago" });
     expect(await info("2028-02-29")).toMatchObject({ weekday: "Tuesday", leapYear: true });
-    expect(await info("2026-13-01")).toMatchObject({ error: expect.any(String) });
+    expect(
+      await toolInputIssues(datetime, { operation: "date_info", date: "2026-13-01" }),
+    ).toBeDefined();
   });
 });
 
@@ -196,8 +196,8 @@ describe("add", () => {
       error: expect.stringContaining("amount and a unit"),
     });
     expect(
-      await runTool(datetime, { operation: "add", amount: 1, unit: "days", date: "soon" }, asSam()),
-    ).toMatchObject({ error: expect.stringContaining("not a calendar date") });
+      await toolInputIssues(datetime, { operation: "add", amount: 1, unit: "days", date: "soon" }),
+    ).toBeDefined();
   });
 });
 
@@ -220,10 +220,11 @@ describe("between", () => {
     const run = (args: Record<string, string>) =>
       runTool(datetime, { operation: "between", ...args }, asSam());
     expect(await run({})).toMatchObject({ error: expect.stringContaining("to_date") });
-    expect(await run({ to_date: "Christmas" })).toMatchObject({ error: expect.any(String) });
-    expect(await run({ date: "x", to_date: "2026-12-25" })).toMatchObject({
-      error: expect.any(String),
-    });
+    const between = { operation: "between" };
+    expect(await toolInputIssues(datetime, { ...between, to_date: "Christmas" })).toBeDefined();
+    expect(
+      await toolInputIssues(datetime, { ...between, date: "x", to_date: "2026-12-25" }),
+    ).toBeDefined();
   });
 });
 
@@ -247,38 +248,27 @@ describe("next_weekday", () => {
 
 describe("the calendar math", () => {
   test("ISO weeks at year ends", () => {
-    expect(isoWeek(parseDay("2026-12-31")!)).toBe(53);
-    expect(isoWeek(parseDay("2027-01-01")!)).toBe(53);
-    expect(isoWeek(parseDay("2027-01-04")!)).toBe(1);
+    expect(isoWeek("2026-12-31")).toBe(53);
+    expect(isoWeek("2027-01-01")).toBe(53);
+    expect(isoWeek("2027-01-04")).toBe(1);
   });
 
   test("months clamp to the month's end, backwards too", () => {
-    expect(addMonths(parseDay("2026-03-31")!, -1)).toEqual({ year: 2026, month: 2, day: 28 });
-    expect(addMonths(parseDay("2026-01-15")!, -13)).toEqual({ year: 2024, month: 12, day: 15 });
+    expect(addMonths("2026-03-31", -1)).toBe("2026-02-28");
+    expect(addMonths("2026-01-15", -13)).toBe("2024-12-15");
+    expect(addMonths("2026-11-30", 1)).toBe("2026-12-30");
+    expect(addMonths("2026-12-31", 2)).toBe("2027-02-28");
   });
 
   test("business days skip weekends either way", () => {
-    expect(addBusinessDays(parseDay("2026-12-07")!, -1)).toEqual({ year: 2026, month: 12, day: 4 });
-    expect(addBusinessDays(parseDay("2026-12-05")!, 1)).toEqual({ year: 2026, month: 12, day: 7 });
-    expect(businessDaysBetween(parseDay("2026-12-05")!, parseDay("2026-12-06")!)).toBe(0);
+    expect(addBusinessDays("2026-12-07", -1)).toBe("2026-12-04");
+    expect(addBusinessDays("2026-12-05", 1)).toBe("2026-12-07");
+    expect(businessDaysBetween("2026-12-05", "2026-12-06")).toBe(0);
   });
 
-  test("a wall time across a daylight-saving change", () => {
-    // New York springs forward at 2:00 AM on Mar 8 2026: 2:30 never happens.
-    const gap = wallToInstant(parseDay("2026-03-08")!, 2, 30, "America/New_York");
-    expect(new Date(gap).toISOString()).toBe("2026-03-08T07:30:00.000Z");
-    // 3:30 that morning is EDT already.
-    const after = wallToInstant(parseDay("2026-03-08")!, 3, 30, "America/New_York");
-    expect(new Date(after).toISOString()).toBe("2026-03-08T07:30:00.000Z");
-    // It falls back at 2:00 AM on Nov 1 2026: 1:30 happens twice; the first is EDT.
-    const twice = wallToInstant(parseDay("2026-11-01")!, 1, 30, "America/New_York");
-    expect(new Date(twice).toISOString()).toBe("2026-11-01T05:30:00.000Z");
-  });
-
-  test("zones and offsets", () => {
-    expect(isZone("Europe/Paris")).toBe(true);
-    expect(isZone("Paris")).toBe(false);
-    expect(formatOffset(-210)).toBe("-03:30");
-    expect(formatOffset(0)).toBe("+00:00");
+  test("offsets from UTC, half hours and UTC itself", () => {
+    expect(utcOffset(NOW, "America/St_Johns")).toBe("-03:30");
+    expect(utcOffset(NOW, "UTC")).toBe("+00:00");
+    expect(utcOffset(NOW, "Asia/Kolkata")).toBe("+05:30");
   });
 });

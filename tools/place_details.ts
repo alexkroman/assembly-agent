@@ -1,4 +1,4 @@
-import { tool, toolFailure } from "@alexkroman1/aai";
+import { spokenTime, tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { askGoogle, biasToward, known, locate, placesApi } from "../google.ts";
@@ -137,12 +137,10 @@ const named = (options: Record<string, boolean | undefined> | undefined, names: 
 export function localTime(instant: string | undefined, offsetMinutes: number | undefined) {
   const at = Date.parse(instant ?? "");
   if (!Number.isFinite(at) || offsetMinutes === undefined) return;
+  // Shifted by the place's offset, the UTC reading IS its wall clock.
   const t = new Date(at + offsetMinutes * 60_000);
   const day = t.toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
-  const h = t.getUTCHours();
-  const m = t.getUTCMinutes();
-  const clock = `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""}`;
-  return `${day} ${clock} ${h < 12 ? "AM" : "PM"}`;
+  return `${day} ${spokenTime(t.toISOString().slice(11, 16))}`;
 }
 
 /** `PRICE_LEVEL_MODERATE` → `moderate`, as the builtin says it. */

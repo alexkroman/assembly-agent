@@ -109,7 +109,7 @@ test("plain() drops tags, decodes entities and caps the length", () => {
 });
 
 test("an unknown entity is left as it is, and a result without a hostname is named by its URL", async () => {
-  expect(plain("fish &chips; &copy;")).toBe("fish &chips; &copy;");
+  expect(plain("fish &chips; &copy; &hellip;")).toBe("fish &chips; © …");
   brave({
     body: {
       web: {

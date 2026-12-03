@@ -1,4 +1,5 @@
 import { requireEnv, type ToolFailure, toolFailure } from "@alexkroman1/aai";
+import { htmlToText } from "@alexkroman1/aai/html";
 import type { EnvContext } from "@alexkroman1/aai/step";
 import { HttpError, jsonClient } from "@alexkroman1/aai/utils";
 import { z } from "zod";
@@ -30,22 +31,9 @@ export const BraveResult = z.object({
 });
 export type BraveResult = z.infer<typeof BraveResult>;
 
-const ENTITIES: Record<string, string> = {
-  amp: "&",
-  lt: "<",
-  gt: ">",
-  quot: '"',
-  apos: "'",
-  nbsp: " ",
-};
-
 /** Brave's highlighted, entity-encoded text as plain words. */
 export function plain(html: string | undefined, max = 400): string {
-  const text = (html ?? "")
-    .replace(/<[^>]*>/g, "")
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(Number.parseInt(n, 16)))
-    .replace(/&([a-z]+);/gi, (whole, name: string) => ENTITIES[name.toLowerCase()] ?? whole)
+  const text = htmlToText(html ?? "")
     .replace(/\s+/g, " ")
     .trim();
   return text.length > max ? `${text.slice(0, max)}…` : text;
