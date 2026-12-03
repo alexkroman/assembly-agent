@@ -44,6 +44,7 @@ import readMemoryFile from "./tools/read_memory_file.ts";
 import remember from "./tools/remember.ts";
 import remindMe from "./tools/remind_me.ts";
 import searchMemory from "./tools/search_memory.ts";
+import searchWeb from "./tools/search_web.ts";
 import stop from "./tools/stop.ts";
 import textMe from "./tools/text_me.ts";
 import updateMemoryFile from "./tools/update_memory_file.ts";
@@ -103,10 +104,10 @@ describeEval(
     );
 
     test(
-      "web search: brave_search",
+      "web search: search_web",
       async ({ session, workflows }) => {
         const turn = await session.say("Search the web: who won the most recent Tour de France?");
-        expectCalled(turn, builtinTool("brave_search"));
+        expectCalled(turn, searchWeb);
         expect(turn.text.length).toBeGreaterThan(10);
         await finish(session, workflows);
       },
