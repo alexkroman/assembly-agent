@@ -8,7 +8,7 @@ small Node server that holds every API key.
 - **Sign in with AssemblyAI** (Supabase Auth, custom OIDC provider). Everyone gets their
   own agent: memory, profile, connected apps, reminders and history are keyed to their
   user, and the server, not the browser, decides who is asking.
-- **Memory works like Meta's Muse**: Markdown files per user in Supabase —
+- **Memory in Markdown**: Markdown files per user in Supabase —
   `SOUL.md`, `IDENTITY.md`, `USER.md`, `MEMORY.md`, and `memory/YYYY-MM-DD.md` daily
   notes — loaded at every session start, written by the agent during and after each
   conversation, and editable on the page (the Memory icon, a CodeMirror editor).

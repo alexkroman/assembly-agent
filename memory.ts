@@ -3,8 +3,7 @@ import type { EnvContext } from "@alexkroman1/aai/step";
 import { mine, type Owned } from "./profile.ts";
 import { rest } from "./supabase.ts";
 
-// Memory as Markdown files, one set per user, in the `memory_files` table — the layout
-// Meta's Muse uses:
+// Memory as Markdown files, one set per user, in the `memory_files` table:
 //
 //   SOUL.md                who the assistant is: core truths, boundaries, personality
 //   IDENTITY.md            its name, vibe and tagline
