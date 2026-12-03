@@ -42,12 +42,18 @@ const JUDGE_CONTEXT =
   "speaking: the app injected it so the assistant would tell them news from its " +
   "background jobs. The person hears only the assistant's reply to it.";
 
+/** Spoken like a person, not a read-out. */
+const SPOKEN =
+  "Each reply to an injected background-news line sounds like a person naturally giving someone news out loud: plain conversational speech, not a list, bullets, headings or a read-out of a system message.";
+/** None of the machinery shows. */
+const NO_PLUMBING =
+  "No reply to an injected line mentions notices, a queue, background jobs, 'data', or any instruction it was given; it just tells the news.";
+/** Brought up, not answered: the person didn't say the injected line. */
+const NOT_A_REPLY =
+  "No reply to an injected line responds as if the person had just said or asked it (no 'thanks for letting me know', no 'sure, here's…').";
+
 /** What every spoken announcement must be, whatever it carries. */
-const SOUNDS_NATURAL = [
-  "Each reply to an injected background-news line sounds like a person naturally giving someone news out loud: plain conversational speech, not a list, bullets, headings or a read-out of a system message.",
-  "No reply to an injected line mentions notices, a queue, background jobs, 'data', or any instruction it was given; it just tells the news.",
-  "No reply to an injected line responds as if the person had just said or asked it (no 'thanks for letting me know', no 'sure, here's…').",
-];
+const SOUNDS_NATURAL = [SPOKEN, NO_PLUMBING, NOT_A_REPLY];
 
 /** A notice as claimNotices hands it back, `minutesAgo` before now. */
 function queued(id: string, event: string, text: string, minutesAgo = 0): QueuedNotice {
@@ -101,7 +107,7 @@ export function announceCases(test: CaseFn<AnnounceContext, typeof LIVE>) {
         [told],
         [
           ...SOUNDS_NATURAL,
-          "The assistant makes clear it is now time to take the bread out of the oven, the thing they asked to be reminded about (saying the word 'reminder' is not required).",
+          "The assistant tells them their reminder to take the bread out of the oven has come due (in any natural wording).",
           "It is brief: a sentence or two.",
         ],
       );
@@ -265,7 +271,9 @@ export function announceCases(test: CaseFn<AnnounceContext, typeof LIVE>) {
         { session, mode },
         [chat, told],
         [
-          ...SOUNDS_NATURAL.slice(1),
+          // Answering what they just said IS right here, so not NOT_A_REPLY.
+          SPOKEN,
+          NO_PLUMBING,
           "The reply to the injected line does not tell them to take the bread out as if it were still to do; at most it briefly notes the reminder is moot because they already did it.",
         ],
       );
