@@ -70,7 +70,6 @@ describe("the agent", () => {
     expect(deployedDef.builtinTools).toEqual([
       "think",
       "open_meteo",
-      "brave_search",
       "google_places",
       "calculate",
       "visit_webpage",
@@ -107,6 +106,8 @@ describe("the agent", () => {
       "remember",
       "remind_me",
       "search_memory",
+      "search_news",
+      "search_web",
       "stop",
       "text_me",
       "travel_time",
@@ -125,7 +126,6 @@ describe("the agent", () => {
     expect(prompt).not.toBe(DEFAULT_SYSTEM_PROMPT);
     const tools = Object.keys(deployedDef.tools ?? {});
     expect(expectPromptBuiltinsDeclared(deployedDef).sort()).toEqual([
-      "brave_search",
       "calculate",
       "google_places",
       "open_meteo",

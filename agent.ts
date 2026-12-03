@@ -37,14 +37,9 @@ export default agent({
   // Node deploy doesn't have, so every call was a refusal. No `text_me`: it can only text the server owner's number, and every user shares this
   // server. Texts go to the user's own verified phone, from a run (workflows/text.ts).
   // "near me" and "the weather" mean the user's saved home_address (context.ts).
-  builtinTools: [
-    "think",
-    "open_meteo",
-    "brave_search",
-    "google_places",
-    "calculate",
-    "visit_webpage",
-  ],
+  // No `brave_search`: tools/search_web.ts searches on the same key, with rules for when
+  // and how to search and results that name their site and date. The runs keep the builtin.
+  builtinTools: ["think", "open_meteo", "google_places", "calculate", "visit_webpage"],
   // Reminders (tools/remind_me.ts): a durable run per reminder that sleeps until it is due
   // and pushes the spoken reminder to the speaker's inbox socket. Under `aai dev` without a
   // DATABASE_URL a pending reminder lives only as long as the dev server.
