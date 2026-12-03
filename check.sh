@@ -68,7 +68,7 @@ WORKFLOWS=('.github/workflows/*.yml' '.github/workflows/*.yaml')
 # actionlint: expressions, contexts, action inputs, and ShellCheck on every `run:` block.
 # zizmor: the security audit (injection, credentials left on disk, unpinned actions…);
 # --offline so it needs no GitHub token.
-ACTIONLINT=(pipx run --spec actionlint-py==1.7.12.25 actionlint -shellcheck=node_modules/.bin/shellcheck)
+ACTIONLINT=(pipx run --spec actionlint-py==1.7.12.25 actionlint -shellcheck=node_modules/shellcheck/bin/shellcheck)
 ZIZMOR=(pipx run --spec zizmor==1.33.1 zizmor --offline)
 
 format_gate() {
@@ -87,6 +87,9 @@ toml_gate() {
   on_files "${TOML[@]}" -- npx taplo fmt --check && on_files "${TOML[@]}" -- npx taplo lint
 }
 actions_gate() {
+  # actionlint runs ShellCheck itself and parses its JSON, so it gets the real binary, not
+  # the npm wrapper, which logs to stdout while it fetches that binary on first use.
+  npx shellcheck --version > /dev/null || return 1
   on_files "${WORKFLOWS[@]}" -- "${ACTIONLINT[@]}" && on_files "${WORKFLOWS[@]}" -- "${ZIZMOR[@]}"
 }
 sql_gate() {
