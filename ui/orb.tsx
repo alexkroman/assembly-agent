@@ -1,5 +1,6 @@
 import { lazy, type ReactNode, Suspense, useCallback, useEffect, useState } from "react";
 import { AppsSheet } from "./apps.tsx";
+import { MicSheet } from "./mic-sheet.tsx";
 import { type OrbState, useOrb } from "./use-orb.ts";
 
 // CodeMirror is most of the page's weight; only the editor needs it.
@@ -14,12 +15,13 @@ const LABEL: Record<OrbState, string> = {
   error: "Couldn't reach the agent, press to try again",
 };
 
-type Sheet = "apps" | "memory" | null;
+type Sheet = "apps" | "memory" | "mic" | null;
 
-const readSheet = (): Sheet =>
-  location.hash === "#apps" ? "apps" : location.hash === "#memory" ? "memory" : null;
+const SHEETS: Record<string, Sheet> = { "#apps": "apps", "#memory": "memory", "#mic": "mic" };
 
-/** Which sheet is open: #apps or #memory in the address, so each can be linked to. */
+const readSheet = (): Sheet => SHEETS[location.hash] ?? null;
+
+/** Which sheet is open: #apps, #memory or #mic in the address, so each can be linked to. */
 function useSheet() {
   const [open, setOpen] = useState<Sheet>(readSheet);
   useEffect(() => {
@@ -60,6 +62,14 @@ export function Orb(): ReactNode {
         >
           <AppsIcon />
         </a>
+        <a
+          href="#mic"
+          aria-label="Microphone: echo cancellation, voice isolation and noise suppression"
+          title="Microphone"
+          className={corner}
+        >
+          <MicIcon />
+        </a>
         <a href="/logout" aria-label="Sign out" title="Sign out" className={corner}>
           <SignOutIcon />
         </a>
@@ -87,6 +97,7 @@ export function Orb(): ReactNode {
         {LABEL[state]}
       </span>
       {sheet.open === "apps" && <AppsSheet onClose={sheet.close} />}
+      {sheet.open === "mic" && <MicSheet onClose={sheet.close} />}
       {sheet.open === "memory" && (
         <Suspense fallback={null}>
           <MemoryEditor onClose={sheet.close} />
@@ -132,6 +143,25 @@ function SignOutIcon(): ReactNode {
       aria-hidden="true"
     >
       <path d="M10 4H5v16h5M14 8l4 4-4 4M18 12H9" />
+    </svg>
+  );
+}
+
+/** A microphone on a stand. */
+function MicIcon(): ReactNode {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="22"
+      height="22"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
     </svg>
   );
 }

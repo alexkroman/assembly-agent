@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // The page (ui/orb.tsx): one orb whose label, pressed state and look follow the session
 // (off → connecting → listening/thinking/speaking, or error), and two sheets that live in
-// the address (#apps, #memory) so each can be linked to, closed back to the bare page.
+// the address (#apps, #memory, #mic) so each can be linked to, closed back to the bare page.
 
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { act, render, screen } from "@testing-library/react";
@@ -91,12 +91,13 @@ describe("the orb", () => {
 });
 
 describe("the corner links", () => {
-  test("lead to Memory, Apps and sign-out", () => {
+  test("lead to Memory, Apps, Microphone and sign-out", () => {
     render(<Orb />, { wrapper: ui.session.wrapper });
     const settings = screen.getByRole("navigation", { name: "Settings" });
     expect([...settings.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual([
       "#memory",
       "#apps",
+      "#mic",
       "/logout",
     ]);
   });
@@ -120,6 +121,16 @@ describe("the corner links", () => {
     });
     expect(screen.queryByRole("heading", { name: "Memory" })).toBeNull();
     expect(location.hash).toBe("");
+  });
+
+  test("Microphone opens its sheet, and Done closes it back to the bare address", async () => {
+    render(<Orb />, { wrapper: ui.session.wrapper });
+    await userEvent.click(screen.getByRole("link", { name: /^Microphone/ }));
+    expect(screen.getByRole("dialog", { name: "Microphone" })).toBeTruthy();
+    expect(location.hash).toBe("#mic");
+    await userEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(`${location.pathname}${location.search}${location.hash}`).toBe("/?from=test");
   });
 
   test("a link straight to #apps opens with the sheet up", async () => {

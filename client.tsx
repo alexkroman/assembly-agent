@@ -2,6 +2,7 @@
 import "@alexkroman1/aai-ui/styles.css";
 import { mountClient } from "@alexkroman1/aai-ui";
 import { here } from "./ui/location.ts";
+import { micProcessing } from "./ui/mic.ts";
 import { ORB_CSS, Orb } from "./ui/orb.tsx";
 
 // A placeholder: server.mjs overwrites ?client= on every request and socket with the
@@ -29,6 +30,8 @@ mountClient({
   client: CLIENT_ID,
   // Read on every connect: their live location when they shared it (ui/location.ts).
   location: here.current,
+  // Read each time the mic opens: the Microphone sheet's choices (ui/mic.ts).
+  micProcessing,
   css: ORB_CSS,
   theme: {
     bg: "#070a14",

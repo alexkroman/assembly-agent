@@ -64,6 +64,20 @@ test("an allowed location is read on load and carried on every connect", async (
   expect(typeof where === "function" ? where() : where).toBe("48.8566,2.3522");
 });
 
+test("the mic opens with the Microphone sheet's saved choices, read on every open", async () => {
+  fakeNavigator("denied");
+  installStubFetchRoutes({});
+  localStorage.removeItem("assembly-agent:mic");
+  const { config } = await load();
+  const mic = config.micProcessing;
+  if (typeof mic !== "function") throw new Error("micProcessing is not a getter");
+  expect(mic()).toEqual({});
+  localStorage.setItem("assembly-agent:mic", JSON.stringify({ voiceIsolation: true }));
+  window.dispatchEvent(new StorageEvent("storage", { key: "assembly-agent:mic" }));
+  expect(mic()).toEqual({ voiceIsolation: true });
+  localStorage.removeItem("assembly-agent:mic");
+});
+
 test("without permission, loading the page never asks for the location", async () => {
   const nav = fakeNavigator("prompt");
   installStubFetchRoutes({});
