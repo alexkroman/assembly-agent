@@ -48,13 +48,16 @@ function backends(routes: { profile?: unknown; files?: unknown; down?: boolean }
 afterEach(() => vi.restoreAllMocks());
 
 describe("the agent", () => {
-  test("is deployable as a pipeline: the SDK's default stt, llm and voice", () => {
+  test("is deployable as a pipeline: the SDK's default stt and voice, on gemma-4-31b-general", () => {
     const config = expectDeployable(deployedDef);
     expect(config.name).toBe("Home Speaker");
     expect(config.mode).toBe("pipeline");
     // A browser mic at the mouth: the SDK's default Voice Focus is the right one.
     expect(config.stt).toEqual(assemblyAIPipeline().stt);
-    expect(config.llm).toEqual(assemblyAIPipeline().llm);
+    expect(config.llm).toEqual({
+      kind: "assemblyai",
+      options: { model: "gemma-4-31b-general", contextWindow: 256_000 },
+    });
     expect(config.tts).toEqual(assemblyAIPipeline().tts);
     expect(config.s2s).toBeUndefined();
   });
