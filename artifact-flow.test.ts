@@ -7,7 +7,14 @@ import {
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { MAX_ARTIFACTS } from "./artifacts.ts";
 import { installFakeSupabase, stubSupabaseEnv } from "./test-supabase.ts";
-import { artifactFailure, artifactFlow, WRITE_BUDGET, writer } from "./workflows/artifact.ts";
+import {
+  artifactFailure,
+  artifactFlow,
+  NO_FILE_COMPLAINT,
+  save,
+  WRITE_BUDGET,
+  writer,
+} from "./workflows/artifact.ts";
 import { WRITER_SYSTEM, writerTask } from "./workflows/artifact-prompts.ts";
 
 // The writing run (workflows/artifact.ts) against fake Supabase and a stubbed writer: a
@@ -49,7 +56,7 @@ describe("the writing run", () => {
     const request = "a packing list for a week in Lisbon";
     const out = await artifactFlow({ clientId: "u_sam", name: "Packing List", request }, ctx);
     expect(out).toEqual({ saved: true, path: "artifacts/packing-list-2.md" });
-    expect(ctx.steps.map((s) => s.name)).toEqual(["write", "announce"]);
+    expect(ctx.steps.map((s) => s.name)).toEqual(["write", "save", "announce"]);
     expect(desk.calls[0]?.task).toBe(writerTask({ name: "Packing List", request }));
     expect(contentOf(db, "artifacts/packing-list-2.md")).toBe(
       "# Lisbon Packing\n\n- [ ] sunscreen\n",
@@ -142,6 +149,24 @@ describe("the writing run", () => {
     ).rejects.toThrow("wrote nothing");
   });
 
+  test("a save retried after it went through finds its file, not a second name", async () => {
+    stubSupabaseEnv();
+    const db = installFakeSupabase({
+      memory_files: [file("artifacts/gift-ideas.md", "# Gift Ideas\n\n- older\n")],
+    });
+    const input = { clientId: "u_sam", name: "Gift Ideas", request: "gift ideas" };
+    const draft = "# Gift Ideas\n\n- a scarf\n";
+    expect(await save(input, draft)).toBe("artifacts/gift-ideas-2.md");
+    expect(await save(input, draft)).toBe("artifacts/gift-ideas-2.md");
+    // The same words under another name are a new file of their own.
+    expect(await save({ ...input, name: "Scarves" }, draft)).toBe("artifacts/scarves.md");
+    expect(db.tables.memory_files?.map((r) => r.path)).toEqual([
+      "artifacts/gift-ideas.md",
+      "artifacts/gift-ideas-2.md",
+      "artifacts/scarves.md",
+    ]);
+  });
+
   test("a run that failed for good is said, as a write or a change", async () => {
     installStubSpeech();
     const inbox = installStubClientInbox();
@@ -174,5 +199,12 @@ describe("the writer", () => {
     expect(writer.maxSteps).toBe(WRITE_BUDGET);
     expect(writer.systemPrompt).toBe(WRITER_SYSTEM);
     expect(WRITER_SYSTEM).toContain("Markdown and only Markdown");
+  });
+
+  test("is sent back, twice at most, when it ends without the file", async () => {
+    const answer = (text: string) => ({ text, steps: WRITE_BUDGET + 1, toolCalls: [] });
+    expect(await writer.guardrail?.(answer(" \n"))).toBe(NO_FILE_COMPLAINT);
+    expect(await writer.guardrail?.(answer("# Gift Ideas"))).toBe(true);
+    expect(writer.maxRevisions).toBe(2);
   });
 });

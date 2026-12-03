@@ -17,6 +17,7 @@ import { apps, CONNECT_HINT, composioMcp } from "../apps.ts";
 import { type EmailResult, emailHousehold } from "../email.ts";
 import { owned, readProfile } from "../profile.ts";
 import { findTriggers, unwatch, WatchLimit, watch, watches } from "../watches.ts";
+import { answered } from "./answered.ts";
 import { type AppSkill, skillsFor, skillsPrompt } from "./app-skills.ts";
 import { TEXT_STEP, type Texted, textOwner } from "./text.ts";
 
@@ -56,6 +57,11 @@ export type AppJobInput = {
 
 /** Tool-calling steps the worker may take: a workbench job is a handful of short cells. */
 const WORK_BUDGET = 16;
+/** Sent back to a worker that ended without an answer; it must not redo a change. */
+export const NO_ANSWER_COMPLAINT =
+  "You ended without an answer. Answer now from what you've already found, and don't " +
+  "repeat any change you already made: say what happened, with its closing line if the " +
+  "task changed something.";
 /**
  * A read-only job is retried: a repeat reads the same things again. A confirmed one runs
  * ONCE: a retry after its send succeeded would send it again.
@@ -207,6 +213,9 @@ export function worker(
     systemPrompt: workerSystem(confirmed, canWatch, skillsFor(task)),
     expectedOutput: "The answer to the task, complete, in plain prose.",
     maxSteps: WORK_BUDGET,
+    // An empty answer would reach writeSpoken as a blank, and be made up from nothing.
+    guardrail: answered(NO_ANSWER_COMPLAINT),
+    maxRevisions: 2,
     tools: {
       // Composio's meta tools on the user's background session (stepMcp in `work`).
       ...tools,

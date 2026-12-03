@@ -82,6 +82,8 @@ async function check(input: AlertInput, at: number): Promise<Verdict> {
       builtinTools: ["open_meteo", "brave_search"],
       maxSteps: 6,
       schema: Verdict,
+      // A reply off the schema is sent back with its issues; past this it counts as no.
+      maxRevisions: 2,
     }),
     {
       task: `The condition: ${input.condition}`,
@@ -92,5 +94,12 @@ async function check(input: AlertInput, at: number): Promise<Verdict> {
     },
   );
   const parsed = Verdict.safeParse((result as { object?: unknown }).object);
-  return parsed.success ? parsed.data : { met: false, say: "" };
+  if (parsed.success) return parsed.data;
+  // Not thrown: a run that fails ends the whole alert, where one day unchecked is one day.
+  console.warn("Alert check got no verdict", {
+    condition: input.condition,
+    complaint: (result as { complaint?: string }).complaint,
+    text: result.text.slice(0, 200),
+  });
+  return { met: false, say: "" };
 }
