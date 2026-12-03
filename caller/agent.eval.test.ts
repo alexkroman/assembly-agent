@@ -4,8 +4,14 @@
  * it would measure a different agent than the one Twilio reaches.
  */
 import deployedDef from "virtual:aai/agent";
-import { type EvalSession, toolArgsIn, toolNames } from "@alexkroman1/aai-runtime/eval";
-import { describeEval, type EvalMode, evalSimulation } from "@alexkroman1/aai-runtime/eval/vitest";
+import {
+  describeEval,
+  type EvalMode,
+  type EvalSession,
+  evalSimulation,
+  toolArgsIn,
+  toolNames,
+} from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect, vi } from "vitest";
 import {
   DENTIST,

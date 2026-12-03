@@ -6,8 +6,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import deployedDef from "virtual:aai/agent";
 import { llm } from "@alexkroman1/aai/llm";
-import { toolArgsIn } from "@alexkroman1/aai-runtime/eval";
-import { describeEval, evalSimulation } from "@alexkroman1/aai-runtime/eval/vitest";
+import { describeEval, evalSimulation, toolArgsIn } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect } from "vitest";
 import {
   DENTIST,

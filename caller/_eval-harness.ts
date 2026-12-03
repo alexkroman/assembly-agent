@@ -12,7 +12,7 @@ import {
   evalNetwork,
   toolArgsIn,
   toolNames,
-} from "@alexkroman1/aai-runtime/eval";
+} from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect } from "vitest";
 import type { CallTask } from "./call.ts";
 import reportOutcome from "./tools/report_outcome.ts";

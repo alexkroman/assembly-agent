@@ -2,12 +2,14 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { COMPOSIO_BASE_URL } from "@alexkroman1/aai/experimental";
-import { type StubClientInbox, stubClientInbox } from "@alexkroman1/aai/testing";
-import type { EvalSession, EvalWorkflows } from "@alexkroman1/aai-runtime/eval";
-import { evalNetwork } from "@alexkroman1/aai-runtime/testing/vitest";
-import { afterAll, afterEach, beforeAll } from "vitest";
+import {
+  type EvalSession,
+  type EvalWorkflows,
+  evalNetwork,
+  installStubClientInbox,
+} from "@alexkroman1/aai-runtime/testing/vitest";
+import { beforeEach } from "vitest";
 import { apps } from "./apps.ts";
-import { dailyPath } from "./memory.ts";
 import PER_USER_TABLES from "./supabase/per-user-tables.json" with { type: "json" };
 
 // Shared by agent.eval.test.ts: the eval tenant, the REAL hosted Supabase it is seeded
@@ -110,6 +112,8 @@ export async function readProfile(): Promise<Record<string, string>> {
 
 /** Every row the eval tenant wrote, everywhere. */
 export async function cleanup(): Promise<void> {
+  // A scripted run with no .env has no database to clean.
+  if (!SUPABASE_URL) return;
   // The same list the tenancy guard checks (scripts/guards.mjs), so a new table is both.
   for (const table of PER_USER_TABLES) {
     await db(`/${table}?${mine}`, { method: "DELETE" }).catch((err: unknown) =>
@@ -210,35 +214,41 @@ export async function finish(session: EvalSession, workflows: EvalWorkflows | un
 }
 
 export type CaseContext = { readonly session: EvalSession; readonly workflows?: EvalWorkflows };
-export type CaseFn<C, O> = (name: string, body: (ctx: C) => Promise<void>, options?: O) => void;
+export type CaseFn<C, O = never> = (
+  name: string,
+  body: (ctx: C) => Promise<void>,
+  options?: O,
+) => void;
 
 /**
- * describeEval's `test`, made safe to fail. A body that throws skips its own finish()
- * and reset(), and the runtime then closes the engine WITHOUT settling (it drains only
- * for `steps` suites), so the case's runs — the memorize run remember starts — keep
- * writing this tenant's rows into the next case. On a failure, settle them and wipe the
- * rows here; every case seeds its own.
+ * describeEval's `test`, as every case here wants it:
+ *
+ * - LIVE by default. No case is written against a script, so without a key the suite
+ *   skips rather than measuring a stub.
+ * - Settled and wiped at the end, pass or fail. The runtime closes the session and the
+ *   engine but does NOT settle runs (it drains only for `steps` suites), so a run still
+ *   in flight — the memorize run remember starts — would keep writing this tenant's rows
+ *   into the next case. Every case seeds its own rows, so all of them go.
+ *
+ * A case that reads its runs' output calls finish() itself; the second one here is a
+ * no-op on a closed session and settled runs.
  */
-export function settleOnFailure<C extends CaseContext, O>(evalTest: CaseFn<C, O>): CaseFn<C, O> {
+export function evalCase<C extends CaseContext, O extends { live?: boolean }>(
+  evalTest: CaseFn<C, O>,
+): CaseFn<C, O> {
   return (name, body, options) =>
     evalTest(
       name,
       async (ctx) => {
         try {
           await body(ctx);
-        } catch (err) {
+        } finally {
           await finish(ctx.session, ctx.workflows).catch(() => undefined);
           await cleanup();
-          throw err;
         }
       },
-      options,
+      { live: true, ...options } as O,
     );
-}
-
-/** Today's daily note path, as the agent names it. */
-export function todayNote(at = new Date()): string {
-  return dailyPath(at);
 }
 
 /**
@@ -248,13 +258,9 @@ export function todayNote(at = new Date()): string {
  * read back from Supabase. Call at the top level of the suite file.
  */
 export function recordClientNotices() {
-  let inbox: StubClientInbox;
-  beforeAll(() => {
-    inbox = stubClientInbox();
+  beforeEach(() => {
+    installStubClientInbox();
   });
-  afterAll(() => inbox.restore());
-  // Each case reads only its own runs' notices.
-  afterEach(() => db(`/notices?${mine}`, { method: "DELETE" }));
   return {
     /** The text of every notice queued for the eval user, oldest first. */
     said: async () =>
