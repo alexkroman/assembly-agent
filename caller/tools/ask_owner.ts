@@ -1,7 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { z } from "zod";
 import { isWaiting, markAsked } from "../call.ts";
-import { rest } from "../supabase.ts";
+import { db, run } from "../supabase.ts";
 
 // "They can do 7:30 instead: is that OK?" When the other person asks for something the
 // task doesn't cover, ask the person we're calling for, live: the question goes to the
@@ -32,10 +32,9 @@ export default tool({
           "than about a minute, say you'll call back, then report_outcome and hang_up.",
       );
     }
-    const count = await rest<number | null>(ctx, "/rpc/add_call_question", {
-      method: "POST",
-      body: { p_session_id: ctx.sessionId, p_text: question },
-    });
+    const count = await run<number | null>(
+      db(ctx).rpc("add_call_question", { p_session_id: ctx.sessionId, p_text: question }),
+    );
     if (!count) return toolFailure("Can't reach them right now: say you'll check and call back.");
     markAsked(ctx.sessionId, question);
     return { asked: question };

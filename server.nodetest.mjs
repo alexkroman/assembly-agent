@@ -289,7 +289,8 @@ test("signing in saves the account's email as the profile email, never overwriti
       body += c;
     });
     req.on("end", () => {
-      writes.push({ url: req.url, prefer: req.headers.prefer, body: JSON.parse(body) });
+      const url = decodeURIComponent(req.url);
+      writes.push({ url, prefer: req.headers.prefer, body: JSON.parse(body) });
       res.writeHead(201).end();
     });
   });
@@ -315,7 +316,7 @@ test("signing in saves the account's email as the profile email, never overwriti
   assert.deepEqual(writes, [
     {
       url: "/rest/v1/profile?on_conflict=client_id,key",
-      prefer: "resolution=ignore-duplicates,return=minimal",
+      prefer: "resolution=ignore-duplicates",
       body: { client_id: tenantId(ALICE), key: "email", value: "1111@example.com" },
     },
   ]);

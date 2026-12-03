@@ -1,6 +1,7 @@
 import type { McpServers } from "@alexkroman1/aai";
 import { type ComposioSessionStore, composio } from "@alexkroman1/aai/experimental";
-import { rest } from "./supabase.ts";
+import type { EnvContext } from "@alexkroman1/aai/step";
+import { forUser, owned, run } from "./supabase.ts";
 
 // Each user's own apps (Gmail, Calendar, Slack, Notion…), through Composio sessions,
 // by the SDK's composio() client: Composio holds the OAuth tokens and runs the actions;
@@ -34,8 +35,7 @@ export const CONNECT_HINT = "Connect it under Apps (the grid icon on the page)."
 /** Which of a speaker's two sessions (above). */
 export type SessionKind = "voice" | "background";
 
-const enc = encodeURIComponent;
-const row = (user: string, kind: string) => `client_id=eq.${enc(user)}&kind=eq.${enc(kind)}`;
+const sessions = (ctx: EnvContext, user: string) => forUser(owned(ctx, user), "composio_sessions");
 
 /**
  * Session ids in the composio_sessions table (../supabase/migrations), so a restart
@@ -45,20 +45,15 @@ const row = (user: string, kind: string) => `client_id=eq.${enc(user)}&kind=eq.$
 export const composioSessions: ComposioSessionStore = {
   get: async (user, kind, ctx) =>
     (
-      await rest<{ session_id: string }[]>(
-        ctx,
-        `/composio_sessions?${row(user, kind)}&select=session_id`,
-      )
+      await run<{ session_id: string }[]>(sessions(ctx, user).select("session_id").eq("kind", kind))
     )[0]?.session_id,
   set: async (user, kind, id, ctx) => {
-    await rest(ctx, "/composio_sessions?on_conflict=client_id,kind", {
-      method: "POST",
-      body: { client_id: user, kind, session_id: id },
-      prefer: "resolution=merge-duplicates,return=minimal",
-    });
+    await run(
+      sessions(ctx, user).upsert({ kind, session_id: id }, { onConflict: "client_id,kind" }),
+    );
   },
   delete: async (user, kind, ctx) => {
-    await rest(ctx, `/composio_sessions?${row(user, kind)}`, { method: "DELETE" });
+    await run(sessions(ctx, user).delete().eq("kind", kind));
   },
 };
 

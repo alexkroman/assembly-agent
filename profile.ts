@@ -10,7 +10,10 @@ import type { EnvContext } from "@alexkroman1/aai/step";
 import type { ToolFailure } from "@alexkroman1/aai/utils";
 import { normalizePhone as toE164 } from "@alexkroman1/aai/utils";
 import { smsBody } from "./sms.ts";
-import { rest } from "./supabase.ts";
+import { forUser, type Owned, owned, run } from "./supabase.ts";
+
+// Re-exported: profile.ts is where most callers already get them.
+export { type Owned, owned } from "./supabase.ts";
 
 // Each user's profile: the few exact facts tools act on, kept in the `profile` table
 // (supabase/migrations), one set of rows per signed-in user (`client_id`, their id).
@@ -24,14 +27,6 @@ import { rest } from "./supabase.ts";
 // `phone` only when that code is read back (tools/confirm_phone.ts), so nobody can point
 // the agent's texts at a stranger's number.
 
-/** Whose profile: the env, plus the signed-in user it belongs to (their client id). */
-export type Owned = EnvContext & { clientId: string };
-
-/** `ctx` as the profile of `clientId`. */
-export function owned(ctx: EnvContext, clientId: string): Owned {
-  return { env: ctx.env, clientId };
-}
-
 /**
  * The signed-in user of a tool's session, or the failure to return. Every session is
  * one user's (server.mjs signs each connect in), so this only fails for a test or probe.
@@ -40,10 +35,6 @@ export function sessionOwner(ctx: ToolContext): Owned | ToolFailure {
   const clientId = requireSessionClient(ctx, "This only works when you're signed in.");
   return typeof clientId === "string" ? owned(ctx, clientId) : clientId;
 }
-
-const enc = encodeURIComponent;
-/** The PostgREST filter that scopes a query to `ctx`'s user. Every per-user query uses it. */
-export const mine = (ctx: Owned) => `client_id=eq.${enc(ctx.clientId)}`;
 
 /** The fields a person can set, and what each is for (shown to the model). */
 export const PROFILE_FIELDS = {
@@ -74,9 +65,8 @@ export function normalizeEmail(typed: string): string | undefined {
 
 /** The whole profile, fresh from the database. */
 export async function readProfile(ctx: Owned): Promise<Profile> {
-  const rows = await rest<{ key: string; value: string }[]>(
-    ctx,
-    `/profile?${mine(ctx)}&select=key,value`,
+  const rows = await run<{ key: string; value: string }[]>(
+    forUser(ctx, "profile").select("key,value"),
   );
   return Object.fromEntries(rows.map((r) => [r.key, r.value])) as Profile;
 }
@@ -89,22 +79,13 @@ export async function writeProfile(
   const entries = Object.entries(fields);
   const set = entries
     .filter((e): e is [string, string] => typeof e[1] === "string")
-    .map(([key, value]) => ({
-      client_id: ctx.clientId,
-      key,
-      value,
-      updated_at: new Date().toISOString(),
-    }));
+    .map(([key, value]) => ({ key, value, updated_at: new Date().toISOString() }));
   const cleared = entries.filter(([, v]) => v === null).map(([k]) => k);
   if (set.length) {
-    await rest(ctx, "/profile?on_conflict=client_id,key", {
-      method: "POST",
-      body: set,
-      prefer: "resolution=merge-duplicates,return=minimal",
-    });
+    await run(forUser(ctx, "profile").upsert(set, { onConflict: "client_id,key" }));
   }
   if (cleared.length) {
-    await rest(ctx, `/profile?${mine(ctx)}&key=in.(${cleared.join(",")})`, { method: "DELETE" });
+    await run(forUser(ctx, "profile").delete().in("key", cleared));
   }
 }
 
@@ -171,23 +152,21 @@ export async function startPhoneVerification(ctx: Owned, said: string): Promise<
   if ((await readProfile(ctx)).phone === phone) return { status: "unchanged" };
 
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-  const recent = await rest<{ id: number }[]>(
-    ctx,
-    `/phone_verification?${mine(ctx)}&select=id&created_at=gte.${enc(since)}`,
+  const recent = await run<{ id: number }[]>(
+    forUser(ctx, "phone_verification").select("id").gte("created_at", since),
   );
   if (recent.length >= MAX_CODES_PER_DAY) return { status: "rate_limited" };
 
   const code = mintDigitCode(6);
-  const [row] = await rest<{ id: number }[]>(ctx, "/phone_verification", {
-    method: "POST",
-    body: {
-      client_id: ctx.clientId,
-      phone,
-      code_sha256: await hashCode(code),
-      expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString(),
-    },
-    prefer: "return=representation",
-  });
+  const [row] = await run<{ id: number }[]>(
+    forUser(ctx, "phone_verification")
+      .insert({
+        phone,
+        code_sha256: await hashCode(code),
+        expires_at: new Date(Date.now() + CODE_TTL_MS).toISOString(),
+      })
+      .select("id"),
+  );
   try {
     await sendText(
       ctx,
@@ -197,8 +176,7 @@ export async function startPhoneVerification(ctx: Owned, said: string): Promise<
   } catch (err) {
     // No text went out, so no code can be read back: don't let the row count
     // against the day's limit either.
-    if (row)
-      await rest(ctx, `/phone_verification?${mine(ctx)}&id=eq.${row.id}`, { method: "DELETE" });
+    if (row) await run(forUser(ctx, "phone_verification").delete().eq("id", row.id));
     throw err;
   }
   return { status: "sent", phone };
@@ -211,30 +189,29 @@ export type ConfirmResult =
 
 /** Check a code read back against the newest pending one; a match saves the number. */
 export async function confirmPhone(ctx: Owned, code: string): Promise<ConfirmResult> {
-  const now = encodeURIComponent(new Date().toISOString());
-  const [pending] = await rest<
+  const [pending] = await run<
     { id: number; phone: string; code_sha256: string; attempts: number }[]
   >(
-    ctx,
-    `/phone_verification?${mine(ctx)}&select=id,phone,code_sha256,attempts` +
-      `&expires_at=gt.${now}` +
-      `&attempts=lt.${MAX_ATTEMPTS}&order=created_at.desc&limit=1`,
+    forUser(ctx, "phone_verification")
+      .select("id,phone,code_sha256,attempts")
+      .gt("expires_at", new Date().toISOString())
+      .lt("attempts", MAX_ATTEMPTS)
+      .order("created_at", { ascending: false })
+      .limit(1),
   );
   if (!pending) return { status: "none_pending" };
 
   if (!(await codeMatches(code, pending.code_sha256))) {
     const attempts = pending.attempts + 1;
-    await rest(ctx, `/phone_verification?${mine(ctx)}&id=eq.${pending.id}`, {
-      method: "PATCH",
-      body: { attempts },
-    });
+    await run(forUser(ctx, "phone_verification").update({ attempts }).eq("id", pending.id));
     return { status: "wrong", attemptsLeft: MAX_ATTEMPTS - attempts };
   }
   await writeProfile(ctx, { phone: pending.phone });
   // Spent: expire it rather than delete it, so it still counts against the day's limit.
-  await rest(ctx, `/phone_verification?${mine(ctx)}&id=eq.${pending.id}`, {
-    method: "PATCH",
-    body: { expires_at: new Date().toISOString() },
-  });
+  await run(
+    forUser(ctx, "phone_verification")
+      .update({ expires_at: new Date().toISOString() })
+      .eq("id", pending.id),
+  );
   return { status: "confirmed", phone: pending.phone };
 }

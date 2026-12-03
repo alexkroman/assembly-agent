@@ -86,7 +86,7 @@ function header(req: FetchRouteRequest, name: string): string {
 export type FakeSupabase = {
   tables: Record<string, Row[]>;
   net: StubFetchRoutes;
-  /** Every request to a table, as `METHOD /table?query`. */
+  /** Every request to a table, as `METHOD /table?query`, the query decoded. */
   requests(): string[];
 };
 
@@ -163,7 +163,11 @@ export function installFakeSupabase(
     requests: () =>
       net.hits
         .filter((h) => h.host === "supabase.test")
-        .map((h) => `${h.method} ${h.pathname.replace("/rest/v1", "")}${new URL(h.url).search}`),
+        // Decoded, so a spec reads `in.(a,b)` and `on_conflict=a,b` as written.
+        .map(
+          (h) =>
+            `${h.method} ${h.pathname.replace("/rest/v1", "")}${decodeURIComponent(new URL(h.url).search)}`,
+        ),
   };
 }
 

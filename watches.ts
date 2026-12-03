@@ -1,7 +1,7 @@
 import type { ComposioTriggerEvent } from "@alexkroman1/aai/experimental";
 import type { EnvContext } from "@alexkroman1/aai/step";
 import { apps } from "./apps.ts";
-import { rest } from "./supabase.ts";
+import { db, forUser, owned, run } from "./supabase.ts";
 
 // "Tell me when Sam emails", "let me know when a PR is assigned to me": Composio triggers
 // (https://docs.composio.dev/docs/triggers). A watch is one trigger instance on the
@@ -65,28 +65,24 @@ export async function watch(
   const trigger_id = await apps.upsertTrigger(ctx, user, w.trigger, w.config);
   const row = {
     trigger_id,
-    client_id: user,
     app: w.app,
     trigger_slug: w.trigger,
     instruction: w.instruction,
   };
   // Upserted: the same trigger with the same config is the same Composio instance, and
   // asking again replaces what it listens for.
-  const [saved] = await rest<Watch[]>(ctx, "/app_watches?on_conflict=trigger_id", {
-    method: "POST",
-    body: row,
-    prefer: "resolution=merge-duplicates,return=representation",
-  });
-  return saved ?? { ...row, created_at: new Date().toISOString() };
+  const [saved] = await run<Watch[]>(
+    forUser(owned(ctx, user), "app_watches").upsert(row, { onConflict: "trigger_id" }).select(),
+  );
+  return saved ?? { ...row, client_id: user, created_at: new Date().toISOString() };
 }
 
 export class WatchLimit extends Error {}
 
 /** A speaker's watches, oldest first. */
 export async function watches(ctx: EnvContext, user: string): Promise<Watch[]> {
-  return await rest<Watch[]>(
-    ctx,
-    `/app_watches?client_id=eq.${encodeURIComponent(user)}&order=created_at.asc`,
+  return await run<Watch[]>(
+    forUser(owned(ctx, user), "app_watches").select().order("created_at", { ascending: true }),
   );
 }
 
@@ -98,9 +94,7 @@ export async function unwatch(ctx: EnvContext, user: string, triggerId: string):
   const mine = (await watches(ctx, user)).some((w) => w.trigger_id === triggerId);
   if (!mine) return false;
   await apps.deleteTrigger(ctx, triggerId);
-  await rest(ctx, `/app_watches?trigger_id=eq.${encodeURIComponent(triggerId)}`, {
-    method: "DELETE",
-  });
+  await run(forUser(owned(ctx, user), "app_watches").delete().eq("trigger_id", triggerId));
   return true;
 }
 
@@ -119,9 +113,6 @@ export async function watchFor(
 ): Promise<Watch | undefined> {
   const triggerId = event.metadata?.trigger_id;
   if (!triggerId) return undefined;
-  const [w] = await rest<Watch[]>(
-    ctx,
-    `/app_watches?trigger_id=eq.${encodeURIComponent(triggerId)}`,
-  );
+  const [w] = await run<Watch[]>(db(ctx).from("app_watches").select().eq("trigger_id", triggerId));
   return w && w.client_id === event.metadata?.user_id ? w : undefined;
 }

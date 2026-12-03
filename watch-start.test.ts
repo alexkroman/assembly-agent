@@ -35,7 +35,9 @@ test("a watch is a trigger on the speaker's own account and a row of theirs", as
     instruction: "an email from Sam",
   });
   expect(db.tables.app_watches).toHaveLength(1);
-  expect(db.requests()).toContain("POST /app_watches?on_conflict=trigger_id");
+  expect(db.requests()).toContainEqual(
+    expect.stringMatching(/^POST \/app_watches\?on_conflict=trigger_id/),
+  );
 });
 
 test("the same trigger asked for again replaces what it listens for", async () => {

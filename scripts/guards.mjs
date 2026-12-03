@@ -6,8 +6,9 @@
 //              don't count): long files are where complexity hides
 //   hatches    no escape hatches (`as any`, ts-ignore, ts-expect-error,
 //              `biome-ignore`, `eslint-disable`): each one silences a check
-//   tenancy    every Supabase query against a per-user table is scoped by client_id —
-//              the rule that keeps one user out of another's data
+//   tenancy    every Supabase query against a per-user table goes through forUser
+//              (supabase.ts), which scopes it by client_id — the rule that keeps one
+//              user out of another's data
 //   secrets    no credential VALUE in a tracked file, and .env is never tracked
 //   bundle     the built browser bundle holds no server env value
 
@@ -23,16 +24,21 @@ const MAX_CODE_LINES = 500;
 const PER_USER_TABLES = JSON.parse(
   readFileSync(new URL("../supabase/per-user-tables.json", import.meta.url), "utf8"),
 );
-/** Tables read by another key on purpose, with the reason. */
+/**
+ * Per-user tables queried directly (`db(ctx).from(…)`, not forUser) on purpose, with
+ * the reason: the filter each such query must carry instead of client_id.
+ */
 const TENANCY_EXEMPT = {
   // A call row is addressed by its unguessable id (Twilio's parameter); its owner is
   // checked from the row (calls.ts approveCall). The calling agent (caller/) has no user
   // at all: it finds the one call it was dialed for, by that id or its own session id.
-  calls: /\/calls\?(id|call_session_id)=eq\./,
+  calls: /\.eq\(\s*"(id|call_session_id)",/,
   // A watch is found from Composio's signed webhook by trigger id, which IS the owner
   // lookup (watches.ts watchFor).
-  app_watches: /\/app_watches\?trigger_id=eq\./,
+  app_watches: /\.eq\(\s*"trigger_id",/,
 };
+/** The modules that build the query layer, where `.from(table)` takes a variable. */
+const QUERY_LAYER = new Set(["supabase.ts", "caller/supabase.ts"]);
 
 const SKIP_DIRS = new Set([
   ".claude",
@@ -120,25 +126,33 @@ const guards = {
   },
 
   tenancy() {
-    const call = /\brest(?:<[^>]*>)?\(\s*[^,]+,\s*(`[^`]*`|"[^"]*")/g;
+    const lineOf = (text, i) => text.slice(0, i).split("\n").length;
     for (const { f, text } of source()) {
-      if (/\.test\.ts$|test-|_eval|\.eval\./.test(rel(f))) continue;
-      for (const m of text.matchAll(call)) {
-        const path = m[1].slice(1, -1);
-        const table = path.match(/^\/([a-z_]+)/)?.[1];
-        if (!(table && PER_USER_TABLES.includes(table))) continue;
-        const scoped =
-          /client_id=eq\.|\$\{(mine|row)\(|on_conflict=client_id/.test(path) ||
-          TENANCY_EXEMPT[table]?.test(path);
-        // An insert names its owner in the body; the body is checked by the next rule.
-        const insert = /method:\s*"POST"/.test(text.slice(m.index, m.index + 400));
-        if (!(scoped || insert)) {
-          const line = text.slice(0, m.index).split("\n").length;
-          fail(`${rel(f)}:${line}: ${table} queried without client_id: ${path}`);
-        }
-        if (insert && !/client_id/.test(text.slice(m.index, m.index + 600))) {
-          const line = text.slice(0, m.index).split("\n").length;
-          fail(`${rel(f)}:${line}: ${table} written without a client_id`);
+      const file = rel(f);
+      if (/\.test\.ts$|test-|_eval|\.eval\.|nodetest/.test(file) || file === "scripts/guards.mjs")
+        continue;
+      // PostgREST by hand bypasses all of the below.
+      for (const m of text.matchAll(/\brest(?:<[^>]*>)?\(|\/rest\/v1\/[a-z_]/g)) {
+        if (!QUERY_LAYER.has(file))
+          fail(`${file}:${lineOf(text, m.index)}: PostgREST by hand — use db()/forUser()`);
+      }
+      // A table named by a variable is the query layer's own business only.
+      const byVariable = /(?<!\b(?:Array|Buffer|Uint8Array|Object))\.from\(\s*(?!["'`)])/g;
+      for (const m of text.matchAll(byVariable)) {
+        if (!QUERY_LAYER.has(file))
+          fail(`${file}:${lineOf(text, m.index)}: table named by a variable — use forUser`);
+      }
+      for (const m of text.matchAll(/\.from\(\s*["'`]([a-z_]+)["'`]\s*\)/g)) {
+        const table = m[1];
+        if (!PER_USER_TABLES.includes(table)) continue;
+        // The whole statement: the query chained on, up to its end.
+        const end = text.indexOf(";", m.index);
+        const query = text.slice(m.index, end < 0 ? undefined : end);
+        const exempt = TENANCY_EXEMPT[table]?.test(query);
+        // An insert names its owner in the row (server.mjs's sign-in email).
+        const ownedInsert = /\.(insert|upsert)\(/.test(query) && /client_id/.test(query);
+        if (!(exempt || ownedInsert)) {
+          fail(`${file}:${lineOf(text, m.index)}: ${table} queried without forUser (client_id)`);
         }
       }
     }

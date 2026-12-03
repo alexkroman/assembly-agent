@@ -6,6 +6,7 @@
 
 import http from "node:http";
 import { createProjectServer } from "@alexkroman1/aai-cli/start";
+import { PostgrestClient } from "@supabase/postgrest-js";
 import { createAuth, createOAuth, createSessions, withTenant } from "./auth.mjs";
 
 /** Reached without signing in: health checks, and a webhook that verifies its own signature. */
@@ -242,19 +243,18 @@ function saveSignInEmail(env) {
   const url = env.SUPABASE_URL?.replace(/\/+$/, "");
   const key = env.SUPABASE_SECRET_KEY;
   if (!(url && key)) return;
+  const db = new PostgrestClient(`${url}/rest/v1`, {
+    headers: { apikey: key, authorization: `Bearer ${key}` },
+  });
   return async ({ tenant, email }) => {
     if (!email) return;
-    const res = await fetch(`${url}/rest/v1/profile?on_conflict=client_id,key`, {
-      method: "POST",
-      headers: {
-        apikey: key,
-        authorization: `Bearer ${key}`,
-        "content-type": "application/json",
-        prefer: "resolution=ignore-duplicates,return=minimal",
-      },
-      body: JSON.stringify({ client_id: tenant, key: "email", value: email.toLowerCase() }),
-    });
-    if (!res.ok) throw new Error(`profile email not saved: ${res.status}`);
+    const { error, status } = await db
+      .from("profile")
+      .upsert(
+        { client_id: tenant, key: "email", value: email.toLowerCase() },
+        { onConflict: "client_id,key", ignoreDuplicates: true },
+      );
+    if (error) throw new Error(`profile email not saved: ${status} ${error.message}`);
   };
 }
 

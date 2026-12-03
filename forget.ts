@@ -6,8 +6,7 @@ import {
   isRoutinePath,
   writeFile,
 } from "./memory.ts";
-import { mine, type Owned } from "./profile.ts";
-import { rest } from "./supabase.ts";
+import { forUser, type Owned, run } from "./supabase.ts";
 import { deleteDayLines } from "./turns.ts";
 
 // "Forget that I'm seeing Dr. Patel." Forgetting is cleanup everywhere a thing is kept,
@@ -68,9 +67,8 @@ export async function forget(ctx: Owned, quotes: readonly string[]): Promise<For
   const out: Forgotten = { edited: 0, deleted: 0, lines: 0, said: 0 };
   // Every file, whole: a user's memory is a few root files, a dozen routines and their
   // notes, small enough to match here exactly rather than trust a search index's stems.
-  const files = await rest<{ path: string; content: string }[]>(
-    ctx,
-    `/memory_files?${mine(ctx)}&select=path,content`,
+  const files = await run<{ path: string; content: string }[]>(
+    forUser(ctx, "memory_files").select("path,content"),
   );
   for (const file of files) {
     const next = withoutQuotes(file.path, file.content, quotes);
@@ -86,13 +84,10 @@ export async function forget(ctx: Owned, quotes: readonly string[]): Promise<For
     }
   }
   for (const quote of quotes) {
-    const like = `text=ilike.${encodeURIComponent(pattern(quote))}`;
-    const hits = await rest<{ at: string }[]>(
-      ctx,
-      `/conversation_turns?${mine(ctx)}&${like}&select=at`,
-    );
+    const turns = forUser(ctx, "conversation_turns");
+    const hits = await run<{ at: string }[]>(turns.select("at").ilike("text", pattern(quote)));
     if (!hits.length) continue;
-    await rest(ctx, `/conversation_turns?${mine(ctx)}&${like}`, { method: "DELETE" });
+    await run(turns.delete().ilike("text", pattern(quote)));
     out.said += hits.length;
   }
   return out;
