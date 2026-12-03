@@ -10,7 +10,7 @@ import { HttpError, isRecord, isToolFailure, jsonClient } from "@alexkroman1/aai
 import { z } from "zod";
 import { missingField, readProfile, sessionOwner } from "./profile.ts";
 
-// Shared by the Google environment tools (`tools/pollen.ts`,
+// Shared by the Google tools (`tools/pollen.ts`, `tools/place_details.ts`,
 // `tools/air_quality.ts`) and `update_profile`. It lives beside agent.ts because
 // `tools/` is flat and every file there must be a tool.
 //
@@ -54,7 +54,7 @@ const googleKey = (env: Readonly<Partial<Record<string, string>>>) => ({
   "x-goog-api-key": requireEnv({ env }, "GOOGLE_PLACES_API_KEY"),
 });
 
-const places = jsonClient({
+export const placesApi = jsonClient({
   label: "Google Places",
   baseUrl: "https://places.googleapis.com/v1",
   headers: googleKey,
@@ -97,7 +97,7 @@ export type Geocoded = { latitude: number; longitude: number; formattedAddress: 
 export async function geocode(query: string, ctx: EnvContext): Promise<Geocoded | ToolFailure> {
   let body: unknown;
   try {
-    body = await places(
+    body = await placesApi(
       ctx,
       "POST",
       "/places:searchText",
