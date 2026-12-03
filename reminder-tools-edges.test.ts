@@ -53,7 +53,11 @@ describe("remind_me, repeating", () => {
         repeat: "weekly",
         tz: LA,
       },
-      { key: "u_sam", label: "take out the bins · every Monday at 8 AM" },
+      {
+        key: "u_sam",
+        label: "take out the bins · every Monday at 8 AM",
+        meta: { text: "take out the bins", when: "every Monday at 8 AM" },
+      },
     );
   });
 
@@ -77,7 +81,11 @@ describe("remind_me, repeating", () => {
     expect(workflows.start).toHaveBeenCalledWith(
       remind,
       { clientId: "u_sam", text: "meds", dueAt: expect.any(Number), repeat: "daily" },
-      { key: "u_sam", label: "meds · every day at 8 AM" },
+      {
+        key: "u_sam",
+        label: "meds · every day at 8 AM",
+        meta: { text: "meds", when: "every day at 8 AM" },
+      },
     );
   });
 

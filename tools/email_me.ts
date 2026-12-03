@@ -1,5 +1,4 @@
-import { requireSessionClient, tool } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
+import { tool } from "@alexkroman1/aai";
 import { z } from "zod";
 import { MAX_EMAIL_CHARS } from "../email.ts";
 import { emailResult } from "../shared.ts";
@@ -24,9 +23,8 @@ export default tool({
       .max(MAX_EMAIL_CHARS)
       .describe("The full version, written to be read: plain text, links as full URLs"),
   }),
-  async execute({ subject, body }, ctx) {
-    const clientId = requireSessionClient(ctx, "Email only works when you're signed in.");
-    if (isToolFailure(clientId)) return clientId;
+  requiresClient: "Email only works when you're signed in.",
+  async execute({ subject, body }, ctx, { clientId }) {
     // Keyed by the user, so their runs can be listed (GET /api/tasks).
     await ctx.workflows.start(
       emailResult,

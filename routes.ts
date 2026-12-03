@@ -7,11 +7,7 @@ import {
   route,
   routeError,
 } from "@alexkroman1/aai";
-import {
-  composioTriggerText,
-  composioWebhookRoute,
-  isTimeZone,
-} from "@alexkroman1/aai/experimental";
+import { composioTriggerText, composioWebhookRoute } from "@alexkroman1/aai/experimental";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { MIN_APP_SEARCH } from "./app-search.ts";
@@ -125,20 +121,6 @@ export const routes: Record<string, RouteHandler> = {
     },
   }),
 
-  // The page's browser zone, sent on every load (client.tsx): what "at five" and "now"
-  // mean for this user. Written only when it changed.
-  "PUT /timezone": route({
-    body: z.object({ timezone: z.string().max(64) }),
-    requireClient: true,
-    handler: async ({ body, clientId }, ctx) => {
-      if (!isTimeZone(body.timezone)) throw routeError(400, "not a time zone");
-      const me = owned(ctx, clientId);
-      if ((await readProfile(me)).timezone !== body.timezone) {
-        await writeProfile(me, { timezone: body.timezone });
-      }
-      return { timezone: body.timezone };
-    },
-  }),
   "GET /profile": route({
     requireClient: true,
     handler: (req, ctx) => profileView(ctx, req.clientId),

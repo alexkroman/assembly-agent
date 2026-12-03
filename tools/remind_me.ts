@@ -1,9 +1,8 @@
-import { clockTime, requireSessionClient, tool } from "@alexkroman1/aai";
+import { clockTime, tool } from "@alexkroman1/aai";
 import { firstOccurrence, spokenWhen } from "@alexkroman1/aai/experimental";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { owned, readProfile } from "../profile.ts";
-import { reminderLabel } from "../reminder-runs.ts";
+import { reminderRun } from "../reminder-runs.ts";
 import { MAX_REMINDER_MS, remind, reminderDueAt } from "../shared.ts";
 import { WEEKDAYS } from "../workflows/remind.ts";
 
@@ -42,9 +41,8 @@ export default tool({
       ),
     weekday: z.enum(WEEKDAYS).optional().describe("The day a weekly reminder repeats on"),
   }),
-  async execute({ text, in_seconds, at, repeat, weekday }, ctx) {
-    const clientId = requireSessionClient(ctx, "This device can't receive reminders.");
-    if (isToolFailure(clientId)) return clientId;
+  requiresClient: "This device can't receive reminders.",
+  async execute({ text, in_seconds, at, repeat, weekday }, ctx, { clientId }) {
     const now = new Date();
     // "At five" is five where THEY are; no zone saved, the server's.
     const tz = (await readProfile(owned(ctx, clientId)).catch(() => undefined))?.timezone;
@@ -65,7 +63,7 @@ export default tool({
     await ctx.workflows.start(
       remind,
       { clientId, text, dueAt, ...(repeat ? { repeat, ...(tz ? { tz } : {}) } : {}) },
-      { key: clientId, label: reminderLabel(text, dueAt, tz, every) },
+      { key: clientId, ...reminderRun(text, dueAt, tz, every) },
     );
     if (every) return { scheduled: true, text, repeats: `${every}, starting ${due}` };
     return { scheduled: true, text, due };

@@ -1,5 +1,4 @@
-import { requireSessionClient, tool, toolFailure } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
+import { tool, toolFailure } from "@alexkroman1/aai";
 import { z } from "zod";
 import { approveCall } from "../calls.ts";
 import { call } from "../shared.ts";
@@ -14,12 +13,8 @@ export default tool({
   inputSchema: z.object({
     call_id: z.string().max(64).describe("The call_id prepare_call returned"),
   }),
-  async execute({ call_id }, ctx) {
-    const clientId = requireSessionClient(
-      ctx,
-      "Calls can only be placed from a speaker or the page.",
-    );
-    if (isToolFailure(clientId)) return clientId;
+  requiresClient: "Calls can only be placed from a speaker or the page.",
+  async execute({ call_id }, ctx, { clientId }) {
     const approved = await approveCall(ctx, call_id, { sessionId: ctx.sessionId, clientId });
     if (approved.status === "refused") return toolFailure(approved.why);
     await ctx.workflows.start(

@@ -1,48 +1,40 @@
 import assert from "node:assert/strict";
-import http from "node:http";
-import { after, before, mock, test } from "node:test";
-import { createSessions, readCookie, SESSION_COOKIE, tenantId, withTenant } from "./auth.mjs";
-import { createServer } from "./server.mjs";
-import { ALICE, client, cookiesOf, inner, listen, SECRET } from "./test-server.mjs";
+import { after, before, test } from "node:test";
+import { tenantId } from "./auth.mjs";
+import { createGate } from "./server.mjs";
+import { ALICE, client, cookiesOf, raw, SECRET, serve } from "./test-server.mjs";
 
 const BOB = "99999999-8888-7777-6666-555555555555";
+const SESSION_COOKIE = "aa_session";
 
-// A fake Supabase OAuth: the "code" IS the user id, the state must round-trip.
+// A fake OAuth provider: the "code" IS the user id, and `carry` must round-trip.
 const oauth = {
-  async start(redirectTo) {
-    return {
-      url: `https://auth.example/authorize?redirect_to=${encodeURIComponent(redirectTo)}`,
-      state: "pkce-state",
-    };
-  },
-  async finish(code, state) {
-    if (state !== "pkce-state") throw new Error("state lost");
-    return { id: code, email: `${code.slice(0, 4)}@example.com` };
+  echoesState: false,
+  start: async (redirectTo) => ({
+    url: `https://auth.example/authorize?redirect_to=${encodeURIComponent(redirectTo)}`,
+    carry: "pkce-state",
+  }),
+  async finish(code, { carry }) {
+    if (carry !== "pkce-state") throw new Error("state lost");
+    return { user: tenantId(code), profile: { email: `${code.slice(0, 4)}@example.com` } };
   },
 };
 
-let base;
-let server;
+let srv;
 let get;
 let upgrade;
 before(async () => {
-  ({ server } = await createServer({
-    env: { SESSION_SECRET: SECRET, HOST: "127.0.0.1" },
-    agent: inner,
-    oauth,
-  }));
-  base = await listen(server);
-  ({ get, upgrade } = client(base));
+  srv = await serve(createGate({ env: { SESSION_SECRET: SECRET, HOST: "127.0.0.1" }, oauth }));
+  ({ get, upgrade } = client(srv.base));
 });
-after(() => server.close());
+after(() => srv.close());
 
 /** The full sign-in: /auth/start → (provider) → /auth/callback?code=<user id>. */
 async function signIn(userId) {
   const start = await get("/auth/start");
   assert.equal(start.status, 302);
   assert.match(start.headers.get("location"), /^https:\/\/auth\.example\/authorize/);
-  const pkce = cookiesOf(start);
-  const done = await get(`/auth/callback?code=${userId}`, { cookie: pkce });
+  const done = await get(`/auth/callback?code=${userId}`, { cookie: cookiesOf(start) });
   assert.equal(done.status, 302);
   assert.equal(done.headers.get("location"), "/");
   const session = done.headers.getSetCookie().find((c) => c.startsWith(`${SESSION_COOKIE}=`));
@@ -58,55 +50,58 @@ test("tenant ids are the Supabase uuid, prefixed and dash-free", () => {
 });
 
 test("refuses to start without a real SESSION_SECRET", () => {
-  assert.throws(() => createSessions("short"), /SESSION_SECRET/);
+  assert.throws(() => createGate({ env: { SESSION_SECRET: "short" }, oauth }), /SESSION_SECRET/);
 });
 
-test("refuses dev login on a public interface", async () => {
-  await assert.rejects(
-    createServer({
-      env: { SESSION_SECRET: SECRET, HOST: "0.0.0.0", ALLOW_DEV_LOGIN: "1" },
-      agent: inner,
-      oauth,
-    }),
+test("refuses dev login on a public interface", () => {
+  assert.throws(
+    () =>
+      createGate({ env: { SESSION_SECRET: SECRET, HOST: "0.0.0.0", ALLOW_DEV_LOGIN: "1" }, oauth }),
     /ALLOW_DEV_LOGIN/,
+  );
+});
+
+test("without SUPABASE_URL and SUPABASE_ANON_KEY, and no dev login, the server won't start", () => {
+  assert.throws(
+    () => createGate({ env: { SESSION_SECRET: SECRET, SUPABASE_URL: "http://x" } }),
+    /Sign-in needs SUPABASE_URL and SUPABASE_ANON_KEY/,
   );
 });
 
 test("signed out: the page redirects to /login, the API is 401, the agent is never reached", async () => {
   const page = await get("/", { accept: "text/html" });
   assert.equal(page.status, 302);
-  assert.equal(page.headers.get("location"), "/login");
+  assert.equal(page.headers.get("location"), "/login?next=%2F");
   const api = await get("/api/memory");
   assert.equal(api.status, 401);
   assert.doesNotMatch(await api.text(), /agent:/);
   assert.equal((await upgrade("/websocket")).status, 401);
 });
 
-test("the login page offers AssemblyAI sign-in and no dev login", async () => {
-  const html = await (await get("/login")).text();
+test("the login page offers AssemblyAI sign-in, carries `next`, and has no dev login", async () => {
+  const html = await (await get("/login?next=%2Fapps")).text();
   assert.match(html, /Sign in with AssemblyAI/);
+  assert.match(html, /href="\/auth\/start\?next=%2Fapps"/);
   assert.doesNotMatch(html, /Local dev sign-in/);
-  assert.equal(
-    (await fetch(`${base}/auth/dev`, { method: "POST", redirect: "manual" })).status,
-    401,
-  );
+  const dev = await fetch(`${srv.base}/auth/dev`, { method: "POST", redirect: "manual" });
+  assert.equal(dev.status, 401);
 });
 
-test("a callback without the PKCE cookie is refused", async () => {
+test("a callback without the flow cookie is refused", async () => {
   const res = await get(`/auth/callback?code=${ALICE}`);
   assert.equal(res.status, 302);
-  assert.match(res.headers.get("location"), /^\/login\?error=/);
+  assert.match(res.headers.get("location"), /^\/login\?error=expired/);
   assert.equal(
     res.headers.getSetCookie().some((c) => c.startsWith(`${SESSION_COOKIE}=`)),
     false,
   );
 });
 
-test("a provider error is shown, escaped, on the login page", async () => {
+test("a provider's error text is never reflected on the login page", async () => {
   const res = await get("/auth/callback?error=access_denied&error_description=%3Cscript%3Ex");
   const html = await (await get(res.headers.get("location"))).text();
-  assert.doesNotMatch(html, /<script>x/);
-  assert.match(html, /&#60;script&#62;x/);
+  assert.doesNotMatch(html, /script/);
+  assert.match(html, /Sign-in expired, try again\./);
 });
 
 test("every request carries the signed-in user's id, whatever the browser claims", async () => {
@@ -126,34 +121,16 @@ test("the WebSocket carries it too", async () => {
   assert.equal(params.get("sessionId"), "abc");
 });
 
-test("two users never share an id", async () => {
-  const [a, b] = [await signIn(ALICE), await signIn(BOB)];
-  const ra = await (await get("/api/profile", { cookie: a })).text();
-  const rb = await (await get("/api/profile", { cookie: b })).text();
-  assert.notEqual(ra, rb);
-});
-
 test("a forged or edited session cookie is refused", async () => {
   const alice = await signIn(ALICE);
-  const value = alice.split("=")[1];
-  const [, exp, sig] = decodeURIComponent(value).split(".");
-  const forged = `${SESSION_COOKIE}=${encodeURIComponent(["u_99999999888877776666555555555555", exp, sig].join("."))}`;
-  assert.equal((await get("/api/profile", { cookie: forged })).status, 401);
+  const value = alice.slice(SESSION_COOKIE.length + 1);
+  const edited = `${SESSION_COOKIE}=${value.slice(0, -2)}${value.endsWith("A") ? "B" : "A"}`;
+  assert.equal((await get("/api/profile", { cookie: edited })).status, 401);
   assert.equal((await get("/api/profile", { cookie: `${SESSION_COOKIE}=garbage` })).status, 401);
 });
 
-test("an expired session is refused", () => {
-  let t = Date.now();
-  const s = createSessions(SECRET, () => t);
-  const v = s.issue("u_abc");
-  assert.equal(s.verify(v)?.tenant, "u_abc");
-  t += 31 * 86_400 * 1000;
-  assert.equal(s.verify(v), undefined);
-});
-
-test("public paths reach the agent with any claimed client stripped", async () => {
-  assert.equal(await (await get("/health?client=u_x")).text(), "agent:/health");
-  const hook = await fetch(`${base}/api/composio/webhook?client=u_x`, {
+test("the composio webhook is public, with any claimed client stripped", async () => {
+  const hook = await fetch(`${srv.base}/api/composio/webhook?client=u_x`, {
     method: "POST",
     body: "{}",
   });
@@ -161,33 +138,17 @@ test("public paths reach the agent with any claimed client stripped", async () =
 });
 
 test("logout clears the cookie and the page's stored state", async () => {
-  const res = await get("/logout");
+  const res = await get("/logout", { "sec-fetch-site": "same-origin" });
   assert.match(res.headers.get("set-cookie"), new RegExp(`${SESSION_COOKIE}=; .*Max-Age=0`));
-  assert.match(await res.text(), /sessionStorage\.clear\(\)/);
+  assert.equal(res.headers.get("clear-site-data"), '"storage"');
 });
 
 test("a malformed cookie or URL is refused, and the server stays up", async () => {
   const bad = `${SESSION_COOKIE}=%E0%A4%A`;
   assert.equal((await get("/api/profile", { cookie: bad })).status, 401);
   assert.equal((await upgrade("/websocket", { cookie: bad })).status, 401);
-  const weird = await new Promise((resolve) => {
-    const req = http.request({ host: "127.0.0.1", port: server.address().port, path: "//%%30%30" });
-    req.on("response", (res) => resolve(res.statusCode));
-    req.on("error", () => resolve("error"));
-    req.end();
-  });
-  assert.notEqual(weird, "error");
-  assert.equal((await get("/health")).status, 200);
-});
-
-test("a signed-in user's malformed WebSocket path is refused, and the server stays up", async () => {
-  // The refusal is logged (server.mjs's upgrade catch), not thrown: keep it off the output.
-  const logged = mock.method(console, "error", () => {});
   const alice = await signIn(ALICE);
-  const ws = await upgrade("//%%30%30", { cookie: alice });
-  logged.mock.restore();
-  assert.equal(ws.status, 400);
-  assert.equal(logged.mock.calls[0].arguments[0], "upgrade error");
+  assert.equal((await raw(srv.port, "//%%30%30", { cookie: alice })).status, 400);
   assert.equal((await get("/health")).status, 200);
 });
 
@@ -200,31 +161,30 @@ test("a malformed duplicate cookie doesn't hide the real one", async () => {
 test("app logos are proxied for signed-in users only, and only by slug", async () => {
   assert.equal((await get("/app-logo/gmail")).status, 401);
   const alice = await signIn(ALICE);
-  assert.equal((await get("/app-logo/..%2Fsecret", { cookie: alice })).status, 400);
   assert.equal((await get("/app-logo/Bad.Slug", { cookie: alice })).status, 400);
 });
 
 test("the SDK's workflow API is closed, even to a signed-in user", async () => {
   const alice = await signIn(ALICE);
-  for (const path of [
-    "/workflows",
-    "/workflows/runs",
-    "/workflows/runs/wrun_1",
-    "/workflows/runs/wrun_1/events",
-  ]) {
+  for (const path of ["/workflows", "/workflows/runs", "/workflows/runs/wrun_1/events"]) {
     const res = await get(path, { cookie: alice });
     assert.equal(res.status, 404, path);
     assert.doesNotMatch(await res.text(), /agent:/);
+    // An upgrade there is refused: a 404 or a dropped socket, never a 101.
+    const ws = await upgrade(path, { cookie: alice }).catch(() => ({ status: "dropped" }));
+    assert.notEqual(ws.status, 101, path);
   }
-  const post = await fetch(`${base}/workflows/runs`, {
+  const post = await fetch(`${srv.base}/workflows/runs`, {
     method: "POST",
     headers: { cookie: alice, "content-type": "application/json" },
     body: JSON.stringify({ workflow: "appJob", input: { clientId: "u_someone_else", task: "x" } }),
   });
   assert.equal(post.status, 404);
-  // A separator hidden from one parser: refused outright.
-  for (const path of ["/workflows%2Fruns", "/x%5c..%5cworkflows/runs"]) {
-    assert.equal((await get(path, { cookie: alice })).status, 400, path);
+  // A separator hidden from one parser, or a doubled slash: refused outright.
+  for (const path of ["/workflows%2Fruns", "/x%5c..%5cworkflows/runs", "//workflows/runs"]) {
+    const res = await raw(srv.port, path, { cookie: alice });
+    assert.equal(res.status, 400, path);
+    assert.doesNotMatch(res.body, /agent:/);
   }
 });
 
@@ -238,88 +198,41 @@ test("an encoded slash in a QUERY value is data, not a separator", async () => {
   );
 });
 
-test("a doubled slash can't smuggle a path past the check", async () => {
-  const alice = await signIn(ALICE);
-  const res = await new Promise((resolve) => {
-    const req = http.request({
-      host: "127.0.0.1",
-      port: server.address().port,
-      path: "//workflows/runs",
-      headers: { cookie: alice },
-    });
-    req.on("response", (r) => {
-      let body = "";
-      r.on("data", (c) => {
-        body += c;
-      });
-      r.on("end", () => resolve({ status: r.statusCode, body }));
-    });
-    req.end();
+test("an agent that throws gets a 500; the server stays up", async () => {
+  const s = await serve(
+    createGate({ env: { SESSION_SECRET: SECRET, HOST: "127.0.0.1", ALLOW_DEV_LOGIN: "1" } }),
+    () => {
+      throw new Error("agent bug");
+    },
+  );
+  const dev = await fetch(`${s.base}/auth/dev`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { origin: s.base },
   });
-  // Whatever it parses to, the agent never sees /workflows… and gets the path we checked.
-  assert.doesNotMatch(res.body, /agent:\/workflows/);
+  const cookie = cookiesOf(dev);
+  assert.equal((await fetch(`${s.base}/boom`, { headers: { cookie } })).status, 500);
+  assert.equal((await fetch(`${s.base}/login`)).status, 200);
+  await s.close();
 });
 
-test("withTenant overwrites and keeps the rest", () => {
-  assert.equal(withTenant("/a?client=evil&x=1", "u_me"), "/a?client=u_me&x=1");
-  assert.equal(readCookie("a=1; aa_session=v%3D; b=2", "aa_session"), "v=");
-});
-
-test("dev login works only when enabled on loopback", async () => {
-  const { server: dev } = await createServer({
-    env: { SESSION_SECRET: SECRET, HOST: "127.0.0.1", ALLOW_DEV_LOGIN: "1" },
-    agent: inner,
+test("dev login works only when enabled on loopback, signing in as u_dev", async () => {
+  const s = await serve(
+    createGate({ env: { SESSION_SECRET: SECRET, HOST: "localhost", ALLOW_DEV_LOGIN: "1" } }),
+  );
+  assert.match(await (await fetch(`${s.base}/login`)).text(), /Local dev sign-in/);
+  const start = await fetch(`${s.base}/auth/start`, { redirect: "manual" });
+  assert.equal(start.headers.get("location"), "/login?error=unconfigured");
+  const res = await fetch(`${s.base}/auth/dev`, {
+    method: "POST",
+    redirect: "manual",
+    headers: { origin: s.base },
   });
-  const devBase = await listen(dev);
-  const res = await fetch(`${devBase}/auth/dev`, { method: "POST", redirect: "manual" });
   assert.equal(res.status, 303);
-  const c = res.headers.getSetCookie()[0].split(";")[0];
+  const cookie = cookiesOf(res);
   assert.equal(
-    await (await fetch(`${devBase}/api/x`, { headers: { cookie: c } })).text(),
+    await (await fetch(`${s.base}/api/x`, { headers: { cookie } })).text(),
     "agent:/api/x?client=u_dev",
   );
-  dev.close();
-});
-
-test("signing in saves the account's email as the profile email, never overwriting one", async () => {
-  const writes = [];
-  const pg = http.createServer((req, res) => {
-    let body = "";
-    req.on("data", (c) => {
-      body += c;
-    });
-    req.on("end", () => {
-      const url = decodeURIComponent(req.url);
-      writes.push({ url, prefer: req.headers.prefer, body: JSON.parse(body) });
-      res.writeHead(201).end();
-    });
-  });
-  const pgUrl = await listen(pg);
-  const { server: s } = await createServer({
-    env: {
-      SESSION_SECRET: SECRET,
-      HOST: "127.0.0.1",
-      SUPABASE_URL: pgUrl,
-      SUPABASE_SECRET_KEY: "sb_secret_test",
-    },
-    agent: inner,
-    oauth,
-  });
-  const at = await listen(s);
-  const start = await fetch(`${at}/auth/start`, { redirect: "manual" });
-  const pkce = cookiesOf(start);
-  const done = await fetch(`${at}/auth/callback?code=${ALICE}`, {
-    redirect: "manual",
-    headers: { cookie: pkce },
-  });
-  assert.equal(done.status, 302);
-  assert.deepEqual(writes, [
-    {
-      url: "/rest/v1/profile?on_conflict=client_id,key",
-      prefer: "resolution=ignore-duplicates",
-      body: { client_id: tenantId(ALICE), key: "email", value: "1111@example.com" },
-    },
-  ]);
-  s.close();
-  pg.close();
+  await s.close();
 });

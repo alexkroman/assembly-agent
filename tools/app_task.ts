@@ -1,5 +1,4 @@
-import { requireSessionClient, tool } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
+import { tool } from "@alexkroman1/aai";
 import { z } from "zod";
 import { appJob } from "../shared.ts";
 
@@ -57,12 +56,12 @@ export default tool({
           " or 'slack me' (a send to confirm). Else leave it out; the answer is said.",
       ),
   }),
+  requiresClient: "Apps only work when you're signed in.",
   async execute(
     { task, text = false, confirmed = false, watch = false, email_answer = false },
     ctx,
+    { clientId },
   ) {
-    const clientId = requireSessionClient(ctx, "Apps only work when you're signed in.");
-    if (isToolFailure(clientId)) return clientId;
     // Keyed by the user, so their runs can be listed (GET /api/tasks).
     await ctx.workflows.start(
       appJob,

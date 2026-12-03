@@ -53,7 +53,7 @@ export type Profile = Partial<Record<ProfileField, string>> & {
    * them redirect what the speaker emails.
    */
   email?: string;
-  /** Their IANA zone, as their browser reports it (PUT /api/timezone). */
+  /** Their IANA zone, as their browser last reported it (?tz=, saved by context.ts). */
   timezone?: string;
 };
 

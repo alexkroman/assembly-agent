@@ -12,7 +12,7 @@ import {
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { matchReminders, parseLabel, reminderLabel } from "./reminder-runs.ts";
+import { matchReminders, reminderRun } from "./reminder-runs.ts";
 import { MAX_REMINDER_MS, remind, reminderDueAt } from "./shared.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";
 import listReminders from "./tools/list_reminders.ts";
@@ -53,7 +53,11 @@ describe("remind_me", () => {
     expect(workflows.start).toHaveBeenCalledWith(
       remind,
       { clientId: "kitchen", text: "call the plumber", dueAt: new Date(2026, 8, 28, 17).getTime() },
-      { key: "kitchen", label: "call the plumber · Mon, Sep 28 at 5 PM" },
+      {
+        key: "kitchen",
+        label: "call the plumber · Mon, Sep 28 at 5 PM",
+        meta: { text: "call the plumber", when: "Mon, Sep 28 at 5 PM" },
+      },
     );
   });
 
@@ -76,17 +80,15 @@ describe("remind_me", () => {
 });
 
 describe("reminder labels", () => {
-  test("say when in words that don't go stale, and read back", () => {
+  test("say when in words that don't go stale, as the label and the meta", () => {
     const at5 = new Date(2026, 8, 28, 17).getTime();
-    expect(reminderLabel("call the plumber", at5)).toBe("call the plumber · Mon, Sep 28 at 5 PM");
-    expect(reminderLabel("meds", at5, undefined, "every weekday")).toBe(
+    expect(reminderRun("call the plumber", at5)).toEqual({
+      label: "call the plumber · Mon, Sep 28 at 5 PM",
+      meta: { text: "call the plumber", when: "Mon, Sep 28 at 5 PM" },
+    });
+    expect(reminderRun("meds", at5, undefined, "every weekday").label).toBe(
       "meds · every weekday at 5 PM",
     );
-    expect(parseLabel("call the plumber · Mon, Sep 28 at 5 PM")).toEqual({
-      text: "call the plumber",
-      when: "Mon, Sep 28 at 5 PM",
-    });
-    expect(parseLabel("written elsewhere")).toEqual({ text: "written elsewhere", when: "" });
   });
 
   test("a reminder is matched by the words that name it", () => {
@@ -105,14 +107,18 @@ describe("reminder labels", () => {
   });
 });
 
+/** A reminder run as remind_me starts it: its label, and the meta read back. */
 const run = (
   runId: string,
   label: string,
   status: "running" | "pending" | "completed" = "running",
-) =>
-  status === "completed"
-    ? createRunSnapshot({ runId, workflow: "remind", key: "kitchen", label, status, output: {} })
-    : createRunSnapshot({ runId, workflow: "remind", key: "kitchen", label, status });
+) => {
+  const [text = "", when = ""] = label.split(" · ");
+  const base = { runId, workflow: "remind", key: "kitchen", label, meta: { text, when } };
+  return status === "completed"
+    ? createRunSnapshot({ ...base, status, output: {} })
+    : createRunSnapshot({ ...base, status });
+};
 
 describe("list_reminders", () => {
   test("lists this speaker's reminders that haven't gone off, with when", async () => {
@@ -131,6 +137,29 @@ describe("list_reminders", () => {
         { text: "take my meds", when: "every weekday at 8 AM" },
       ],
     });
+  });
+});
+
+test("a reminder set before runs carried meta lists by its whole label", async () => {
+  const workflows = createRecordingWorkflows({
+    workflows: { remind },
+    runs: [
+      createRunSnapshot({
+        runId: "old",
+        workflow: "remind",
+        key: "kitchen",
+        label: "take my meds · every weekday at 8 AM",
+        status: "pending",
+      }),
+      createRunSnapshot({ runId: "bare", workflow: "remind", key: "kitchen", status: "pending" }),
+    ],
+  });
+  const ctx = createToolContext({ clientId: "kitchen", workflows });
+  expect(await runTool(listReminders, {}, ctx)).toEqual({
+    reminders: [
+      { text: "take my meds · every weekday at 8 AM", when: "" },
+      { text: "", when: "" },
+    ],
   });
 });
 

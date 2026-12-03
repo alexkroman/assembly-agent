@@ -8,7 +8,6 @@ import {
   runSessionEnd,
 } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes, installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
-import { assemblyAITts } from "@alexkroman1/aai/tts";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import agentDef from "./agent.ts";
 import { VERBATIM_WINDOW_MS } from "./context.ts";
@@ -49,14 +48,14 @@ function backends(routes: { profile?: unknown; files?: unknown; down?: boolean }
 afterEach(() => vi.restoreAllMocks());
 
 describe("the agent", () => {
-  test("is deployable as a pipeline: the SDK's default stt and llm, aai-jane", () => {
+  test("is deployable as a pipeline: the SDK's default stt, llm and voice", () => {
     const config = expectDeployable(deployedDef);
     expect(config.name).toBe("Home Speaker");
     expect(config.mode).toBe("pipeline");
     // A browser mic at the mouth: the SDK's default Voice Focus is the right one.
     expect(config.stt).toEqual(assemblyAIPipeline().stt);
     expect(config.llm).toEqual(assemblyAIPipeline().llm);
-    expect(config.tts).toEqual(assemblyAITts({ voice: "aai-jane" }));
+    expect(config.tts).toEqual(assemblyAIPipeline().tts);
     expect(config.s2s).toBeUndefined();
   });
 
@@ -206,7 +205,6 @@ describe("the agent", () => {
       "POST /say",
       "PUT /memory/file",
       "PUT /profile",
-      "PUT /timezone",
     ]);
   });
 

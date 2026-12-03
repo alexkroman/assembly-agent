@@ -12,6 +12,9 @@ kill_timeout = "30s"
 [env]
   HOST = "0.0.0.0"
   PORT = "8080"
+  # Twilio signatures are checked (TWILIO_AUTH_TOKEN) but a failure is only logged until a
+  # real call has shown them valid; then delete this line to enforce.
+  AAI_PHONE_SIGNATURE = "log"
 
 [http_service]
   internal_port = 8080
