@@ -46,7 +46,8 @@ const provider = {
   client_id: clientId,
   client_secret: clientSecret,
   issuer,
-  scopes: ["openid", "email", "profile"],
+  // auth.mjs SCOPES: `aai:api` for the per-user key exchange, `offline_access` to renew it.
+  scopes: ["openid", "email", "profile", "offline_access", "aai:api"],
   pkce_enabled: true,
   enabled: true,
 };

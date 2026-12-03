@@ -100,7 +100,7 @@ test("sign-in runs Supabase's PKCE flow: the server keeps the verifier and sends
   assert.equal(`${to.origin}${to.pathname}`, `${supabaseUrl}/auth/v1/authorize`);
   assert.equal(to.searchParams.get("provider"), "custom:assemblyai");
   assert.equal(to.searchParams.get("redirect_to"), "https://agent.example/auth/callback");
-  assert.equal(to.searchParams.get("scopes"), "openid email profile");
+  assert.equal(to.searchParams.get("scopes"), "openid email profile offline_access aai:api");
   const flow = start.headers.getSetCookie()[0];
   assert.match(flow, /^aa_session_flow=.+; Path=\/auth; .*HttpOnly/);
   assert.match(flow, /Secure/);

@@ -209,6 +209,8 @@ describe("POST /composio/webhook", () => {
       key: "u_me",
       dedupeKey: "evt_1",
       label: "an email from Sam",
+      // Whose AssemblyAI key the run spends: the watch's owner, as no one is signed in.
+      client: "u_me",
     });
   });
 

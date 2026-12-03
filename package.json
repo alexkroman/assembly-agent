@@ -10,7 +10,7 @@
     "build": "aai build",
     "start": "node --env-file-if-exists=.env server.mjs",
     "test": "aai test",
-    "test:server": "node --test server.nodetest.mjs server-routes.nodetest.mjs",
+    "test:server": "node --test server.nodetest.mjs server-routes.nodetest.mjs assemblyai-keys.nodetest.mjs",
     "eval": "aai eval",
     "sync-agent": "./sync-agent.sh",
     "typecheck": "tsc --noEmit",

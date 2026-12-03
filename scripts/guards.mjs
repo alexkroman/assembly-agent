@@ -36,6 +36,9 @@ const TENANCY_EXEMPT = {
   // A watch is found from Composio's signed webhook by trigger id, which IS the owner
   // lookup (watches.ts watchFor).
   app_watches: /\.eq\(\s*"trigger_id",/,
+  // A user's AssemblyAI key is kept by server.mjs (assemblyai-keys.mjs), at sign-in and
+  // for every session, outside any agent ctx, so it filters by client_id itself.
+  assemblyai_connections: /\.eq\(\s*"client_id",|onConflict:\s*"client_id"/,
 };
 /** The modules that build the query layer, where `.from(table)` takes a variable. */
 const QUERY_LAYER = new Set(["supabase.ts", "caller/supabase.ts"]);

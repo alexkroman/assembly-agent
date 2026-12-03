@@ -7,5 +7,6 @@
   "app_watches",
   "calls",
   "conversation_turns",
-  "notices"
+  "notices",
+  "assemblyai_connections"
 ]

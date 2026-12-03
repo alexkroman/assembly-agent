@@ -305,7 +305,9 @@ export const routes: Record<string, RouteHandler> = {
         // Compacted and capped: the rest of an event is HTML and headers.
         event: composioTriggerText(event.data, { maxChars: MAX_EVENT_CHARS }),
       },
-      { key: w.client_id, dedupeKey: event.id, label: w.instruction },
+      // `client`: a public route has no signed-in user, so the run is told whose it is —
+      // its steps spend THAT user's AssemblyAI key (server.mjs `credentials`).
+      { key: w.client_id, dedupeKey: event.id, label: w.instruction, client: w.client_id },
     );
     return { started: true };
   }),

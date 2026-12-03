@@ -8,6 +8,10 @@ small Node server that holds every API key.
 - **Sign in with AssemblyAI** (Supabase Auth, custom OIDC provider). Everyone gets their
   own agent: memory, profile, connected apps, reminders and history are keyed to their
   user, and the server, not the browser, decides who is asking.
+- **Each user's own AssemblyAI key** (`assemblyai-keys.mjs`): sign-in trades their
+  AssemblyAI tokens for an API key of their own, kept server-side and renewed before it
+  rotates; sign-out revokes it. Their voice sessions and every background run they start
+  are billed to it (the SDK's per-client `credentials`), never to a key of the server's.
 - **Memory in Markdown**: Markdown files per user in Supabase —
   `SOUL.md`, `IDENTITY.md`, `USER.md`, `MEMORY.md`, and `memory/YYYY-MM-DD.md` daily
   notes — loaded at every session start, written by the agent during and after each
@@ -41,11 +45,15 @@ before the AssemblyAI Connected App exists. It refuses to start unless bound to
 
 1. Get a **Connected App** on AssemblyAI's auth (issuer `https://auth.assemblyai.com`)
    with redirect URI `<SUPABASE_URL>/auth/v1/callback` and scopes
-   `openid email profile`. Put its id and secret in `ASSEMBLYAI_OAUTH_CLIENT_ID` and
-   `ASSEMBLYAI_OAUTH_CLIENT_SECRET`.
+   `openid email profile offline_access aai:api` (`aai:api` is what the API-key exchange
+   checks; `offline_access` gives the refresh token that renews the key). Put its id and
+   secret in `ASSEMBLYAI_OAUTH_CLIENT_ID` and `ASSEMBLYAI_OAUTH_CLIENT_SECRET`.
 2. `node scripts/setup-auth.mjs` registers it in Supabase as `custom:assemblyai`.
 3. In Supabase → Authentication → URL Configuration, allow
    `<PUBLIC_URL>/auth/callback` as a redirect URL.
+4. `supabase db push` creates `assemblyai_connections`, where each user's key and
+   refresh token are kept (service role only). Users who signed in before the scopes
+   changed are asked to sign in again: that is what makes their key.
 
 ## Deploy (Fly.io)
 

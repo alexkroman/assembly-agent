@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { tenantId } from "./auth.mjs";
-import { createGate } from "./server.mjs";
+import {
+  createGate,
+  createKeys,
+  KEY_UNAVAILABLE,
+  NOT_CONNECTED,
+  sessionCredentials,
+} from "./server.mjs";
 import { ALICE, client, cookiesOf, raw, SECRET, serve } from "./test-server.mjs";
 
 const BOB = "99999999-8888-7777-6666-555555555555";
@@ -235,4 +241,120 @@ test("dev login works only when enabled on loopback, signing in as u_dev", async
     "agent:/api/x?client=u_dev",
   );
   await s.close();
+});
+
+// ─── each user's own AssemblyAI key ────────────────────────────────────────────
+
+/** A fake key store recording what sign-in and sign-out asked of it. */
+function recordingKeys({ fails = false } = {}) {
+  const calls = [];
+  return {
+    calls,
+    async connect(tenant, tokens) {
+      calls.push(["connect", tenant, tokens.accessToken, tokens.refreshToken]);
+      if (fails) throw new Error("exchange refused");
+    },
+    async disconnect(tenant) {
+      calls.push(["disconnect", tenant]);
+      if (fails) throw new Error("revoke refused");
+    },
+    keyFor: async (tenant) => (tenant === tenantId(ALICE) ? "alice-key" : undefined),
+  };
+}
+
+/** The fake provider, also passing AssemblyAI's tokens through as Supabase does. */
+const tokenOauth = {
+  ...oauth,
+  async finish(code, ctx) {
+    const done = await oauth.finish(code, ctx);
+    return { ...done, profile: { ...done.profile, accessToken: "at-1", refreshToken: "rt-1" } };
+  },
+};
+
+async function signedInVia(gate, userId) {
+  const s = await serve(gate);
+  const c = client(s.base);
+  const start = await c.get("/auth/start");
+  const done = await c.get(`/auth/callback?code=${userId}`, { cookie: cookiesOf(start) });
+  return { s, c, done, cookie: cookiesOf(done) };
+}
+
+test("sign-in trades the user's AssemblyAI tokens for their key; sign-out revokes it", async () => {
+  const keys = recordingKeys();
+  const env = { SESSION_SECRET: SECRET, HOST: "127.0.0.1" };
+  const { s, c, cookie } = await signedInVia(createGate({ env, oauth: tokenOauth, keys }), ALICE);
+  try {
+    assert.deepEqual(keys.calls, [["connect", tenantId(ALICE), "at-1", "rt-1"]]);
+    const out = await c.get("/logout", { cookie, "sec-fetch-site": "same-origin" });
+    assert.match(out.headers.get("set-cookie"), /Max-Age=0/);
+    // onSignOut runs after the response: wait for it.
+    for (let i = 0; i < 50 && keys.calls.length < 2; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    assert.deepEqual(keys.calls[1], ["disconnect", tenantId(ALICE)]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("a key that cannot be made or revoked never blocks sign-in or out; no tokens, no exchange", async () => {
+  const env = { SESSION_SECRET: SECRET, HOST: "127.0.0.1" };
+  const failing = recordingKeys({ fails: true });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    const a = await signedInVia(createGate({ env, oauth: tokenOauth, keys: failing }), ALICE);
+    assert.equal(a.done.status, 302);
+    assert.equal(a.done.headers.get("location"), "/");
+    const out = await a.c.get("/logout", { cookie: a.cookie, "sec-fetch-site": "same-origin" });
+    assert.match(out.headers.get("set-cookie"), /Max-Age=0/);
+    for (let i = 0; i < 50 && failing.calls.length < 2; i++) {
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    assert.deepEqual(failing.calls[1], ["disconnect", tenantId(ALICE)]);
+    await a.s.close();
+  } finally {
+    console.warn = warn;
+  }
+  const tokenless = recordingKeys();
+  const b = await signedInVia(createGate({ env, oauth, keys: tokenless }), BOB);
+  assert.equal(b.done.status, 302);
+  assert.deepEqual(tokenless.calls, []);
+  await b.s.close();
+});
+
+test("a session runs on its user's own key, the dev sign-in on .env's; anyone else is refused", async () => {
+  const lookup = sessionCredentials(recordingKeys());
+  const alice = await lookup(tenantId(ALICE));
+  assert.deepEqual(alice, { keys: { ASSEMBLYAI_API_KEY: "alice-key" } });
+  // The same key is the same answer, so the SDK reuses the models built on it.
+  assert.equal(await lookup(tenantId(ALICE)), alice);
+  // No key: refused with the reason, never run on the operator's.
+  assert.deepEqual(await lookup(tenantId(BOB)), { refuse: NOT_CONNECTED });
+  assert.match(NOT_CONNECTED, /sign in again/i);
+  assert.equal(await lookup("u_dev"), undefined);
+});
+
+test("a key that cannot be read refuses the session for now, and says so", async () => {
+  const warned = [];
+  const down = { keyFor: async () => Promise.reject(new Error("db down")) };
+  const lookup = sessionCredentials(down, { warn: (...a) => warned.push(a) });
+  assert.deepEqual(await lookup(tenantId(ALICE)), { refuse: KEY_UNAVAILABLE });
+  assert.equal(warned.length, 1);
+});
+
+test("the key store needs the Connected App client and the Supabase secret key", () => {
+  const all = {
+    ASSEMBLYAI_OAUTH_CLIENT_ID: "cid",
+    ASSEMBLYAI_OAUTH_CLIENT_SECRET: "secret",
+    SUPABASE_URL: "http://supabase.test",
+    SUPABASE_SECRET_KEY: "sb_secret_test",
+  };
+  assert.equal(typeof createKeys(all)?.keyFor, "function");
+  // No Connected App: no per-user keys, everyone on `.env`'s.
+  assert.equal(createKeys({ ...all, ASSEMBLYAI_OAUTH_CLIENT_ID: "" }), undefined);
+  // A Connected App without the rest is a startup error naming what is missing.
+  for (const missing of Object.keys(all).slice(1)) {
+    assert.throws(() => createKeys({ ...all, [missing]: "" }), new RegExp(missing));
+  }
 });
