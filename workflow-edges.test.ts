@@ -4,14 +4,11 @@ import {
   stubClientTranscript,
   stubGatewayRoute,
 } from "@alexkroman1/aai/testing";
-import {
-  installStubClientInbox,
-  installStubFetchRoutes,
-  installStubSpeech,
-} from "@alexkroman1/aai/testing/vitest";
+import { installStubClientInbox } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { DEFAULT_CONTENT, dailyPath, MAX_DAILY_CHARS, MAX_ROUTINE_CHARS } from "./memory.ts";
 import { MAX_ROUTINES } from "./routines.ts";
+import { installNoticeWorld, noticesOf } from "./test-notices.ts";
 import { installFakeSupabase, profileRows, stubSupabaseEnv } from "./test-supabase.ts";
 import { appEventFlow, JUDGE_SYSTEM, judge } from "./workflows/app-event.ts";
 import { memorizeFlow } from "./workflows/memorize.ts";
@@ -21,7 +18,7 @@ import { researchWorkflow } from "./workflows/research.ts";
 // in the transcript, a profile that can't be read, a day's note that is full or a database
 // that fails, a rewrite or routine the guards refuse; every one leaves the user's files as
 // they were rather than half-written. Research: a report asked for by text with nobody
-// signed in, or no phone saved, is said, not lost. A watched event: the judge is asked with
+// signed in, or no phone saved, is told, not lost. A watched event: the judge is asked with
 // what they wanted and the event, and a verdict without words says nothing.
 
 const CLIENT = "u_sam";
@@ -232,22 +229,24 @@ describe("research delivered by text", () => {
     expect(inbox.calls).toEqual([]);
   });
 
-  test("with no phone saved, the speaker says why the report wasn't texted", async () => {
-    installStubSpeech({ pcmBytes: 3200 });
-    const inbox = installStubClientInbox();
+  test("with no phone saved, they're told why the report wasn't texted", async () => {
+    const { db, speech } = installNoticeWorld();
     vi.stubEnv("TEXTBELT_KEY", "tb-test");
-    const net = installStubFetchRoutes({ "GET supabase.test": { body: [] } });
+    const { net } = db;
     const ctx = createWorkflowContext({ runId: "wrun_8", results: stages });
     await researchWorkflow.run({ topic: "heat pumps", clientId: "kitchen", text: true }, ctx);
     expect(net.to("GET supabase.test")[0]?.searchParams.get("client_id")).toBe("eq.kitchen");
-    expect(inbox.calls.at(-1)?.notice).toMatchObject({
-      id: "wrun_8",
-      data: {
-        said:
+    expect(noticesOf(db)).toEqual([
+      expect.objectContaining({
+        client_id: "kitchen",
+        id: "wrun_8:announce#0",
+        event: "research",
+        text:
           "Your research on heat pumps is ready. Rebates make them affordable. " +
           "I couldn't text you the full report: you haven't saved a phone number yet.",
-      },
-    });
+      }),
+    ]);
+    expect(speech.calls).toEqual([]);
   });
 });
 

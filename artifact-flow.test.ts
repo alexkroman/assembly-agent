@@ -6,6 +6,7 @@ import {
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { MAX_ARTIFACTS } from "./artifacts.ts";
+import { noticesOf } from "./test-notices.ts";
 import { installFakeSupabase, stubSupabaseEnv } from "./test-supabase.ts";
 import {
   artifactFailure,
@@ -20,7 +21,7 @@ import { WRITER_SYSTEM, writerTask } from "./workflows/artifact-prompts.ts";
 // The writing run (workflows/artifact.ts) against fake Supabase and a stubbed writer: a
 // new file is saved under artifacts/ with a name of its own and announced; a change hands
 // the writer the file as it is and saves over it; a file deleted before its change ends
-// quietly; and a failure is said.
+// quietly; and a failure is queued too.
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -33,12 +34,9 @@ const file = (path: string, content: string, client = "u_sam") => ({
 const contentOf = (db: ReturnType<typeof installFakeSupabase>, path: string) =>
   db.tables.memory_files?.find((r) => r.client_id === "u_sam" && r.path === path)?.content;
 
-function said(inbox: ReturnType<typeof installStubClientInbox>) {
-  return inbox.calls.map((c) => ({
-    clientId: c.clientId,
-    event: c.notice.event,
-    text: (c.notice as { data?: { said?: string } }).data?.said,
-  }));
+/** The notices the run queued for the agent to tell (notices.ts). */
+function told(db: ReturnType<typeof installFakeSupabase>) {
+  return noticesOf(db).map((n) => ({ clientId: n.client_id, event: n.event, text: n.text }));
 }
 
 describe("the writing run", () => {
@@ -47,8 +45,8 @@ describe("the writing run", () => {
     const db = installFakeSupabase({
       memory_files: [file("artifacts/packing-list.md", "# Packing List\n")],
     });
-    installStubSpeech({ pcmBytes: 3200 });
-    const inbox = installStubClientInbox();
+    const speech = installStubSpeech();
+    installStubClientInbox();
     const desk = installStubStepDelegate({
       routes: { artifact_writer: "```md\n# Lisbon Packing\n\n- [ ] sunscreen\n```" },
     });
@@ -62,21 +60,22 @@ describe("the writing run", () => {
       "# Lisbon Packing\n\n- [ ] sunscreen\n",
     );
     expect(contentOf(db, "artifacts/packing-list.md")).toBe("# Packing List\n");
-    expect(said(inbox)).toEqual([
+    expect(told(db)).toEqual([
       {
         clientId: "u_sam",
         event: "artifact",
         text: "Your Packing List is saved. It's in your memory files, under artifacts.",
       },
     ]);
+    expect(noticesOf(db)[0]?.data).toEqual({ path: "artifacts/packing-list-2.md" });
+    expect(speech.calls).toEqual([]);
   });
 
   test("a change: the writer gets the file as it is, and it's saved over, as updated", async () => {
     stubSupabaseEnv();
     const before = "# Trip Plan\n\n- Day 1: Tokyo\n";
     const db = installFakeSupabase({ memory_files: [file("artifacts/trip-plan.md", before)] });
-    installStubSpeech({ pcmBytes: 3200 });
-    const inbox = installStubClientInbox();
+    installStubClientInbox();
     const desk = installStubStepDelegate({
       reply: "# Japan Trip\n\n- Day 1: Tokyo\n- Day 2: Osaka",
     });
@@ -90,7 +89,7 @@ describe("the writing run", () => {
     expect(contentOf(db, "artifacts/trip-plan.md")).toBe(
       "# Japan Trip\n\n- Day 1: Tokyo\n- Day 2: Osaka\n",
     );
-    expect(said(inbox)[0]?.text).toBe(
+    expect(told(db)[0]?.text).toBe(
       "Your Japan Trip is updated. It's in your memory files, under artifacts.",
     );
   });
@@ -98,7 +97,6 @@ describe("the writing run", () => {
   test("a change whose reply drops the title keeps the file's own", async () => {
     stubSupabaseEnv();
     const db = installFakeSupabase({ memory_files: [file("artifacts/notes.md", "plain\n")] });
-    installStubSpeech();
     installStubClientInbox();
     installStubStepDelegate({ reply: "plainer" });
     await artifactFlow(
@@ -108,10 +106,9 @@ describe("the writing run", () => {
     expect(contentOf(db, "artifacts/notes.md")).toBe("# artifacts/notes.md\n\nplainer\n");
   });
 
-  test("a file deleted before its change: nothing written, nothing said", async () => {
+  test("a file deleted before its change: nothing written, nothing told", async () => {
     stubSupabaseEnv();
-    installFakeSupabase({ memory_files: [] });
-    installStubSpeech();
+    const db = installFakeSupabase({ memory_files: [] });
     const inbox = installStubClientInbox();
     const desk = installStubStepDelegate({ reply: "# x" });
     expect(
@@ -122,6 +119,7 @@ describe("the writing run", () => {
     ).toEqual({ saved: false });
     expect(desk.calls).toEqual([]);
     expect(inbox.calls).toEqual([]);
+    expect(noticesOf(db)).toEqual([]);
   });
 
   test("a full shelf, a name with nothing usable, or an empty reply", async () => {
@@ -136,7 +134,6 @@ describe("the writing run", () => {
     ).rejects.toThrow("delete one first");
     // A name with no letters still gets a file, under "untitled", titled as asked.
     const db = installFakeSupabase({ memory_files: [] });
-    installStubSpeech();
     installStubClientInbox();
     installStubStepDelegate({ reply: "- one" });
     await artifactFlow({ clientId: "u_sam", name: "!!", request: "x" }, createWorkflowContext());
@@ -167,9 +164,10 @@ describe("the writing run", () => {
     ]);
   });
 
-  test("a run that failed for good is said, as a write or a change", async () => {
-    installStubSpeech();
-    const inbox = installStubClientInbox();
+  test("a run that failed for good is queued, as a write or a change", async () => {
+    stubSupabaseEnv();
+    const db = installFakeSupabase();
+    installStubClientInbox();
     await artifactFailure.run(new Error("The writer timed out."), {
       runId: "wrun_a",
       workflow: "artifact",
@@ -180,12 +178,13 @@ describe("the writing run", () => {
       workflow: "artifact",
       input: { clientId: "u_sam", path: "artifacts/p.md", request: "p" },
     });
-    expect(inbox.calls[0]?.notice).toMatchObject({
+    expect(noticesOf(db)[0]).toMatchObject({
+      client_id: "u_sam",
       id: "wrun_a:failed",
       event: "artifact",
       data: { failed: true },
     });
-    expect(said(inbox).map((s) => s.text?.split(".")[0])).toEqual([
+    expect(told(db).map((s) => String(s.text).split(".")[0])).toEqual([
       "Sorry, I couldn't write that for you",
       "Sorry, I couldn't change that for you",
     ]);

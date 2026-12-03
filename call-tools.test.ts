@@ -8,6 +8,7 @@ import {
 import { describe, expect, test } from "vitest";
 import type { CallRow } from "./calls.ts";
 import { call } from "./shared.ts";
+import { noticesOf } from "./test-notices.ts";
 import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
 import callStatus from "./tools/call_status.ts";
 import placeCall from "./tools/place_call.ts";
@@ -253,8 +254,8 @@ describe("while the call goes", () => {
   });
 
   test("the other side's quotes are neutralised and blank questions skipped", async () => {
-    installStubSpeech({ pcmBytes: 3200 });
-    const inbox = installStubClientInbox();
+    const speech = installStubSpeech();
+    installStubClientInbox();
     const db = installFakeSupabase({ calls: [row({})] });
     await tellLive(
       { env },
@@ -265,26 +266,38 @@ describe("while the call goes", () => {
       "in-progress",
       "u_me",
     );
-    const said = inbox.calls.map((c) => (c.notice as { data?: { said?: string } }).data?.said);
-    expect(said).toEqual([
-      "Luigi's is asking: \"Is 'patio' 'ok'?\" Tell me your answer and I'll pass it on.",
+    expect(noticesOf(db)).toEqual([
+      expect.objectContaining({
+        client_id: "u_me",
+        id: "call_1:q2",
+        event: "call",
+        text: "Luigi's is asking: \"Is 'patio' 'ok'?\" Tell me your answer and I'll pass it on.",
+      }),
     ]);
+    expect(speech.calls).toEqual([]);
     expect(db.tables.calls?.[0]).toMatchObject({ questions_told: 3 });
   });
 
-  test("still ringing: nothing is said about picking up", async () => {
-    installStubSpeech({ pcmBytes: 3200 });
+  test("still ringing: nothing is queued about picking up", async () => {
     const inbox = installStubClientInbox();
-    installFakeSupabase({ calls: [row({})] });
+    const db = installFakeSupabase({ calls: [row({})] });
     await tellLive({ env }, row({}), "ringing", "u_me");
     expect(inbox.calls).toEqual([]);
+    expect(noticesOf(db)).toEqual([]);
   });
 
-  test("picked up but the page can't hear it now: not marked told, so it's said next check", async () => {
-    installStubSpeech({ pcmBytes: 3200 });
+  test("picked up while their page is offline: queued and marked told all the same", async () => {
     installStubClientInbox({ answer: "offline" });
     const db = installFakeSupabase({ calls: [row({})] });
     await tellLive({ env }, row({ status: "in_progress" }), "ringing", "u_me");
-    expect(db.tables.calls?.[0]).not.toHaveProperty("answered_told");
+    // The row is the delivery: the page finds it when it's back, while the call lasts.
+    expect(noticesOf(db)).toEqual([
+      expect.objectContaining({
+        id: "call_1:answered",
+        text: "Luigi's picked up.",
+        expires_at: expect.any(String),
+      }),
+    ]);
+    expect(db.tables.calls?.[0]).toMatchObject({ answered_told: true });
   });
 });

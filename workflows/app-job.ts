@@ -4,7 +4,6 @@ import { TEXTBELT_MAX_MESSAGE_CHARS } from "@alexkroman1/aai/channels";
 import { stepMcp } from "@alexkroman1/aai/experimental";
 import {
   requireStepEnv,
-  sayFailureOnClient,
   stepDelegate,
   stepEnvContext,
   stepGenerate,
@@ -15,6 +14,7 @@ import { HttpError, isRecord } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { apps, CONNECT_HINT, composioMcp } from "../apps.ts";
 import { type EmailResult, emailHousehold } from "../email.ts";
+import { tell, tellFailure } from "../notices.ts";
 import { owned, readProfile } from "../profile.ts";
 import { findTriggers, unwatch, WatchLimit, watch, watches } from "../watches.ts";
 import { answered } from "./answered.ts";
@@ -160,8 +160,8 @@ export async function appJobFlow(input: AppJobInput, ctx: WorkflowContext) {
       { maxAttempts: 1 },
     );
   }
-  // Speak and push in ONE step, as reminders do: the run id makes a redelivery a repeat.
-  await ctx.sayOnClient("announce", input.clientId, {
+  // Queued for the live agent to say, as reminders are (notices.ts).
+  await tell(ctx, "announce", input.clientId, {
     event: "app",
     text: spokenAnswer(input, said, texted) + emailedLine(emailed),
   });
@@ -172,7 +172,7 @@ export async function appJobFlow(input: AppJobInput, ctx: WorkflowContext) {
  * A run that failed for good says so on the speaker (shared.ts `onFailure`): id
  * `${runId}:failed`, data.failed, DEFAULT_CLIENT_DELIVERY_ATTEMPTS, all the SDK's.
  */
-export const appJobFailure = sayFailureOnClient<AppJobInput>({
+export const appJobFailure = tellFailure<AppJobInput>({
   clientId: (input) => input.clientId,
   event: "app",
   text: (_err, _input, why) => `Sorry, I couldn't finish that: ${why}`,

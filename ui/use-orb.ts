@@ -1,5 +1,5 @@
 import { routeFetch, useEvent, useInbox, useSession, useSessionId } from "@alexkroman1/aai-ui";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { here } from "./location.ts";
 import { isTyping } from "./sheet.ts";
 import { playStart, playStop } from "./sounds.ts";
@@ -20,28 +20,34 @@ export function useOrb() {
   const session = useSession();
   const live = session.running;
 
-  // Reminders and finished jobs (calendar answers, research) arrive on the inbox. Off:
-  // played aloud. LIVE: handed to the live agent (POST /api/say), which says it in the
-  // conversation and remembers it. Held back only while the agent is mid-reply.
+  // Reminders and finished jobs (calendar answers, research, a call's outcome) are
+  // queued for the live agent to tell, in its own words (agent notices.ts). Nothing plays
+  // while the orb is off: what was queued meanwhile is told once it's next turned on. While
+  // it's live, a notice arriving on the inbox is the cue to tell it now (POST
+  // /api/announce); the agent queues it behind any reply in flight, so two never overlap.
   const sessionId = useSessionId();
-  const inbox = useInbox({
-    busy: () =>
-      session.running &&
-      (session.state === "speaking" ||
-        session.state === "thinking" ||
-        session.state === "connecting"),
-    play: !session.running,
-    onNotice: (notice) => {
-      const said = notice.data?.said;
-      if (!(session.running && sessionId) || typeof said !== "string" || !said.trim()) return;
-      void routeFetch<{ said: boolean }>("POST", "/say", { sessionId, text: said })
-        .then((r) => {
-          if (!r.said) console.warn("notice not said in the live session", notice.id);
-        })
-        .catch((err: unknown) => console.warn("notice not said in the live session", err));
+  const announce = useCallback((id: string) => {
+    void routeFetch<{ told: number }>("POST", "/announce", { sessionId: id }).catch(
+      (err: unknown) => console.warn("notices not handed to the live session", err),
+    );
+  }, []);
+  useInbox({
+    busy: () => false,
+    play: false,
+    onNotice: () => {
+      if (session.running && sessionId) announce(sessionId);
     },
   });
-  const { stopPlayback } = inbox;
+  // Once per connect, as soon as the session is up: what was queued while it was off.
+  const up = live && session.state !== "connecting" && session.state !== "disconnected";
+  const told = useRef(false);
+  useEffect(() => {
+    if (!live) told.current = false;
+    else if (up && sessionId && !told.current) {
+      told.current = true;
+      announce(sessionId);
+    }
+  }, [live, up, sessionId, announce]);
 
   const toggle = useCallback(async () => {
     if (session.running) {
@@ -49,18 +55,16 @@ export function useOrb() {
       session.disconnect();
       return;
     }
-    stopPlayback();
     playStart();
     // First time: the browser asks to share location, and this connect waits for the
     // answer so it already carries it (ui/location.ts). Later: no wait.
     await here.request();
     if (session.started) session.toggle();
     else session.start();
-  }, [session, stopPlayback]);
+  }, [session]);
 
   // The agent's `stop` tool ("stop", "never mind"): cut it off and go quiet.
   useEvent("stop", () => {
-    stopPlayback();
     session.cancel();
     if (session.running) playStop();
     session.disconnect();

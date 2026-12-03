@@ -1,12 +1,13 @@
 import { createWorkflowContext, type FetchRouteRequest } from "@alexkroman1/aai/testing";
 import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { noticesOf } from "./test-notices.ts";
 import { installFakeSupabase, stubSupabaseEnv } from "./test-supabase.ts";
 import { callFlow, callReport, placeCall } from "./workflows/call.ts";
 
 // The whole call run (workflows/call.ts callFlow) over a fake Supabase and a fake Twilio:
-// a call is dialled only for a row still approved, at most once, its progress is said
-// while it goes, and how it ended is said on the speaker that asked, whatever happened.
+// a call is dialled only for a row still approved, at most once, its progress is queued
+// while it goes, and how it ended is queued for the agent of whoever asked, whatever happened.
 
 type Row = Record<string, unknown>;
 type Twilio = "accept" | { status: number; code?: number; message?: string };
@@ -69,20 +70,22 @@ function world(opts: {
     },
     [twilio],
   );
+  queued = () => noticesOf(db);
   return { db, dials, row: () => db.tables.calls?.[0], reads: () => reads };
 }
 
-/** Run the flow with steps executed and the speaker stubbed; returns what was said. */
+/** The notices the latest world() has queued. */
+let queued: () => Row[] = () => [];
+
+/** Run the flow with steps executed; returns what was queued for their agent to say. */
 async function run() {
-  installStubSpeech({ pcmBytes: 3200 });
+  const speech = installStubSpeech();
   const inbox = installStubClientInbox();
   const ctx = createWorkflowContext({ runId: "wrun_c" });
   const out = await callFlow({ callId: "call_1", clientId: "u_me" }, ctx);
-  const said = inbox.calls.map((c) => ({
-    clientId: c.clientId,
-    text: (c.notice as { data?: { said?: string } }).data?.said,
-  }));
-  return { out, said, ctx };
+  const notices = queued();
+  const said = notices.map((n) => ({ clientId: n.client_id, text: n.text }));
+  return { out, said, notices, ctx, spoken: speech.calls, woken: inbox.calls };
 }
 
 describe("another user's call", () => {
@@ -107,7 +110,7 @@ describe("another user's call", () => {
 });
 
 describe("a call that goes through", () => {
-  test("dials once, tells them as it goes, and reports the outcome to this speaker", async () => {
+  test("dials once, tells them as it goes, and queues the outcome for this user", async () => {
     const w = world({
       statuses: ["ringing", "in-progress", "in-progress"],
       onStatus: (read, row) => {
@@ -116,7 +119,7 @@ describe("a call that goes through", () => {
         if (read === 3) Object.assign(row, { status: "ended", outcome: "Booked for 7:15." });
       },
     });
-    const { out, said, ctx } = await run();
+    const { out, said, notices, ctx, spoken, woken } = await run();
     expect(w.dials).toHaveLength(1);
     // The calling agent finds the row by the id passed on the call.
     expect(w.dials[0]?.body).toContain("call_1");
@@ -124,13 +127,26 @@ describe("a call that goes through", () => {
       { clientId: "u_me", text: "Luigi's picked up." },
       { clientId: "u_me", text: "I called Luigi's. Booked for 7:15." },
     ]);
-    expect(out).toEqual({ said: expect.anything(), twilio: "in-progress" });
+    // Progress is only worth saying while the call can last; the outcome never expires.
+    expect(notices).toEqual([
+      expect.objectContaining({
+        id: "call_1:answered",
+        event: "call",
+        expires_at: expect.any(String),
+      }),
+      expect.objectContaining({ id: "wrun_c:announce#0", event: "call", data: {} }),
+    ]);
+    expect(notices[1]).not.toHaveProperty("expires_at");
+    // Queued only: nothing is synthesized here, and each notice wakes the page once.
+    expect(spoken).toEqual([]);
+    expect(woken.map((c) => c.notice.id)).toEqual(["call_1:answered", "wrun_c:announce#0"]);
+    expect(out).toEqual({ said: "I called Luigi's. Booked for 7:15.", twilio: "in-progress" });
     expect(ctx.steps.filter((s) => s.name === "check")).toHaveLength(3);
     expect(ctx.steps.find((s) => s.name === "dial")?.maxAttempts).toBe(3);
     expect(w.row()).toMatchObject({ status: "ended", twilio_sid: "CA1", answered_told: true });
   });
 
-  test("over on Twilio's side with the row still open: the row is closed, and said plainly", async () => {
+  test("over on Twilio's side with the row still open: the row is closed, and told plainly", async () => {
     const w = world({ statuses: ["completed"] });
     const { said } = await run();
     expect(w.row()).toMatchObject({ status: "ended", ended_at: expect.any(String) });
@@ -140,7 +156,7 @@ describe("a call that goes through", () => {
     );
   });
 
-  test("never answered: the row is failed with why, and they hear it", async () => {
+  test("never answered: the row is failed with why, and they're told", async () => {
     const w = world({ statuses: ["no-answer"] });
     const { said } = await run();
     expect(w.row()).toMatchObject({ status: "failed", error: "the call was no-answer" });
@@ -207,7 +223,7 @@ describe("a call that is not placed", () => {
     expect(said.at(-1)?.text).toBe("I couldn't call them: the call was no longer approved.");
   });
 
-  test("no number to call from: the row is failed and the setup gap is said", async () => {
+  test("no number to call from: the row is failed and they're told the setup gap", async () => {
     vi.stubEnv("TWILIO_FROM_NUMBER", "  ");
     const w = world({});
     const { said } = await run();
@@ -216,7 +232,7 @@ describe("a call that is not placed", () => {
     expect(said.at(-1)?.text).toContain("calling isn't set up yet");
   });
 
-  test("no calling agent running: the row is failed and said so", async () => {
+  test("no calling agent running: the row is failed and they're told so", async () => {
     const w = world({ noCaller: true });
     const { said } = await run();
     expect(w.dials).toHaveLength(0);

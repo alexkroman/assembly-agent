@@ -6,14 +6,15 @@ import { reminderRun } from "../reminder-runs.ts";
 import { MAX_REMINDER_MS, remind, reminderDueAt } from "../shared.ts";
 import { WEEKDAYS } from "../workflows/remind.ts";
 
-// "Remind me to call the plumber at five." Held by the AGENT, not the speaker, so it outlives
-// the session and a reboot: a durable run sleeps until it is due, speaks the reminder, and pushes the audio to
-// the speaker's inbox socket (workflows/remind.ts). The speaker is found by the ?client= id
-// it opened this session with, which is also the id its inbox socket is held under.
+// "Remind me to call the plumber at five." Held by the AGENT, not the page, so it outlives
+// the session and a reboot: a durable run sleeps until it is due, then queues the reminder
+// for the live agent to say (workflows/remind.ts, notices.ts), at once if their orb is on
+// and the next time they turn it on if not. They are found by the ?client= id this session
+// opened with.
 
 export default tool({
   description:
-    "Set a reminder said out loud later, e.g. 'remind me to call the plumber at five' or " +
+    "Set a reminder you say to them later (at once if they're talking to you then, else the next time they turn you on), e.g. 'remind me to call the plumber at five' or " +
     "'in twenty minutes, remind me to flip the laundry', or a repeating one, 'every weekday " +
     "at 8 remind me to take my meds' (at plus repeat). Give exactly one of in_seconds or at. Also for a plain countdown ('set a timer for ten minutes'): " +
     "then the text is what it was for, or 'your timer'.",

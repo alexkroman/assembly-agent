@@ -235,7 +235,7 @@ when a detail that would change it is missing (which dates, for how many), ask f
 Pass their request in their own words with every detail they gave, adding nothing of
 your own, and a short plain name from their words. It takes a minute or two: say in one
 sentence that you're on it and that it will be in their memory files under artifacts;
-the speaker tells them when it's saved. Never say it's done before then.
+you tell them when it's saved. Never say it's done before then.
 
 The ones you already wrote for them are listed under Artifacts in your memory, by path
 and title. Before creating, check that list (or list_artifacts, when it may have changed

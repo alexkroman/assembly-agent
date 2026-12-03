@@ -3,6 +3,7 @@ import { speaker } from "@alexkroman1/aai";
 import { nextOccurrence } from "@alexkroman1/aai/experimental";
 import { stepDelegate } from "@alexkroman1/aai/step";
 import { z } from "zod";
+import { tell } from "../notices.ts";
 import { preferencesOf } from "./app-event.ts";
 
 // "Tell me if it's going to rain tomorrow", "let me know if it drops below freezing this
@@ -53,10 +54,9 @@ export async function alertFlow(input: AlertInput, ctx: WorkflowContext) {
     // One name per kind of step: the journal tells repeats apart by occurrence.
     await ctx.sleep("wait", new Date(at));
     const verdict = await ctx.step("check", () => check(input, at), { maxAttempts: 3 });
-    // sayOnClient takes any web address out of what it says (the SDK's speakable).
     const say = verdict.say.trim();
     if (verdict.met && say) {
-      await ctx.sayOnClient("tell", input.clientId, {
+      await tell(ctx, "tell", input.clientId, {
         event: "alert",
         text: say,
         data: { condition: input.condition },

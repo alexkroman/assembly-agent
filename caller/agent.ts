@@ -7,6 +7,7 @@ import {
   forgetSession,
   markAnswered,
   newOwnerUpdates,
+  ownerUpdate,
   taskInstructions,
   unreportedOutcome,
 } from "./call.ts";
@@ -55,13 +56,12 @@ export default agent({
       newOwnerUpdates(ctx, ctx.sessionId)
         .then(async ({ owner, updates, release }) => {
           if (updates.length === 0) return;
-          // Said NOW, cutting the reply in flight (written before the update existed), and
-          // not interruptible. A queued line is dropped by the callee's next turn; one that
-          // still doesn't play gives its claim back, so the next turn relays it again.
-          const line = updates.map((u) => `Quick update from ${owner}: ${u}`).join(" ");
-          const how = await ctx.speech.say(line, { interrupt: true, interruptible: false }).done;
-          if (how !== "played") {
-            console.warn(`caller: owner update ${how}; will retry next turn`);
+          // Worded by the agent, like everything it says: the reply in flight (written
+          // before the update existed) is cut, and the update is its next turn. One the
+          // session can't take gives its claim back, so the next turn relays it again.
+          ctx.speech.interrupt();
+          if (!ctx.speech.announce(ownerUpdate(owner, updates))) {
+            console.warn("caller: owner update not taken; will retry next turn");
             await release();
           } else markAnswered(ctx.sessionId);
         })

@@ -8,7 +8,7 @@ import { forUser, type Owned, run } from "./supabase.ts";
 // and read_memory_file reads one back.
 //
 // create_artifact and edit_artifact start a run (workflows/artifact.ts) that writes the
-// file with web search when it needs facts, and says on the speaker when it's saved; a
+// file with web search when it needs facts, and queues a notice (notices.ts) when it's saved; a
 // new file appears only then.
 
 export const ARTIFACTS_DIR = "artifacts/";

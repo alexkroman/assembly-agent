@@ -45,6 +45,8 @@ beforeEach(() => {
       if (path === "/api/watches") return { body: { watches: [] } };
       if (path === "/api/memory") return { body: { files: [], purposes: {} } };
       if (path === "/api/memory/file") return { body: { path: "MEMORY.md", content: "Likes tea" } };
+      // A live orb hands over what was queued meanwhile: nothing, here.
+      if (path === "/api/announce") return { body: { told: 0 } };
     },
   ]);
 });

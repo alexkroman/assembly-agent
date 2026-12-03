@@ -75,10 +75,6 @@ describe("the agent", () => {
     ]);
   });
 
-  test("notices are spoken at the board's own rate, so the firmware needs no resampler", () => {
-    expect(agentDef.clientInbox?.sampleRate).toBe(16_000);
-  });
-
   test("the custom tools are exactly tools/, and none shadows a declared builtin", () => {
     const tools = Object.keys(deployedDef.tools ?? {}).sort();
     expect(tools).toEqual([
@@ -200,9 +196,9 @@ describe("the agent", () => {
       "GET /sessions",
       "GET /tasks",
       "GET /watches",
+      "POST /announce",
       "POST /apps/:app/connect",
       "POST /composio/webhook",
-      "POST /say",
       "PUT /memory/file",
       "PUT /profile",
     ]);

@@ -4,8 +4,8 @@ import {
   type DeepResearchSource,
   deepResearchWorkflow,
 } from "@alexkroman1/aai/experimental";
-import { sayFailureOnClient } from "@alexkroman1/aai/step";
 import { z } from "zod";
+import { tell, tellFailure } from "../notices.ts";
 import { BRIEF_SYSTEM, reportSystem, SPOKEN_SUMMARY_SYSTEM } from "./research-prompts.ts";
 import { TEXT_STEP, type Texted, textOwner } from "./text.ts";
 
@@ -15,13 +15,13 @@ const NOT_SIGNED_IN = { sent: false as const, why: "nobody is signed in to text.
 // gaps, second wave, report), with a speaker's prompts and delivery. Minutes of work, so
 // it can't happen in the conversation: the session hangs up FOLLOWUP_MS after the reply
 // and a tool call has 30 s. deep_research starts this run and answers at once; the run
-// says a summary on the speaker when it lands, and texts the report only when they asked
-// for it. A failure is said on the speaker too, then still fails the run, so the page's
+// queues a summary for the live agent to tell when it lands (notices.ts), and texts the
+// report only when they asked for it. A failure is queued too, then still fails the run, so the page's
 // Running panel shows it with its reason.
 //
 //   writeBrief … writeReport   the SDK's steps, under the SDK's names
-//   text, announce             delivery: the phone if asked, then ctx.sayOnClient
-//   onFailure                  sayFailureOnClient, run by the ENGINE once the run has failed
+//   text, announce             delivery: the phone if asked, then tell (notices.ts)
+//   onFailure                  tellFailure, run by the ENGINE once the run has failed
 //
 // The failure announcement was a body `catch` with its own `announceFailure` step; as an
 // engine hook it no longer fires for a throw that is not the run failing (a cancel, a
@@ -46,7 +46,7 @@ export const ResearchInputSchema = z.object({
 export type ResearchInput = z.infer<typeof ResearchInputSchema>;
 
 export const researchWorkflow = deepResearchWorkflow({
-  description: "Research a topic in depth, say it on the speaker, and text it if asked",
+  description: "Research a topic in depth, tell them the gist, and text it if asked",
   input: ResearchInputSchema,
   // brave_search rather than the keyless web_search: this agent has the key, and the
   // answers it finds are what the speaker says. The budget is the SDK's default.
@@ -66,7 +66,7 @@ export const researchWorkflow = deepResearchWorkflow({
         )
       : { sent: false };
     if (input.clientId) {
-      await ctx.sayOnClient("announce", input.clientId, {
+      await tell(ctx, "announce", input.clientId, {
         event: "research",
         text: readyText(input.topic, result.summary, texted),
         data: { topic: input.topic },
@@ -81,11 +81,10 @@ export const researchWorkflow = deepResearchWorkflow({
     };
   },
   // A job that was promised minutes ago must not just go quiet.
-  onFailure: sayFailureOnClient<ResearchInput>({
+  onFailure: tellFailure<ResearchInput>({
     clientId: (input) => input.clientId,
     event: "research",
     text: (_err, input, why) => `Sorry, the research on ${input.topic} didn't finish. ${why}`,
-    data: (input) => ({ topic: input.topic }),
   }),
 });
 

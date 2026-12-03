@@ -1,6 +1,5 @@
 import { mcpToolName, type ToolDef, tool } from "@alexkroman1/aai";
 import { COMPOSIO_MCP_TOOLS, stubStepMcp } from "@alexkroman1/aai/experimental";
-import { DEFAULT_CLIENT_DELIVERY_ATTEMPTS } from "@alexkroman1/aai/step";
 import {
   createToolContext,
   createWorkflowContext,
@@ -8,15 +7,14 @@ import {
   runTool,
 } from "@alexkroman1/aai/testing";
 import {
-  installStubClientInbox,
   installStubReporter,
-  installStubSpeech,
   installStubStepDelegate,
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { appJob } from "./shared.ts";
+import { installNoticeWorld } from "./test-notices.ts";
 import appTask from "./tools/app_task.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
 import {
@@ -63,7 +61,7 @@ describe("app_task", () => {
     const ctx = createToolContext({ clientId: "kitchen", workflows });
     const result = await runTool(appTask, { task: "summarize #general", text: true }, ctx);
     expect(result).toMatchObject({ started: true });
-    expect(JSON.stringify(result)).toContain("and texts it");
+    expect(JSON.stringify(result)).toContain("and it's texted");
     expect(workflows.start).toHaveBeenCalledWith(
       appJob,
       expect.objectContaining({ task: "summarize #general", text: true }),
@@ -226,9 +224,8 @@ describe("the appEvent workflow", () => {
     expect(ctx.steps.map((s) => s.name)).toEqual(["judge"]);
   });
 
-  test("a wanted event is told on the speaker under the run id", async () => {
-    installStubSpeech({ pcmBytes: 3200 });
-    const inbox = installStubClientInbox();
+  test("a wanted event is queued for the agent under the run's step id", async () => {
+    const { speech, notices } = installNoticeWorld();
     const ctx = createWorkflowContext({
       runId: "wrun_9",
       results: { judge: { tell: true, say: "Sam just emailed about dinner." } },
@@ -237,17 +234,17 @@ describe("the appEvent workflow", () => {
       told: true,
       said: "Sam just emailed about dinner.",
     });
-    expect(ctx.steps).toEqual([
-      { name: "judge" },
-      { name: "tell", maxAttempts: DEFAULT_CLIENT_DELIVERY_ATTEMPTS },
+    expect(ctx.steps.map((s) => s.name)).toEqual(["judge", "tell"]);
+    expect(notices()).toMatchObject([
+      {
+        client_id: "kitchen",
+        id: "wrun_9:tell#0",
+        event: "app",
+        text: "Sam just emailed about dinner.",
+        data: { app: "gmail" },
+      },
     ]);
-    const [{ clientId, notice }] = inbox.calls as [(typeof inbox.calls)[number]];
-    expect(clientId).toBe("kitchen");
-    expect(notice).toMatchObject({
-      id: "wrun_9",
-      event: "app",
-      data: { app: "gmail", said: "Sam just emailed about dinner." },
-    });
+    expect(speech.calls).toEqual([]);
   });
 });
 
@@ -268,39 +265,35 @@ describe("the appJob announcement", () => {
     );
   });
 
-  test("the run says the answer in one retried step under the run id", async () => {
-    installStubSpeech();
-    const inbox = installStubClientInbox();
+  test("the run queues the answer in one step under the run's step id", async () => {
+    const { notices } = installNoticeWorld();
     const ctx = createWorkflowContext({
       runId: "wrun_2",
       results: { work: "answer", writeSpoken: "Three new messages." },
     });
     await appJobFlow({ task: "t", clientId: "kitchen" }, ctx);
-    expect(ctx.steps.at(-1)).toEqual({
-      name: "announce",
-      maxAttempts: DEFAULT_CLIENT_DELIVERY_ATTEMPTS,
-    });
-    expect(inbox.calls.at(-1)?.notice).toMatchObject({
-      id: "wrun_2",
-      event: "app",
-      data: { said: "Three new messages." },
-    });
+    expect(ctx.steps.at(-1)?.name).toBe("announce");
+    expect(notices()).toMatchObject([
+      { client_id: "kitchen", id: "wrun_2:announce#0", event: "app", text: "Three new messages." },
+    ]);
   });
 
-  test("a run that failed for good says why under its own id", async () => {
-    installStubSpeech();
-    const inbox = installStubClientInbox();
-    expect(appJobFailure.maxAttempts).toBe(DEFAULT_CLIENT_DELIVERY_ATTEMPTS);
+  test("a run that failed for good queues why under its own id", async () => {
+    const { notices } = installNoticeWorld();
+    expect(appJobFailure.maxAttempts).toBeLessThan(10);
     await appJobFailure.run(new Error("Gmail is not connected."), {
       runId: "wrun_3",
       workflow: "appJob",
       input: { task: "t", clientId: "kitchen" },
     });
-    expect(inbox.calls.at(-1)?.notice).toMatchObject({
-      id: "wrun_3:failed",
-      event: "app",
-      data: { failed: true, said: "Sorry, I couldn't finish that: Gmail is not connected." },
-    });
+    expect(notices()).toMatchObject([
+      {
+        id: "wrun_3:failed",
+        event: "app",
+        text: "Sorry, I couldn't finish that: Gmail is not connected.",
+        data: { failed: true },
+      },
+    ]);
   });
 });
 
@@ -311,8 +304,6 @@ describe("the appJob steps", () => {
         runSteps: false,
         results: { work: "Done.", writeSpoken: "Done." },
       });
-      installStubSpeech({ pcmBytes: 3200 });
-      installStubClientInbox();
       await appJobFlow({ task: "t", clientId: "kitchen", confirmed }, ctx);
       return ctx.steps.find((s) => s.name === "work");
     };
@@ -320,9 +311,7 @@ describe("the appJob steps", () => {
     expect(await run(true)).toEqual({ name: "work", maxAttempts: 1 });
   });
 
-  test("'email me' is sent by the job itself, once, and said", async () => {
-    installStubSpeech({ pcmBytes: 3200 });
-    installStubClientInbox();
+  test("'email me' is sent by the job itself, once, and told", async () => {
     const ctx = createWorkflowContext({
       runSteps: false,
       results: {

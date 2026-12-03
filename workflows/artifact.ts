@@ -1,5 +1,5 @@
 import { speaker, type WorkflowContext } from "@alexkroman1/aai";
-import { sayFailureOnClient, stepDelegate, stepEnvContext } from "@alexkroman1/aai/step";
+import { stepDelegate, stepEnvContext } from "@alexkroman1/aai/step";
 import {
   ARTIFACTS_DIR,
   artifactSlug,
@@ -10,6 +10,7 @@ import {
   titleOf,
 } from "../artifacts.ts";
 import { readFile, writeFile } from "../memory.ts";
+import { tell, tellFailure } from "../notices.ts";
 import { owned } from "../profile.ts";
 import { answered } from "./answered.ts";
 import { WRITER_SYSTEM, writerTask } from "./artifact-prompts.ts";
@@ -17,11 +18,11 @@ import { WRITER_SYSTEM, writerTask } from "./artifact-prompts.ts";
 // Writing an artifact (artifacts.ts): create_artifact or edit_artifact started this run,
 // because a file with a search or two behind it takes far longer than a turn. One model
 // with web search writes the Markdown; it is saved as artifacts/<name>.md among their
-// memory files; the speaker says so. A failure is said on the speaker too.
+// memory files; a notice says so (notices.ts). A failure is queued too.
 //
 //   write      1 step   for an edit, read the file; the writer writes it
 //   save       1 step   save it (a new file under a free name)
-//   announce   1 step   ctx.sayOnClient: "Your packing list is saved…"
+//   announce   1 step   tell: "Your packing list is saved…", queued for the agent
 //
 // Writing and saving are separate steps, so a save that fails retries only the save:
 // the finished file isn't thrown away, and the error said is the save's own. A save
@@ -65,7 +66,7 @@ export async function artifactFlow(input: ArtifactInput, ctx: WorkflowContext) {
   const path = await ctx.step("save", () => save(input, draft.file), {
     maxAttempts: SAVE_ATTEMPTS,
   });
-  await ctx.sayOnClient("announce", input.clientId, {
+  await tell(ctx, "announce", input.clientId, {
     event: "artifact",
     text: `Your ${draft.name} is ${input.path ? "updated" : "saved"}. It's in your memory files, under artifacts.`,
     data: { path },
@@ -121,8 +122,8 @@ export async function save(input: ArtifactInput, file: string): Promise<string> 
   return path;
 }
 
-/** Said on the speaker when the run fails for good, or a promised file is silence. */
-export const artifactFailure = sayFailureOnClient<ArtifactInput>({
+/** Told when the run fails for good, or a promised file is silence. */
+export const artifactFailure = tellFailure<ArtifactInput>({
   clientId: (input) => input.clientId,
   event: "artifact",
   text: (_err, input, why) =>

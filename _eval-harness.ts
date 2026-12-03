@@ -2,10 +2,10 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { COMPOSIO_BASE_URL } from "@alexkroman1/aai/experimental";
-import { type StubClientInbox, stubClientInbox, stubSpeech } from "@alexkroman1/aai/testing";
+import { type StubClientInbox, stubClientInbox } from "@alexkroman1/aai/testing";
 import type { EvalSession, EvalWorkflows } from "@alexkroman1/aai-runtime/eval";
 import { evalNetwork } from "@alexkroman1/aai-runtime/testing/vitest";
-import { afterAll, afterEach, beforeAll, onTestFinished } from "vitest";
+import { afterAll, afterEach, beforeAll } from "vitest";
 import { apps } from "./apps.ts";
 import { dailyPath } from "./memory.ts";
 import PER_USER_TABLES from "./supabase/per-user-tables.json" with { type: "json" };
@@ -242,10 +242,10 @@ export function todayNote(at = new Date()): string {
 }
 
 /**
- * What a run says on the user's client (`ctx.sayOnClient`: a reminder, a research
- * summary, an app answer) goes through a synthesizer and the client's inbox, both served
- * only by a real host. Published for the suite: an inbox that records every notice, so a
- * case can read what was said and to whom. Call at the top level of the suite file.
+ * What the runs of a case queued for the agent to tell the eval user (notices.ts): a
+ * reminder, a research summary, an app answer. A run never speaks; it writes a notice row
+ * and wakes the page, so the page's inbox is stubbed (nothing to wake) and the rows are
+ * read back from Supabase. Call at the top level of the suite file.
  */
 export function recordClientNotices() {
   let inbox: StubClientInbox;
@@ -253,21 +253,13 @@ export function recordClientNotices() {
     inbox = stubClientInbox();
   });
   afterAll(() => inbox.restore());
-  afterEach(() => {
-    inbox.calls.length = 0;
-  });
+  // Each case reads only its own runs' notices.
+  afterEach(() => db(`/notices?${mine}`, { method: "DELETE" }));
   return {
-    /**
-     * Publish silent speech (an eval can't hear) for THIS case. Called in the body, after
-     * the session opened: the case's workflow engine publishes its own (empty) speech slot
-     * when it opens, which would replace one published any earlier.
-     */
-    voice() {
-      const synth = stubSpeech();
-      onTestFinished(synth.restore);
-    },
-    /** What the runs of this case said on the eval user's client. */
-    said: () =>
-      inbox.calls.filter((c) => c.clientId === EVAL_CLIENT).map((c) => JSON.stringify(c.notice)),
+    /** The text of every notice queued for the eval user, oldest first. */
+    said: async () =>
+      (await db<{ text: string }[]>(`/notices?${mine}&select=text&order=created_at`)).map(
+        (n) => n.text,
+      ),
   };
 }
