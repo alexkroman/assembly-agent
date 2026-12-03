@@ -1,6 +1,5 @@
 import { isArtifactPath, MAX_DAILY_CHARS } from "./memory.ts";
-import { mine, type Owned } from "./profile.ts";
-import { rest } from "./supabase.ts";
+import { forUser, type Owned, run } from "./supabase.ts";
 
 // Artifacts: Markdown files the assistant writes for one person to keep — a packing
 // list, a trip plan, a comparison of the quotes it found. Each is a memory file
@@ -56,10 +55,12 @@ export function titleOf(content: string): string | undefined {
 
 /** Every artifact of theirs, by path, each with its title. */
 export async function listArtifacts(ctx: Owned): Promise<ArtifactEntry[]> {
-  const rows = await rest<{ path: string; content: string; updated_at: string }[]>(
-    ctx,
-    `/memory_files?${mine(ctx)}&path=like.${encodeURIComponent(`${ARTIFACTS_DIR}*`)}` +
-      `&select=path,content,updated_at&order=path.asc&limit=${MAX_ARTIFACTS}`,
+  const rows = await run<{ path: string; content: string; updated_at: string }[]>(
+    forUser(ctx, "memory_files")
+      .select("path,content,updated_at")
+      .like("path", `${ARTIFACTS_DIR}*`)
+      .order("path", { ascending: true })
+      .limit(MAX_ARTIFACTS),
   );
   return rows
     .filter((r) => isArtifactPath(r.path))

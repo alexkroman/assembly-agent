@@ -49,7 +49,7 @@ describe("GET /profile", () => {
     const out = await callRoute("GET /profile", { clientId: "u_me" }, ctx);
     expect(out).toEqual({ name: "Sam", home_address: "", phone_last4: "0134", email: "" });
     expect(JSON.stringify(out)).not.toContain("+1415");
-    expect(db.requests()).toEqual(["GET /profile?client_id=eq.u_me&select=key,value"]);
+    expect(db.requests()).toEqual(["GET /profile?select=key,value&client_id=eq.u_me"]);
   });
 
   test("a user with nothing saved sees blanks, not another user's fields", async () => {

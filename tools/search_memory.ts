@@ -2,7 +2,7 @@ import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { sessionOwner } from "../profile.ts";
-import { rest } from "../supabase.ts";
+import { db, run } from "../supabase.ts";
 import { searchLines } from "../turns.ts";
 
 // "When did I mention the plumber?", "what was that restaurant you found?" Full-text search
@@ -51,10 +51,7 @@ export default tool({
     // the dog even though it never says "allergy". (websearch syntax: "a or b or c".)
     const q = anyOf(query);
     const [notes, lines] = await Promise.all([
-      rest<Hit[]>(me, "/rpc/search_memory", {
-        method: "POST",
-        body: { p_client_id: me.clientId, p_query: q, p_limit: 5 },
-      }),
+      run<Hit[]>(db(me).rpc("search_memory", { p_client_id: me.clientId, p_query: q, p_limit: 5 })),
       // Lines are an addition: their search failing leaves the notes' answer standing.
       searchLines(me, q, 5).catch(() => []),
     ]);

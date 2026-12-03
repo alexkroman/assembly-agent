@@ -1,4 +1,4 @@
-import { rest } from "./supabase.ts";
+import { db, run } from "./supabase.ts";
 
 // The call this session is: the speaker's approved row (agent/calls.ts), found by the id
 // Twilio carries as the stream's <Parameter name="call">. A session with no such call is
@@ -17,23 +17,20 @@ export type CallTask = {
   status: string;
 };
 
-const enc = encodeURIComponent;
-
 /** Claim the approved call for this session, or undefined when there is none to claim. */
 export async function claimCall(
   ctx: Ctx,
   callId: string,
   sessionId: string,
 ): Promise<CallTask | undefined> {
-  const rows = await rest<CallTask[]>(
-    ctx,
-    `/calls?id=eq.${enc(callId)}&status=in.(dialing,approved)&call_session_id=is.null` +
-      "&select=id,callee,goal,may_agree,must_not,owner_name,status",
-    {
-      method: "PATCH",
-      body: { status: "in_progress", call_session_id: sessionId },
-      prefer: "return=representation",
-    },
+  const rows = await run<CallTask[]>(
+    db(ctx)
+      .from("calls")
+      .update({ status: "in_progress", call_session_id: sessionId })
+      .eq("id", callId)
+      .in("status", ["dialing", "approved"])
+      .is("call_session_id", null)
+      .select("id,callee,goal,may_agree,must_not,owner_name,status"),
   );
   return rows[0];
 }
@@ -74,14 +71,13 @@ export function taskInstructions(task: CallTask): string {
 }
 
 export async function appendTurn(ctx: Ctx, sessionId: string, role: string, text: string) {
-  await rest(ctx, "/rpc/append_call_turn", {
-    method: "POST",
-    body: { p_session_id: sessionId, p_role: role, p_text: text },
-  });
+  await run(
+    db(ctx).rpc("append_call_turn", { p_session_id: sessionId, p_role: role, p_text: text }),
+  );
 }
 
 export async function finishCall(ctx: Ctx, sessionId: string, fields: Record<string, unknown>) {
-  await rest(ctx, `/calls?call_session_id=eq.${enc(sessionId)}`, { method: "PATCH", body: fields });
+  await run(db(ctx).from("calls").update(fields).eq("call_session_id", sessionId));
 }
 
 /**
@@ -147,20 +143,25 @@ export type ClaimedUpdates = {
  */
 export async function newOwnerUpdates(ctx: Ctx, sessionId: string): Promise<ClaimedUpdates> {
   const none: ClaimedUpdates = { owner: "", updates: [], release: async () => {} };
-  const [row] = await rest<
+  const [row] = await run<
     { id: string; owner_name: string; owner_updates: { text?: unknown }[]; updates_said: number }[]
   >(
-    ctx,
-    `/calls?call_session_id=eq.${enc(sessionId)}&select=id,owner_name,owner_updates,updates_said`,
+    db(ctx)
+      .from("calls")
+      .select("id,owner_name,owner_updates,updates_said")
+      .eq("call_session_id", sessionId),
   );
   if (!row || row.owner_updates.length <= row.updates_said) return none;
   const from = row.updates_said;
   const to = row.owner_updates.length;
-  const won = await rest<unknown[]>(ctx, `/calls?id=eq.${enc(row.id)}&updates_said=eq.${from}`, {
-    method: "PATCH",
-    body: { updates_said: to },
-    prefer: "return=representation",
-  });
+  const won = await run<unknown[]>(
+    db(ctx)
+      .from("calls")
+      .update({ updates_said: to })
+      .eq("id", row.id)
+      .eq("updates_said", from)
+      .select("id"),
+  );
   if (!Array.isArray(won) || won.length === 0) return none;
   const updates = row.owner_updates
     .slice(from)
@@ -170,10 +171,13 @@ export async function newOwnerUpdates(ctx: Ctx, sessionId: string): Promise<Clai
     owner: oneLine(row.owner_name) || "the person I'm calling for",
     updates,
     release: async () => {
-      await rest(ctx, `/calls?id=eq.${enc(row.id)}&updates_said=eq.${to}`, {
-        method: "PATCH",
-        body: { updates_said: from },
-      });
+      await run(
+        db(ctx)
+          .from("calls")
+          .update({ updates_said: from })
+          .eq("id", row.id)
+          .eq("updates_said", to),
+      );
     },
   };
 }

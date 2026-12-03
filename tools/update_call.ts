@@ -2,7 +2,7 @@ import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { sessionOwner } from "../profile.ts";
-import { rest } from "../supabase.ts";
+import { db, run } from "../supabase.ts";
 
 // "Tell them four works for me." While a call they approved is still going, pass the
 // calling agent a new instruction (supabase/migrations: add_call_update). It relays it on
@@ -24,10 +24,9 @@ export default tool({
   async execute({ update }, ctx) {
     const me = sessionOwner(ctx);
     if (isToolFailure(me)) return me;
-    const callId = await rest<string | null>(me, "/rpc/add_call_update", {
-      method: "POST",
-      body: { p_client_id: me.clientId, p_text: update },
-    });
+    const callId = await run<string | null>(
+      db(me).rpc("add_call_update", { p_client_id: me.clientId, p_text: update }),
+    );
     if (!callId) return toolFailure("There's no call in progress to update.");
     return { passed_on: update };
   },

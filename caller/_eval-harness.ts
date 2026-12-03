@@ -121,12 +121,12 @@ export const supabase = () =>
           return [row];
         }
         // newOwnerUpdates: read the row, then claim what it relays (or give it back).
-        const read = /^\/calls\?call_session_id=eq\.([^&]+)&select=/.exec(path);
+        const read = /^\/calls\?select=[^&]*&call_session_id=eq\.([^&]+)$/.exec(path);
         if (method === "GET" && read) {
           const row = bySession(read[1] ?? "");
           return row ? [row] : [];
         }
-        const said = /^\/calls\?id=eq\.([^&]+)&updates_said=eq\.(\d+)$/.exec(path);
+        const said = /^\/calls\?id=eq\.([^&]+)&updates_said=eq\.(\d+)(&select=[^&]*)?$/.exec(path);
         if (method === "PATCH" && said) {
           // A conditional PATCH: the row comes back only when this request changed it.
           const row = calls.get(said[1] ?? "");

@@ -1,5 +1,5 @@
 import type { EnvContext } from "@alexkroman1/aai/step";
-import { rest } from "./supabase.ts";
+import { db, forUser, owned, run } from "./supabase.ts";
 
 // Phone calls placed for the household. Two steps, both needed, in the speaker's own
 // session: prepare_call writes a DRAFT (who, why, what may be agreed) that the speaker
@@ -43,8 +43,6 @@ export type CallRow = {
   answered_told?: boolean;
 };
 
-const enc = encodeURIComponent;
-
 export async function draftCall(
   ctx: EnvContext,
   draft: Omit<
@@ -53,11 +51,7 @@ export async function draftCall(
   >,
 ): Promise<string> {
   const id = `call_${crypto.randomUUID().replace(/-/g, "").slice(0, 20)}`;
-  await rest(ctx, "/calls", {
-    method: "POST",
-    prefer: "return=minimal",
-    body: { id, ...draft, client_id: draft.client_id },
-  });
+  await run(forUser(owned(ctx, draft.client_id), "calls").insert({ id, ...draft }));
   return id;
 }
 
@@ -70,8 +64,11 @@ export async function readCall(
   id: string,
   clientId?: string,
 ): Promise<CallRow | undefined> {
-  const owner = clientId === undefined ? "" : `&client_id=eq.${enc(clientId)}`;
-  const rows = await rest<CallRow[]>(ctx, `/calls?id=eq.${enc(id)}${owner}&select=*`);
+  const query =
+    clientId === undefined
+      ? db(ctx).from("calls").select("*").eq("id", id)
+      : forUser(owned(ctx, clientId), "calls").select("*").eq("id", id);
+  const rows = await run<CallRow[]>(query);
   return rows[0];
 }
 
@@ -80,7 +77,7 @@ export async function updateCall(
   id: string,
   fields: Partial<CallRow> & Record<string, unknown>,
 ) {
-  await rest(ctx, `/calls?id=eq.${enc(id)}`, { method: "PATCH", body: fields });
+  await run(db(ctx).from("calls").update(fields).eq("id", id));
 }
 
 export type ApproveResult =
@@ -108,9 +105,8 @@ export async function approveCall(
     return { status: "refused", why: "That draft expired: prepare the call again." };
   }
   const since = new Date(now - 24 * 60 * 60 * 1000).toISOString();
-  const today = await rest<{ id: string }[]>(
-    ctx,
-    `/calls?client_id=eq.${enc(session.clientId)}&approved_at=gt.${since}&select=id`,
+  const today = await run<{ id: string }[]>(
+    forUser(owned(ctx, session.clientId), "calls").select("id").gt("approved_at", since),
   );
   if (today.length >= MAX_CALLS_PER_DAY) {
     return { status: "refused", why: `This speaker has placed ${MAX_CALLS_PER_DAY} calls today.` };
@@ -126,10 +122,13 @@ export async function approveCall(
  * still connects.
  */
 export async function claimCall(ctx: EnvContext, id: string): Promise<boolean> {
-  const won = await rest<{ id: string }[]>(
-    ctx,
-    `/calls?id=eq.${enc(id)}&status=eq.approved&select=id`,
-    { method: "PATCH", body: { status: "dialing" }, prefer: "return=representation" },
+  const won = await run<{ id: string }[]>(
+    db(ctx)
+      .from("calls")
+      .update({ status: "dialing" })
+      .eq("id", id)
+      .eq("status", "approved")
+      .select("id"),
   );
   return won.length > 0;
 }
@@ -139,14 +138,20 @@ export async function claimCall(ctx: EnvContext, id: string): Promise<boolean> {
  * so no call exists and a retry may dial. Never after a timeout: the call may be ringing.
  */
 export async function releaseCall(ctx: EnvContext, id: string): Promise<void> {
-  await rest(ctx, `/calls?id=eq.${enc(id)}&status=eq.dialing&twilio_sid=is.null`, {
-    method: "PATCH",
-    body: { status: "approved" },
-  });
+  await run(
+    db(ctx)
+      .from("calls")
+      .update({ status: "approved" })
+      .eq("id", id)
+      .eq("status", "dialing")
+      .is("twilio_sid", null),
+  );
 }
 
 /** The calling agent's public URL, published by `make caller` (it changes every run). */
 export async function callerUrl(ctx: EnvContext): Promise<string | undefined> {
-  const rows = await rest<{ value: string }[]>(ctx, "/settings?key=eq.caller_url&select=value");
+  const rows = await run<{ value: string }[]>(
+    db(ctx).from("settings").select("value").eq("key", "caller_url"),
+  );
   return rows[0]?.value;
 }
