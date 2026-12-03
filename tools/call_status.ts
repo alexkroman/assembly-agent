@@ -1,8 +1,8 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { mine, sessionOwner } from "../profile.ts";
-import { rest } from "../supabase.ts";
+import { sessionOwner } from "../profile.ts";
+import { forUser, run } from "../supabase.ts";
 
 // "How's the call going?" Their newest call: where it stands, the last few things said
 // on it (the calling agent writes the transcript as it goes, caller/agent.ts), any
@@ -29,10 +29,12 @@ export default tool({
   async execute(_args, ctx) {
     const me = sessionOwner(ctx);
     if (isToolFailure(me)) return me;
-    const [call] = await rest<Row[]>(
-      me,
-      `/calls?${mine(me)}&status=neq.draft&select=callee,status,transcript,outcome,owner_questions` +
-        "&order=created_at.desc&limit=1",
+    const [call] = await run<Row[]>(
+      forUser(me, "calls")
+        .select("callee,status,transcript,outcome,owner_questions")
+        .neq("status", "draft")
+        .order("created_at", { ascending: false })
+        .limit(1),
     );
     if (!call) return toolFailure("You haven't placed a call yet.");
     const said = (call.transcript ?? []).slice(-RECENT_TURNS).map((t) => ({

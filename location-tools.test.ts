@@ -141,7 +141,7 @@ describe("which place a lookup is for", () => {
     );
     const out = await runTool(pollen, {}, asSam());
     expect(out).toMatchObject({ error: expect.stringMatching(/home address.*update_profile/) });
-    expect(fake.requests()).toEqual(["GET /profile?client_id=eq.u_sam&select=key,value"]);
+    expect(fake.requests()).toEqual(["GET /profile?select=key,value&client_id=eq.u_sam"]);
   });
 
   test("with no user and no place, there is nowhere to look", async () => {

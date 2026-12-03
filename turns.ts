@@ -1,5 +1,4 @@
-import { mine, type Owned } from "./profile.ts";
-import { rest } from "./supabase.ts";
+import { db, forUser, type Owned, run } from "./supabase.ts";
 
 // The lines of each conversation, copied by the after-conversation run
 // (workflows/memorize.ts) into `conversation_turns` and searched by search_memory, the way
@@ -32,7 +31,6 @@ export async function saveLines(
   const body = row.lines
     .filter((l) => l.content.trim())
     .map((l) => ({
-      client_id: ctx.clientId,
       session_id: row.sessionId,
       at: new Date(l.at).toISOString(),
       role: l.role,
@@ -40,11 +38,12 @@ export async function saveLines(
       day: row.day,
     }));
   if (!body.length) return;
-  await rest(ctx, "/conversation_turns?on_conflict=client_id,session_id,at,role", {
-    method: "POST",
-    prefer: "resolution=ignore-duplicates,return=minimal",
-    body,
-  });
+  await run(
+    forUser(ctx, "conversation_turns").upsert(body, {
+      onConflict: "client_id,session_id,at,role",
+      ignoreDuplicates: true,
+    }),
+  );
 }
 
 export type SaidHit = {
@@ -60,15 +59,12 @@ export type SaidHit = {
 
 /** The best-matching lines of THIS user's conversations (supabase search_turns). */
 export async function searchLines(ctx: Owned, query: string, limit = 5): Promise<SaidHit[]> {
-  return await rest<SaidHit[]>(ctx, "/rpc/search_turns", {
-    method: "POST",
-    body: { p_client_id: ctx.clientId, p_query: query, p_limit: limit },
-  });
+  return await run<SaidHit[]>(
+    db(ctx).rpc("search_turns", { p_client_id: ctx.clientId, p_query: query, p_limit: limit }),
+  );
 }
 
 /** Forget a day's lines, with its note (routes.ts DELETE /memory/file). */
 export async function deleteDayLines(ctx: Owned, day: string): Promise<void> {
-  await rest(ctx, `/conversation_turns?${mine(ctx)}&day=eq.${encodeURIComponent(day)}`, {
-    method: "DELETE",
-  });
+  await run(forUser(ctx, "conversation_turns").delete().eq("day", day));
 }

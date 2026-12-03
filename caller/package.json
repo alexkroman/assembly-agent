@@ -16,10 +16,10 @@
     "@alexkroman1/aai-cli": "^0.22.0",
     "@alexkroman1/aai-runtime": "^0.22.0",
     "@alexkroman1/aai-ui": "^0.22.0",
+    "@supabase/postgrest-js": "^2.119.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tailwindcss": "^4.0.0",
-    "xstate": "^5.33.2",
     "zod": "^4.6.5"
   },
   "devDependencies": {

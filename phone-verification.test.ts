@@ -105,9 +105,13 @@ test("a code texted to one user can't confirm a number for another", async () =>
   expect(out).toMatchObject({ error: expect.stringMatching(/no code waiting/) });
   expect(profileOf(fake, "u_eve").phone).toBeUndefined();
   expect(profileOf(fake, "u_sam").phone).toBeUndefined();
-  for (const r of fake.requests().filter((q) => q.includes("phone_verification?"))) {
+  // Reads and changes are filtered to the user; the insert carries them in its row.
+  for (const r of fake
+    .requests()
+    .filter((q) => /^(GET|PATCH|DELETE) \/phone_verification/.test(q))) {
     expect.soft(r).toMatch(/client_id=eq\.u_(sam|eve)/);
   }
+  expect(fake.tables.phone_verification?.map((r) => r.client_id)).toEqual(["u_sam"]);
 });
 
 test("a wrong code counts a try and saves nothing; the last try says to text a new one", async () => {

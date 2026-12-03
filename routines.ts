@@ -1,5 +1,4 @@
-import { mine, type Owned } from "./profile.ts";
-import { rest } from "./supabase.ts";
+import { forUser, type Owned, run } from "./supabase.ts";
 
 // Routines: how THIS person likes one kind of task done, learned from their conversations
 // — Hermes's "skills", cut down to a voice assistant's errands. A routine is a memory file
@@ -22,10 +21,12 @@ export type Routine = { path: string; content: string };
 
 /** Every routine, by name. */
 export async function listRoutines(ctx: Owned): Promise<Routine[]> {
-  return await rest<Routine[]>(
-    ctx,
-    `/memory_files?${mine(ctx)}&path=like.${encodeURIComponent("routines/*")}` +
-      `&select=path,content&order=path.asc&limit=${MAX_ROUTINES}`,
+  return await run<Routine[]>(
+    forUser(ctx, "memory_files")
+      .select("path,content")
+      .like("path", "routines/*")
+      .order("path", { ascending: true })
+      .limit(MAX_ROUTINES),
   );
 }
 

@@ -1,7 +1,6 @@
 import { civilDateIn } from "@alexkroman1/aai/experimental";
 import type { EnvContext } from "@alexkroman1/aai/step";
-import { mine, type Owned } from "./profile.ts";
-import { rest } from "./supabase.ts";
+import { forUser, type Owned, owned, run } from "./supabase.ts";
 
 // Memory as Markdown files, one set per user, in the `memory_files` table:
 //
@@ -116,16 +115,15 @@ export function dailyPath(at: Date, timeZone?: string): string {
 export type MemoryFile = { path: string; content: string; updated_at: string | null };
 export type MemoryEntry = { path: string; updated_at: string | null; chars: number };
 
-const enc = encodeURIComponent;
-
 /**
  * Every file: the root files always (their defaults when unwritten), then routines and
  * artifacts by name, then daily notes, newest first.
  */
 export async function listFiles(ctx: Owned): Promise<MemoryEntry[]> {
-  const rows = await rest<{ path: string; updated_at: string; chars: number }[]>(
-    ctx,
-    `/memory_files?${mine(ctx)}&select=path,updated_at,chars&order=path.desc`,
+  const rows = await run<{ path: string; updated_at: string; chars: number }[]>(
+    forUser(ctx, "memory_files")
+      .select("path,updated_at,chars")
+      .order("path", { ascending: false }),
   );
   const byPath = new Map(rows.map((r) => [r.path, r]));
   const core = CORE_FILES.map((path) => {
@@ -155,9 +153,8 @@ export async function readFile(ctx: Owned, path: CoreFile): Promise<MemoryFile>;
 export async function readFile(ctx: Owned, path: string): Promise<MemoryFile | undefined>;
 export async function readFile(ctx: Owned, path: string): Promise<MemoryFile | undefined> {
   if (!isMemoryPath(path)) return undefined;
-  const [row] = await rest<MemoryFile[]>(
-    ctx,
-    `/memory_files?${mine(ctx)}&path=eq.${enc(path)}&select=path,content,updated_at`,
+  const [row] = await run<MemoryFile[]>(
+    forUser(ctx, "memory_files").select("path,content,updated_at").eq("path", path),
   );
   if (row) return row;
   return isCoreFile(path) ? { path, content: DEFAULT_CONTENT[path], updated_at: null } : undefined;
@@ -193,10 +190,8 @@ export async function readFiles(
   const wanted = paths.filter(isMemoryPath);
   const out = new Map<string, string>();
   if (wanted.length) {
-    const list = wanted.map((p) => `"${p}"`).join(",");
-    const rows = await rest<{ path: string; content: string }[]>(
-      ctx,
-      `/memory_files?${mine(ctx)}&path=in.(${enc(list)})&select=path,content`,
+    const rows = await run<{ path: string; content: string }[]>(
+      forUser(ctx, "memory_files").select("path,content").in("path", wanted),
     );
     for (const r of rows) out.set(r.path, r.content);
   }
@@ -234,11 +229,12 @@ export class AppendFullError extends MemoryFullError {
 export async function writeFile(ctx: Owned, path: string, content: string): Promise<void> {
   if (!isMemoryPath(path)) throw new MemoryPathError(`not a memory file: ${path}`);
   if (content.trimEnd().length > maxChars(path)) throw new MemoryFullError(path, maxChars(path));
-  await rest(ctx, "/memory_files?on_conflict=client_id,path", {
-    method: "POST",
-    prefer: "resolution=merge-duplicates,return=minimal",
-    body: { client_id: ctx.clientId, path, content, updated_at: new Date().toISOString() },
-  });
+  await run(
+    forUser(ctx, "memory_files").upsert(
+      { path, content, updated_at: new Date().toISOString() },
+      { onConflict: "client_id,path" },
+    ),
+  );
 }
 
 /**
@@ -266,14 +262,17 @@ export function usage(path: string, content: string): string {
 /** Delete a file: a root file goes back to its default, a daily note is gone. */
 export async function deleteFile(ctx: Owned, path: string): Promise<void> {
   if (!isMemoryPath(path)) throw new MemoryPathError(`not a memory file: ${path}`);
-  await rest(ctx, `/memory_files?${mine(ctx)}&path=eq.${enc(path)}`, { method: "DELETE" });
+  await run(forUser(ctx, "memory_files").delete().eq("path", path));
 }
 
 /** The daily notes' paths, newest first (for the session's index of older notes). */
 export async function dailyNotePaths(ctx: Owned, limit = MAX_LISTED_NOTES + RECENT_DAILY_NOTES) {
-  const rows = await rest<{ path: string }[]>(
-    ctx,
-    `/memory_files?${mine(ctx)}&path=like.${enc("memory/*")}&select=path&order=path.desc&limit=${limit}`,
+  const rows = await run<{ path: string }[]>(
+    forUser(ctx, "memory_files")
+      .select("path")
+      .like("path", "memory/*")
+      .order("path", { ascending: false })
+      .limit(limit),
   );
   return rows.map((r) => r.path).filter((p) => DAILY_RE.test(p));
 }
@@ -283,9 +282,12 @@ export async function latestNotes(
   ctx: Owned,
   n: number,
 ): Promise<{ path: string; content: string }[]> {
-  return await rest<{ path: string; content: string }[]>(
-    ctx,
-    `/memory_files?${mine(ctx)}&path=like.${enc("memory/*")}&select=path,content&order=path.desc&limit=${n}`,
+  return await run<{ path: string; content: string }[]>(
+    forUser(ctx, "memory_files")
+      .select("path,content")
+      .like("path", "memory/*")
+      .order("path", { ascending: false })
+      .limit(n),
   );
 }
 
@@ -327,10 +329,10 @@ export async function sessionWatermark(
   clientId: string,
   sessionId: string,
 ): Promise<{ through_event: number; day: string } | undefined> {
-  const [row] = await rest<{ through_event: number; day: string }[]>(
-    ctx,
-    `/memory_sessions?client_id=eq.${enc(clientId)}&session_id=eq.${enc(sessionId)}` +
-      "&select=through_event,day",
+  const [row] = await run<{ through_event: number; day: string }[]>(
+    forUser(owned(ctx, clientId), "memory_sessions")
+      .select("through_event,day")
+      .eq("session_id", sessionId),
   );
   return row;
 }
@@ -339,14 +341,10 @@ export async function saveWatermark(
   ctx: EnvContext,
   row: { clientId: string; sessionId: string; throughEvent: number; day: string },
 ): Promise<void> {
-  await rest(ctx, "/memory_sessions?on_conflict=client_id,session_id", {
-    method: "POST",
-    prefer: "resolution=merge-duplicates,return=minimal",
-    body: {
-      client_id: row.clientId,
-      session_id: row.sessionId,
-      through_event: row.throughEvent,
-      day: row.day,
-    },
-  });
+  await run(
+    forUser(owned(ctx, row.clientId), "memory_sessions").upsert(
+      { session_id: row.sessionId, through_event: row.throughEvent, day: row.day },
+      { onConflict: "client_id,session_id" },
+    ),
+  );
 }
