@@ -91,6 +91,7 @@ describe("the agent", () => {
       "cancel_reminders",
       "confirm_phone",
       "create_artifact",
+      "datetime",
       "deep_research",
       "delete_artifact",
       "edit_artifact",
