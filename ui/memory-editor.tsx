@@ -31,6 +31,9 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
   // Held here, not in the file's pane, and addressed to a file: a delete replaces its pane
   // (MEMORY.md opens), and what happened is said there, never on whichever file is next.
   const { value: status, flash } = useFlash<{ path: string; text: string }>();
+  // Expanded: the file list folds away and the open file takes the whole width. Kept here,
+  // above the per-file buffer, so it stays put while you switch files.
+  const [expanded, setExpanded] = useState(false);
 
   // Load a file the first time it is opened, re-read it on every poll of the list whose
   // updated_at moved (the agent writes these during and after conversations), and again
@@ -136,7 +139,9 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
         </button>
       </header>
       <div className="flex flex-1 min-h-0">
-        <FileNav paths={paths} dirty={dirty} currentFile={current} onSelectFile={setCurrent} />
+        {!expanded && (
+          <FileNav paths={paths} dirty={dirty} currentFile={current} onSelectFile={setCurrent} />
+        )}
         {buffers[current] ? (
           <FileBuffer
             key={current}
@@ -144,6 +149,8 @@ export default function MemoryEditor({ onClose }: { onClose: () => void }): Reac
             buffer={buffers[current]}
             status={status?.path === current ? status.text : null}
             flash={(text) => flash({ path: current, text })}
+            expanded={expanded}
+            onToggleExpanded={() => setExpanded((e) => !e)}
             onEdit={edit}
             onSave={save}
             onDelete={remove}
@@ -220,6 +227,8 @@ function FileBuffer({
   buffer,
   status,
   flash,
+  expanded,
+  onToggleExpanded,
   onEdit,
   onSave,
   onDelete,
@@ -228,6 +237,8 @@ function FileBuffer({
   buffer: Buffer;
   status: string | null;
   flash: (message: string) => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
   onEdit: (path: string, value: string) => void;
   onSave: (path: string, content: string) => Promise<void>;
   onDelete: (path: string) => Promise<void>;
@@ -282,6 +293,17 @@ function FileBuffer({
         </button>
         <button type="button" className={btn} onClick={() => void reset()}>
           {daily ? "Delete" : "Reset"}
+        </button>
+        <button
+          type="button"
+          className={btn}
+          aria-pressed={expanded}
+          title={
+            expanded ? "Show the file list" : "Hide the file list so this file fills the screen"
+          }
+          onClick={onToggleExpanded}
+        >
+          {expanded ? "Show files" : "Expand"}
         </button>
         <span className="font-mono text-xs opacity-60">
           {path}
