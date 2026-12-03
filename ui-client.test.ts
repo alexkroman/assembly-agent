@@ -84,6 +84,15 @@ test("the tab Composio sends back after connecting closes itself and drops the q
   expect(`${location.pathname}${location.search}`).toBe("/");
 });
 
+test("back from the sign-in that connected their key, the marker is dropped and the rest kept", async () => {
+  fakeNavigator("denied");
+  installStubFetchRoutes({});
+  const close = vi.spyOn(window, "close").mockImplementation(() => {});
+  await load("/?connect=1&utm=mail#apps");
+  expect(close).not.toHaveBeenCalled();
+  expect(`${location.pathname}${location.search}${location.hash}`).toBe("/?utm=mail#apps");
+});
+
 test("an ordinary load keeps its tab and address", async () => {
   fakeNavigator("denied");
   installStubFetchRoutes({});

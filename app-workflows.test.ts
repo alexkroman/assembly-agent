@@ -90,8 +90,8 @@ describe("the appJob worker", () => {
 
   test("has Composio's MCP tools and the watch tools, and no run_code", () => {
     const w = worker("kitchen", mcpTools, { confirmed: true });
-    expect(Object.keys(w.tools ?? {}).sort()).toEqual(
-      [...Object.keys(mcpTools), "find_app_trigger", "stop_watching", "watch_app"].sort(),
+    expect(new Set(Object.keys(w.tools ?? {}))).toEqual(
+      new Set([...Object.keys(mcpTools), "find_app_trigger", "stop_watching", "watch_app"]),
     );
     expect(Object.keys(mcpTools)).toContain("mcp_composio_composio_search_tools");
     // run_code needs a Deno sandbox a plain deploy lacks: never offered.

@@ -66,6 +66,32 @@ async function jsonOf(res) {
   } catch {}
 }
 
+/** The refusal's own words (`error`, `error_description`, `detail`), never a credential. */
+function reasonOf(body) {
+  const words = [body?.error, body?.error_description, body?.detail].filter(
+    (w) => typeof w === "string" && w.trim(),
+  );
+  return words.length > 0 ? `: ${words.join(" — ")}` : "";
+}
+
+/**
+ * What kind of token was refused, for the log: a JWT's routing claims (issuer, audience,
+ * scopes, client, expiry), or "opaque" and its length. Never the token or its signature.
+ */
+export function tokenShape(token) {
+  const parts = typeof token === "string" ? token.split(".") : [];
+  if (parts.length !== 3) return `opaque, ${String(token ?? "").length} chars`;
+  try {
+    const claims = JSON.parse(Buffer.from(parts[1], "base64url").toString("utf8"));
+    const keep = ["iss", "aud", "scope", "scp", "client_id", "azp", "exp"];
+    const shown = Object.fromEntries(keep.filter((k) => k in claims).map((k) => [k, claims[k]]));
+    if (typeof shown.exp === "number") shown.exp = new Date(shown.exp * 1000).toISOString();
+    return `JWT ${JSON.stringify(shown)}`;
+  } catch {
+    return `opaque, ${token.length} chars`;
+  }
+}
+
 /** An ISO date string, or null for anything unparsable. */
 function dateOrNull(value) {
   if (typeof value !== "string") return null;
@@ -142,7 +168,12 @@ export function createAssemblyAIOAuth({
           rotatesAt: dateOrNull(body.api_key_rotates_at),
         };
       }
-      if (res.status === 401) throw new ConnectionError("rejected", "key exchange refused: 401");
+      if (res.status === 401) {
+        throw new ConnectionError(
+          "rejected",
+          `key exchange refused: 401${reasonOf(body)} (token: ${tokenShape(accessToken)})`,
+        );
+      }
       if (res.status === 403) {
         const why = body?.error_description ?? body?.detail;
         throw new ConnectionError(

@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.5.12/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
   "root": true,
   "files": {
     "includes": [
@@ -83,7 +83,8 @@
         "noMultiAssign": "error",
         "noMultilineString": "error",
         "useSpreadOverApply": "error",
-        "useErrorCause": "error"
+        "useErrorCause": "error",
+        "useImportsFirst": "error"
       },
       "suspicious": {
         "preset": "recommended",
@@ -110,7 +111,8 @@
         "noReturnAssign": "error",
         "noParametersOnlyUsedInRecursion": "error",
         "useArraySortCompare": "error",
-        "noArrayIndexKey": "off"
+        "noArrayIndexKey": "off",
+        "noConditionalExpect": "error"
       },
       "complexity": {
         "preset": "recommended",
@@ -128,7 +130,8 @@
         "useWhile": "error",
         "noUselessReturn": "error",
         "noRedundantDefaultExport": "error",
-        "useArrayFind": "error"
+        "useArrayFind": "error",
+        "useArraySome": "error"
       },
       "performance": {
         "useTopLevelRegex": "off",
@@ -146,10 +149,7 @@
       "nursery": {
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
-        "noConditionalExpect": "error",
-        "useArraySome": "error",
         "useExhaustiveSwitchCases": "error",
-        "useImportsFirst": "error",
         "useNullishCoalescing": "error"
       }
     }
@@ -168,11 +168,10 @@
       "includes": ["**/_*-harness.ts"],
       "linter": {
         "rules": {
-          "nursery": {
-            "noConditionalExpect": "off"
-          },
+          "nursery": {},
           "suspicious": {
-            "noMisplacedAssertion": "off"
+            "noMisplacedAssertion": "off",
+            "noConditionalExpect": "off"
           }
         }
       }
@@ -191,15 +190,16 @@
           "correctness": {
             "noUndeclaredDependencies": "off"
           },
-          "nursery": {
-            "noConditionalExpect": "off",
-            "useImportsFirst": "off"
-          },
+          "nursery": {},
           "security": {
             "noSecrets": "off"
           },
           "suspicious": {
-            "noExportsInTest": "off"
+            "noExportsInTest": "off",
+            "noConditionalExpect": "off"
+          },
+          "style": {
+            "useImportsFirst": "off"
           }
         }
       }

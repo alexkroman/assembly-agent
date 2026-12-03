@@ -335,6 +335,43 @@ test("a session runs on its user's own key, the dev sign-in on .env's; anyone el
   assert.equal(await lookup("u_dev"), undefined);
 });
 
+test("a signed-in user with no key is sent through sign-in once, to make one", async () => {
+  const env = { SESSION_SECRET: SECRET, HOST: "127.0.0.1" };
+  const keys = recordingKeys();
+  const bob = await signedInVia(createGate({ env, oauth, keys }), BOB);
+  const page = (path, cookie = bob.cookie) => bob.c.get(path, { cookie, accept: "text/html" });
+  try {
+    const sent = await page("/");
+    assert.equal(sent.status, 302);
+    assert.equal(sent.headers.get("location"), "/auth/start?next=%2F%3Fconnect%3D1");
+    // Sign-in brings them back to `?connect=1`, where the page loads even with no key,
+    // so an exchange that keeps failing never loops.
+    const start = await bob.c.get("/auth/start?next=%2F%3Fconnect%3D1");
+    const done = await bob.c.get(`/auth/callback?code=${BOB}`, { cookie: cookiesOf(start) });
+    assert.equal(done.headers.get("location"), "/?connect=1");
+    assert.notEqual((await page("/?connect=1")).status, 302);
+    // Only the page: the API and the socket answer as ever.
+    assert.equal(
+      await (await bob.c.get("/api/x", { cookie: bob.cookie })).text(),
+      `agent:/api/x?client=${tenantId(BOB)}`,
+    );
+  } finally {
+    await bob.s.close();
+  }
+  // With a key, or a key store that cannot answer, the page just loads.
+  const alice = await signedInVia(createGate({ env, oauth, keys }), ALICE);
+  const down = { ...keys, keyFor: async () => Promise.reject(new Error("db down")) };
+  const unread = await signedInVia(createGate({ env, oauth, keys: down }), BOB);
+  try {
+    for (const { c, cookie } of [alice, unread]) {
+      assert.notEqual((await c.get("/", { cookie, accept: "text/html" })).status, 302);
+    }
+  } finally {
+    await alice.s.close();
+    await unread.s.close();
+  }
+});
+
 test("a key that cannot be read refuses the session for now, and says so", async () => {
   const warned = [];
   const down = { keyFor: async () => Promise.reject(new Error("db down")) };
