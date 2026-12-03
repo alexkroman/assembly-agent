@@ -25,6 +25,7 @@ import {
 import {
   appJobFlow,
   checkDone,
+  NO_ANSWER_COMPLAINT,
   PROVEN_DONE,
   recording,
   spokenAnswer,
@@ -179,6 +180,17 @@ describe("the worker's watch tools", () => {
     const down = backends({ status: 503, body: { error: { message: "unavailable" } } });
     await expect(runTool(toolOf(w, "watch_app"), args, ctx())).rejects.toThrow();
     expect(down.to("POST supabase.test")).toEqual([]);
+  });
+});
+
+describe("a worker that ends without an answer", () => {
+  test("is sent back, twice at most, told not to redo a change", async () => {
+    const w = worker("kitchen", {}, { confirmed: true });
+    const answer = (text: string) => ({ text, steps: 17, toolCalls: [] });
+    expect(await w.guardrail?.(answer(""))).toBe(NO_ANSWER_COMPLAINT);
+    expect(await w.guardrail?.(answer("DONE: msg_123"))).toBe(true);
+    expect(w.maxRevisions).toBe(2);
+    expect(NO_ANSWER_COMPLAINT).toContain("don't repeat any change");
   });
 });
 

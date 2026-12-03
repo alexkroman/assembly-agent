@@ -106,6 +106,24 @@ describe("the alert checker", () => {
     expect(ctx.slept).toHaveLength(2);
   });
 
+  test("no verdict counts as not met, and is logged rather than silent", async () => {
+    installStubSpeech();
+    const inbox = installStubClientInbox();
+    installStubStepDelegate({ reply: "It might rain, hard to say." });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const out = await alertFlow(
+      { clientId: "u_me", condition: "rain", firstCheckAt, days: 1 },
+      createWorkflowContext(),
+    );
+    expect(out).toEqual({ fired: 0 });
+    expect(inbox.calls).toEqual([]);
+    expect(warn).toHaveBeenCalledWith(
+      "Alert check got no verdict",
+      expect.objectContaining({ condition: "rain", text: "It might rain, hard to say." }),
+    );
+    warn.mockRestore();
+  });
+
   test("a window asked for beyond the limit is cut to it, and zero days still checks once", async () => {
     const ctx = createWorkflowContext({
       runSteps: false,
