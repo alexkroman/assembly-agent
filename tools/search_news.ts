@@ -12,13 +12,11 @@ import {
   siteOf,
 } from "../brave.ts";
 
-// The news, from Brave's News API on the search key. Adapted from the Muse agent's news
-// handling (RomanSlack/Meta_Muse_Agent_System_Prompt_Tools): its search tool's `news`
-// VERTICAL (a news question gets news-specific handling, not a plain web search), its
-// rule that recency is a filter and never words in the query ("latest", "today" go to
-// `since`, here `freshness`), its alternative queries for another angle or another
-// language, and its Feed, a personal newspaper built from what the reader cares about
-// (here: "what's the news?" with no topic reads their interests from memory, prompted).
+// The news, from Brave's News API on the search key. A news question gets news-specific
+// handling rather than a plain web search: recency is a filter and never words in the
+// query ("latest", "today" become `freshness`), up to two extra searches cover another
+// angle or another language, and "what's the news?" with no topic is the day's top
+// headlines plus what they follow, read from their memory (prompted).
 //
 // For a speaker: each story names its outlet and how old it is, so it can be said as
 // "Reuters reported two hours ago…", and a story still breaking is marked as one.
@@ -30,7 +28,7 @@ const NewsResponse = z.object({
   results: z.array(BraveResult).optional(),
 });
 
-// Muse: "no relative time phrases like 'latest' — use `since` for recency filtering".
+// Time words go to freshness, not the query.
 // Brave matches them as words, which finds stories ABOUT "the latest", not recent ones.
 const RELATIVE =
   /\b(latest|newest|recent|current|breaking|today'?s?|tonight|yesterday|this (morning|week|month)|right now|headlines?|news|updates?)\b/gi;

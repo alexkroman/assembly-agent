@@ -3,7 +3,7 @@ import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { expect, test } from "vitest";
 import searchNews, { topicOf } from "./tools/search_news.ts";
 
-// search_news: Brave's News API, Muse-style. Time words are a filter, never query words;
+// search_news: Brave's News API. Time words are a filter, never query words;
 // "what's the news?" is the day's top headlines plus what they follow (`also`); every
 // story names its outlet and age; an extra search failing never sinks the main one.
 

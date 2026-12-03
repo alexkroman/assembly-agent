@@ -62,7 +62,7 @@ export function moreOf(r: BraveResult): { more?: string[] } {
   return snippets.length ? { more: snippets.slice(0, 3) } : {};
 }
 
-/** A pasted address is a request to open it, not to search for it (Muse's first rule). */
+/** A pasted address is a request to open it, not to search for it. */
 export const isAddress = (query: string) => /^(https?:\/\/|www\.)\S+$/i.test(query);
 
 /** A Brave GET, with every refusal answered as a failure the model can say. */

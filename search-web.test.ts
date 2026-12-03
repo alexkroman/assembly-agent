@@ -5,7 +5,7 @@ import { plain } from "./brave.ts";
 import searchWeb from "./tools/search_web.ts";
 
 // search_web: Brave on the agent's key, results that name their site and age so the model
-// can say where an answer came from and how current it is, and the Muse-style refusals: a
+// can say where an answer came from and how current it is, and its refusals: a
 // web address is not a query, and an empty search is said plainly, never filled in.
 
 const env = { BRAVE_API_KEY: "brave-test" };

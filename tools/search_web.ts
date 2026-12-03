@@ -12,10 +12,8 @@ import {
   siteOf,
 } from "../brave.ts";
 
-// Web search, on the Brave key, in place of the bare `brave_search` builtin. Its rules for
-// WHEN and HOW to search are adapted from the Muse agent's (RomanSlack/
-// Meta_Muse_Agent_System_Prompt_Tools: its browser namespace and its "Being grounded",
-// "Identifier accuracy" and "Contextual awareness" sections), cut down for a speaker:
+// Web search, on the Brave key, in place of the bare `brave_search` builtin, with rules
+// for WHEN and HOW to search, cut down for a speaker:
 //
 // - Choose by the outcome they want: a question goes to search, a link to visit_webpage,
 //   a place to google_places, their own accounts to app_task. A web address is not a query.
