@@ -1,6 +1,6 @@
 # Every gate check.sh runs, on every pull request and on main: lint and format for every
 # file kind, the guards, types, tests with their coverage floors, build, bundle, and the
-# calling agent's own. pipx, which the sql and yaml gates use, comes with the runner.
+# calling agent's own. pipx, which the sql, yaml and actions gates use, comes with the runner.
 # No secrets are needed: the specs stub every network call, and the live evals
 # (`npm run eval`) stay a local step.
 name: check
@@ -22,11 +22,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      # Actions are pinned to a commit (the tag's in the comment): a tag can be moved.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          # Nothing pushes, so the token isn't left in .git/config for later steps.
+          persist-credentials: false
           # The secrets gate reads every tracked file; full history isn't needed.
           fetch-depth: 1
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: npm
@@ -37,9 +40,9 @@ jobs:
       # The calling agent is its own project with its own lockfile (check.sh's caller gate).
       - run: npm ci
         working-directory: caller
-      # hadolint's pinned binary and the pipx environments for sqlfluff and yamllint, kept
-      # between runs. check.sh pins every version, so its hash is the key.
-      - uses: actions/cache@v4
+      # hadolint's pinned binary and the pipx environments for sqlfluff, yamllint, actionlint
+      # and zizmor, kept between runs. check.sh pins every version, so its hash is the key.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: |
             ~/.cache/hadolint

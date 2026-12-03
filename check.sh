@@ -15,7 +15,7 @@ for arg in "$@"; do
   esac
 done
 # `test` isn't here: `coverage` runs every spec too, and fails on a failing one.
-ALL=(lint format markdown yaml shell toml sql dockerfile html filetypes length hatches tenancy secrets types coverage server build bundle caller)
+ALL=(lint format markdown yaml actions shell toml sql dockerfile html filetypes length hatches tenancy secrets types coverage server build bundle caller)
 [ ${#GATES[@]} -eq 0 ] && GATES=("${ALL[@]}")
 
 bold=$'\033[1m' red=$'\033[31m' green=$'\033[32m' dim=$'\033[2m' off=$'\033[0m'
@@ -64,6 +64,12 @@ BINARY=('*.mp3' '*.png' '*.jpg' '*.ico' '*.woff' '*.woff2')
 PRETTIER=("${PROSE[@]}" "${YAML[@]}" "${SHELL_FILES[@]}" "${DOTFILES[@]}" "${DOCKERFILES[@]}" "${HTML[@]}")
 SQLFLUFF=(pipx run --spec sqlfluff==4.3.0 sqlfluff)
 YAMLLINT=(pipx run --spec yamllint==1.37.1 yamllint --strict)
+WORKFLOWS=('.github/workflows/*.yml' '.github/workflows/*.yaml')
+# actionlint: expressions, contexts, action inputs, and ShellCheck on every `run:` block.
+# zizmor: the security audit (injection, credentials left on disk, unpinned actions…);
+# --offline so it needs no GitHub token.
+ACTIONLINT=(pipx run --spec actionlint-py==1.7.12.25 actionlint -shellcheck=node_modules/.bin/shellcheck)
+ZIZMOR=(pipx run --spec zizmor==1.33.1 zizmor --offline)
 
 format_gate() {
   local mode=--check
@@ -79,6 +85,9 @@ toml_gate() {
   export RUST_LOG
   if [ "$FIX" -eq 1 ]; then on_files "${TOML[@]}" -- npx taplo fmt; fi
   on_files "${TOML[@]}" -- npx taplo fmt --check && on_files "${TOML[@]}" -- npx taplo lint
+}
+actions_gate() {
+  on_files "${WORKFLOWS[@]}" -- "${ACTIONLINT[@]}" && on_files "${WORKFLOWS[@]}" -- "${ZIZMOR[@]}"
 }
 sql_gate() {
   if [ "$FIX" -eq 1 ]; then on_files "${SQL[@]}" -- "${SQLFLUFF[@]}" fix --quiet; fi
@@ -155,6 +164,7 @@ run() {
     format) gate format "Prettier: Markdown, YAML, shell, dotfiles, Dockerfiles, HTML" format_gate ;;
     markdown) gate markdown "markdownlint" markdown_gate ;;
     yaml) gate yaml "yamllint" on_files "${YAML[@]}" -- "${YAMLLINT[@]}" ;;
+    actions) gate actions "GitHub Actions: actionlint and zizmor" actions_gate ;;
     # SC2329 ("never invoked"): the gates are called by name, through gate(), which it can't see.
     shell) gate shell "ShellCheck" on_files "${SHELL_FILES[@]}" -- npx shellcheck --exclude=SC2329 ;;
     toml) gate toml "Taplo: format and lint" toml_gate ;;
