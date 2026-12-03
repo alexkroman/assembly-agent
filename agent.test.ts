@@ -104,6 +104,7 @@ describe("the agent", () => {
       "remember",
       "remind_me",
       "search_memory",
+      "search_news",
       "search_web",
       "stop",
       "text_me",

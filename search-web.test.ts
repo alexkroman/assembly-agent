@@ -1,7 +1,8 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { expect, test } from "vitest";
-import searchWeb, { plain } from "./tools/search_web.ts";
+import { plain } from "./brave.ts";
+import searchWeb from "./tools/search_web.ts";
 
 // search_web: Brave on the agent's key, results that name their site and age so the model
 // can say where an answer came from and how current it is, and the Muse-style refusals: a
