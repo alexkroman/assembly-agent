@@ -4,6 +4,7 @@ import { z } from "zod";
 import { alertFlow } from "./workflows/alert.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
 import { appJobFailure, appJobFlow } from "./workflows/app-job.ts";
+import { artifactFailure, artifactFlow } from "./workflows/artifact.ts";
 import { callFlow } from "./workflows/call.ts";
 import { emailFlow } from "./workflows/email.ts";
 import { memorizeFlow } from "./workflows/memorize.ts";
@@ -89,6 +90,25 @@ export const emailResult = workflow({
     body: z.string().describe("The email, written to be read"),
   }),
   run: emailFlow,
+});
+
+export const artifact = workflow({
+  description: "Write or change a Markdown artifact they asked for, and say when it's saved",
+  input: z.union([
+    z.object({
+      clientId: z.string().describe("Whose artifact (their client id), told when it's saved"),
+      name: z.string().describe("A new file's name, from their words"),
+      request: z.string().describe("What they asked for, in their words"),
+    }),
+    z.object({
+      clientId: z.string().describe("Whose artifact (their client id), told when it's saved"),
+      path: z.string().describe("The artifacts/<name>.md file to change"),
+      request: z.string().describe("The change, in their words"),
+    }),
+  ]),
+  run: artifactFlow,
+  // Said on the speaker, or a promised file is silence.
+  onFailure: artifactFailure,
 });
 
 export const memorize = workflow({

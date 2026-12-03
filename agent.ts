@@ -6,6 +6,7 @@ import {
   alert,
   appEvent,
   appJob,
+  artifact,
   call,
   emailResult,
   memorize,
@@ -54,7 +55,19 @@ export default agent({
   // The household's apps (apps.ts, watches.ts), all as runs because a Composio action is
   // round trips too slow for a turn: appJob does every app task and says the answer,
   // appEvent judges and says an event from a watched app, emailResult sends email_me.
-  workflows: { remind, alert, research, memorize, call, appEvent, appJob, emailResult },
+  // Artifacts (artifacts.ts, tools/create_artifact.ts): a page, document or file built by a
+  // run with web search, saved for the page to open, and announced when it's ready.
+  workflows: {
+    remind,
+    alert,
+    research,
+    memorize,
+    call,
+    appEvent,
+    appJob,
+    emailResult,
+    artifact,
+  },
   // What the speaker plays pushed notices at (ctx.sayOnClient): the board's own rate, so
   // the firmware needs no resampler.
   clientInbox: { sampleRate: 16_000 },

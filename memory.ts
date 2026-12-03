@@ -3,8 +3,7 @@ import type { EnvContext } from "@alexkroman1/aai/step";
 import { mine, type Owned } from "./profile.ts";
 import { rest } from "./supabase.ts";
 
-// Memory as Markdown files, one set per user, in the `memory_files` table — the layout
-// Meta's Muse uses:
+// Memory as Markdown files, one set per user, in the `memory_files` table:
 //
 //   SOUL.md                who the assistant is: core truths, boundaries, personality
 //   IDENTITY.md            its name, vibe and tagline
@@ -12,6 +11,7 @@ import { rest } from "./supabase.ts";
 //   MEMORY.md              a short sheet of lasting facts, preferences and commitments
 //   NOTIFICATIONS.md       what they want to be told about unasked, what never, and how
 //   memory/YYYY-MM-DD.md   the day-to-day detail: one section per conversation that day
+//   artifacts/<name>.md    what the assistant wrote for them to keep (artifacts.ts)
 //
 // The four root files and the last two daily notes are loaded whole at the start of
 // every session (context.ts); older daily notes are listed by path and read on demand
@@ -88,6 +88,7 @@ export const MAX_LISTED_NOTES = 48;
 
 const DAILY_RE = /^memory\/(\d{4})-(\d{2})-(\d{2})\.md$/;
 const ROUTINE_RE = /^routines\/[a-z0-9][a-z0-9-]{0,39}\.md$/;
+const ARTIFACT_RE = /^artifacts\/[a-z0-9][a-z0-9-]{0,47}\.md$/;
 
 export function isCoreFile(path: string): path is CoreFile {
   return (CORE_FILES as readonly string[]).includes(path);
@@ -95,10 +96,11 @@ export function isCoreFile(path: string): path is CoreFile {
 
 export const isDailyPath = (path: string) => DAILY_RE.test(path);
 export const isRoutinePath = (path: string) => ROUTINE_RE.test(path);
+export const isArtifactPath = (path: string) => ARTIFACT_RE.test(path);
 
-/** Whether `path` is one this system keeps: a root file, a daily note or a routine. */
+/** Whether `path` is one this system keeps: a root file, a daily note, a routine or an artifact. */
 export function isMemoryPath(path: string): boolean {
-  return isCoreFile(path) || isDailyPath(path) || isRoutinePath(path);
+  return isCoreFile(path) || isDailyPath(path) || isRoutinePath(path) || isArtifactPath(path);
 }
 
 export function maxChars(path: string): number {
@@ -117,8 +119,8 @@ export type MemoryEntry = { path: string; updated_at: string | null; chars: numb
 const enc = encodeURIComponent;
 
 /**
- * Every file: the four root files always (their defaults when unwritten), then routines
- * by name, then daily notes, newest first.
+ * Every file: the root files always (their defaults when unwritten), then routines and
+ * artifacts by name, then daily notes, newest first.
  */
 export async function listFiles(ctx: Owned): Promise<MemoryEntry[]> {
   const rows = await rest<{ path: string; updated_at: string; chars: number }[]>(
@@ -139,12 +141,13 @@ export async function listFiles(ctx: Owned): Promise<MemoryEntry[]> {
     updated_at: r.updated_at,
     chars: r.chars,
   });
-  const routines = rows
-    .filter((r) => isRoutinePath(r.path))
-    .map(entry)
-    .reverse();
+  const byName = (keep: (path: string) => boolean) =>
+    rows
+      .filter((r) => keep(r.path))
+      .map(entry)
+      .reverse();
   const daily = rows.filter((r) => isDailyPath(r.path)).map(entry);
-  return [...core, ...routines, ...daily];
+  return [...core, ...byName(isRoutinePath), ...byName(isArtifactPath), ...daily];
 }
 
 /** One file; a root file nobody has written is its default, a missing daily note undefined. */

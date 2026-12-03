@@ -70,6 +70,13 @@ function matches(row: Row, params: URLSearchParams): boolean {
   return true;
 }
 
+/** Only the columns a plain `select=a,b` names, as PostgREST answers; `*` or none, all. */
+function selected(row: Row, select: string | null): Row {
+  if (!select || select.includes("*") || select.includes("(")) return row;
+  const cols = select.split(",").map((c) => c.trim());
+  return Object.fromEntries(Object.entries(row).filter(([k]) => cols.includes(k)));
+}
+
 /** A request header, whatever case it was sent in. */
 function header(req: FetchRouteRequest, name: string): string {
   const hit = Object.entries(req.headers).find(([k]) => k.toLowerCase() === name);
@@ -112,7 +119,7 @@ export function installFakeSupabase(
       }
       const limit = p.get("limit");
       if (limit) out = out.slice(0, Number(limit));
-      return { body: out };
+      return { body: out.map((r) => selected(r, p.get("select"))) };
     }
     if (req.method === "POST") {
       const conflict = (p.get("on_conflict") ?? "").split(",").filter(Boolean);
@@ -139,8 +146,11 @@ export function installFakeSupabase(
         : { status: 204 };
     }
     if (req.method === "DELETE") {
+      const gone = rows.filter((r) => matches(r, p));
       tables[table] = rows.filter((r) => !matches(r, p));
-      return { status: 204 };
+      return /return=representation/i.test(header(req, "prefer"))
+        ? { status: 200, body: gone.map((r) => selected(computed(table, r), p.get("select"))) }
+        : { status: 204 };
     }
   };
   const net = installStubFetchRoutes([

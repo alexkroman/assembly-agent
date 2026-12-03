@@ -8,11 +8,17 @@ small Node server that holds every API key.
 - **Sign in with AssemblyAI** (Supabase Auth, custom OIDC provider). Everyone gets their
   own agent: memory, profile, connected apps, reminders and history are keyed to their
   user, and the server, not the browser, decides who is asking.
-- **Memory works like Meta's Muse**: Markdown files per user in Supabase —
+- **Memory in Markdown**: Markdown files per user in Supabase —
   `SOUL.md`, `IDENTITY.md`, `USER.md`, `MEMORY.md`, and `memory/YYYY-MM-DD.md` daily
   notes — loaded at every session start, written by the agent during and after each
   conversation, and editable on the page (the Memory icon, a CodeMirror editor).
 - **Apps** (Gmail, Calendar, Slack… via Composio) connect from the Apps icon.
+- **Artifacts**: ask for something to keep ("write me a packing list for Lisbon", "put
+  those quotes in a table") and a background run, with web search, writes it as Markdown
+  to `artifacts/<name>.md` among the memory files (`artifacts.ts`,
+  `workflows/artifact.ts`, the `*_artifact` tools). The speaker says when it's saved; it
+  is viewed, edited and deleted on the Memory page like any other file, and changed by
+  voice too.
 
 ## Run it locally
 

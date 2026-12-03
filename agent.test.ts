@@ -16,6 +16,7 @@ import {
   alert,
   appEvent,
   appJob,
+  artifact,
   call,
   emailResult,
   memorize,
@@ -89,9 +90,13 @@ describe("the agent", () => {
       "call_status",
       "cancel_reminders",
       "confirm_phone",
+      "create_artifact",
       "deep_research",
+      "delete_artifact",
+      "edit_artifact",
       "email_me",
       "forget",
+      "list_artifacts",
       "list_reminders",
       "place_call",
       "pollen",
@@ -156,7 +161,17 @@ describe("the agent", () => {
   test("its workflows are the shared.ts definitions the tools start", () => {
     // Identity, not shape: ctx.workflows.start(remind, …) in a tool is matched to the
     // registered run by this object.
-    const shared = { remind, alert, research, memorize, call, appEvent, appJob, emailResult };
+    const shared = {
+      remind,
+      alert,
+      research,
+      memorize,
+      call,
+      appEvent,
+      appJob,
+      emailResult,
+      artifact,
+    };
     const workflows: Record<string, unknown> = agentDef.workflows ?? {};
     expect(Object.keys(workflows).sort()).toEqual(Object.keys(shared).sort());
     for (const [name, wf] of Object.entries(shared)) expect(workflows[name], name).toBe(wf);
