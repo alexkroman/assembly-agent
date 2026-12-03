@@ -1,4 +1,15 @@
-import { tool, toolFailure } from "@alexkroman1/aai";
+import {
+  addDays,
+  clockTime,
+  daysBetween,
+  isIsoDate,
+  isoDate,
+  spokenDate,
+  spokenTime,
+  tool,
+  toolFailure,
+} from "@alexkroman1/aai";
+import { civilDateIn, clockTimeIn, isTimeZone, zonedInstant } from "@alexkroman1/aai/experimental";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { readProfile, sessionOwner } from "../profile.ts";
@@ -11,8 +22,8 @@ import { readProfile, sessionOwner } from "../profile.ts";
 // weeks, months or business days away, how long until a date, and the next Friday.
 //
 // "Today" and an unnamed zone are THEIR clock (the profile's timezone, which follows the
-// browser), else the server's. Dates are plain YYYY-MM-DD calendar days, so the
-// arithmetic never crosses a daylight-saving change by an hour.
+// browser), else the server's. Dates are plain YYYY-MM-DD calendar days (the SDK's
+// calendar helpers), so the arithmetic never crosses a daylight-saving change by an hour.
 
 const WEEKDAY_NAMES = [
   "Sunday",
@@ -24,122 +35,39 @@ const WEEKDAY_NAMES = [
   "Saturday",
 ] as const;
 const WEEKDAY_INPUT = WEEKDAY_NAMES.map((d) => d.toLowerCase()) as [string, ...string[]];
-const DAY_MS = 86_400_000;
 
-/** A calendar day, no time and no zone. */
-export type Day = { year: number; month: number; day: number };
-
-/** Whether Intl knows the zone (IANA names, "UTC"). */
-export function isZone(zone: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/** The wall clock in `zone` at an instant. */
-export function wallClock(ms: number, zone: string) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone: zone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "numeric",
-      day: "numeric",
-      hour: "numeric",
-      minute: "numeric",
-      second: "numeric",
-    })
-      .formatToParts(ms)
-      .map((p) => [p.type, Number(p.value)]),
-  ) as Record<"year" | "month" | "day" | "hour" | "minute" | "second", number>;
-  return parts;
-}
-
-/** Minutes `zone` is ahead of UTC at an instant. */
-export function offsetMinutes(ms: number, zone: string): number {
-  const w = wallClock(ms, zone);
-  const asUtc = Date.UTC(w.year, w.month - 1, w.day, w.hour, w.minute, w.second);
-  return Math.round((asUtc - Math.floor(ms / 1000) * 1000) / 60_000);
-}
-
-/** "+05:30", "-08:00", "+00:00". */
-export function formatOffset(minutes: number): string {
-  const sign = minutes < 0 ? "-" : "+";
-  const abs = Math.abs(minutes);
-  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
-  const mm = String(abs % 60).padStart(2, "0");
-  return `${sign}${hh}:${mm}`;
-}
-
-/**
- * The instant a wall-clock time in `zone` names. In a spring-forward gap (2:30 AM that
- * never happens) it lands an hour on, as clocks do; in a fall-back hour, the first one.
- */
-export function wallToInstant(day: Day, hour: number, minute: number, zone: string): number {
-  const naive = Date.UTC(day.year, day.month - 1, day.day, hour, minute);
-  // The offset before the change: the first of a repeated hour, the clock jumping a gap.
-  const before = offsetMinutes(naive - DAY_MS / 2, zone);
-  const after = offsetMinutes(naive + DAY_MS / 2, zone);
-  const first = naive - before * 60_000;
-  const second = naive - after * 60_000;
-  // Neither reads back in a gap: the old offset carries it past the jump.
-  return offsetMinutes(first, zone) !== before && offsetMinutes(second, zone) === after
-    ? second
-    : first;
-}
-
-/** Day → its count of days since 1970-01-01. */
-const epochDay = (d: Day) => Date.UTC(d.year, d.month - 1, d.day) / DAY_MS;
-
-function fromEpochDay(n: number): Day {
-  const at = new Date(n * DAY_MS);
-  return { year: at.getUTCFullYear(), month: at.getUTCMonth() + 1, day: at.getUTCDate() };
-}
-
-export const isoDay = (d: Day) =>
-  `${String(d.year).padStart(4, "0")}-${String(d.month).padStart(2, "0")}-${String(d.day).padStart(2, "0")}`;
-
-/** "2026-02-30" and "2026-13-01" are not days. */
-export function parseDay(text: string): Day | undefined {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text.trim());
-  if (!m) return undefined;
-  const day = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
-  return isoDay(fromEpochDay(epochDay(day))) === isoDay(day) ? day : undefined;
-}
+const pad = (n: number, width = 2) => String(n).padStart(width, "0");
+const ymd = (year: number, month: number, day: number) =>
+  `${pad(year, 4)}-${pad(month)}-${pad(day)}`;
+const yearOf = (iso: string) => Number(iso.slice(0, 4));
 
 /** 0 is Sunday. */
-export const weekdayIndex = (d: Day) => (((epochDay(d) + 4) % 7) + 7) % 7;
-
-export const isLeapYear = (y: number) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+export const weekdayIndex = (iso: string) => ((daysBetween("1970-01-04", iso) % 7) + 7) % 7;
 
 /** ISO 8601 week number (weeks start Monday; week 1 holds the year's first Thursday). */
-export function isoWeek(d: Day): number {
-  const n = epochDay(d);
-  const thursday = n - ((weekdayIndex(d) + 6) % 7) + 3;
-  const jan1 = epochDay({ year: fromEpochDay(thursday).year, month: 1, day: 1 });
-  return Math.floor((thursday - jan1) / 7) + 1;
+export function isoWeek(iso: string): number {
+  const thursday = addDays(iso, 3 - ((weekdayIndex(iso) + 6) % 7));
+  return Math.floor(daysBetween(ymd(yearOf(thursday), 1, 1), thursday) / 7) + 1;
 }
-
-export const addDays = (d: Day, n: number) => fromEpochDay(epochDay(d) + n);
 
 /** Jan 31 plus a month is Feb 28 (or 29): the end of the month, never March. */
-export function addMonths(d: Day, n: number): Day {
-  const total = d.year * 12 + (d.month - 1) + n;
+export function addMonths(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
+  const total = y * 12 + (m - 1) + n;
   const year = Math.floor(total / 12);
   const month = (total % 12) + 1;
-  const last = fromEpochDay(epochDay({ year, month: month + 1, day: 1 }) - 1).day;
-  return { year, month, day: Math.min(d.day, last) };
+  const last = Number(
+    addDays(ymd(year + Math.floor(month / 12), (month % 12) + 1, 1), -1).slice(8),
+  );
+  return ymd(year, month, Math.min(d, last));
 }
 
-const isWeekend = (d: Day) => weekdayIndex(d) === 0 || weekdayIndex(d) === 6;
+const isWeekend = (iso: string) => weekdayIndex(iso) === 0 || weekdayIndex(iso) === 6;
 
 /** Monday–Friday steps; from a weekend day the first step lands on the next business day. */
-export function addBusinessDays(d: Day, n: number): Day {
+export function addBusinessDays(iso: string, n: number): string {
   const step = n < 0 ? -1 : 1;
-  let at = d;
+  let at = iso;
   for (let left = Math.abs(n); left > 0; ) {
     at = addDays(at, step);
     if (!isWeekend(at)) left--;
@@ -148,37 +76,33 @@ export function addBusinessDays(d: Day, n: number): Day {
 }
 
 /** Weekdays (Mon–Fri) after `from` up to and including `to`; negative when `to` is earlier. */
-export function businessDaysBetween(from: Day, to: Day): number {
-  const [a, b, sign] = epochDay(to) >= epochDay(from) ? [from, to, 1] : [to, from, -1];
+export function businessDaysBetween(from: string, to: string): number {
+  const [a, b, sign] = daysBetween(from, to) >= 0 ? [from, to, 1] : [to, from, -1];
   let count = 0;
-  for (let n = epochDay(a) + 1; n <= epochDay(b); n++) if (!isWeekend(fromEpochDay(n))) count++;
+  for (let at = addDays(a, 1); daysBetween(at, b) >= 0; at = addDays(at, 1)) {
+    if (!isWeekend(at)) count++;
+  }
   return sign * count;
 }
 
-/** The day as said aloud: "Thursday, December 3, 2026". */
-export const spokenDay = (d: Day) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  }).format(epochDay(d) * DAY_MS);
+/** "+05:30", "-08:00", "+00:00": `zone`'s offset from UTC at an instant. */
+export function utcOffset(ms: number, zone: string): string {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "longOffset" })
+    .formatToParts(ms)
+    .find((p) => p.type === "timeZoneName")?.value;
+  return !name || name === "GMT" ? "+00:00" : name.slice(3);
+}
 
-const spokenTime = (hour: number, minute: number) =>
-  new Intl.DateTimeFormat("en-US", {
-    timeZone: "UTC",
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(Date.UTC(2000, 0, 1, hour, minute));
+/** The day as said aloud, with its year: "Thursday, December 3, 2026". */
+const spokenDay = (iso: string) => `${spokenDate(iso)}, ${yearOf(iso)}`;
 
 /** Everything worth saying about a day, relative to `today`. */
-function describeDay(d: Day, today: Day) {
-  const fromToday = epochDay(d) - epochDay(today);
+function describeDay(iso: string, today: string) {
+  const fromToday = daysBetween(today, iso);
   return {
-    date: isoDay(d),
-    weekday: WEEKDAY_NAMES[weekdayIndex(d)],
-    spoken: spokenDay(d),
+    date: iso,
+    weekday: WEEKDAY_NAMES[weekdayIndex(iso)],
+    spoken: spokenDay(iso),
     daysFromToday: fromToday,
     relative:
       fromToday === 0
@@ -195,15 +119,15 @@ function describeDay(d: Day, today: Day) {
 
 /** The clock in `zone` at `ms`, said and written. */
 function describeMoment(ms: number, zone: string) {
-  const w = wallClock(ms, zone);
-  const day = { year: w.year, month: w.month, day: w.day };
+  const date = civilDateIn(ms, zone);
+  const time = clockTimeIn(ms, zone);
   return {
     zone,
-    date: isoDay(day),
-    time: `${String(w.hour).padStart(2, "0")}:${String(w.minute).padStart(2, "0")}`,
-    weekday: WEEKDAY_NAMES[weekdayIndex(day)],
-    spoken: `${spokenTime(w.hour, w.minute)}, ${spokenDay(day)}`,
-    utcOffset: formatOffset(offsetMinutes(ms, zone)),
+    date,
+    time,
+    weekday: WEEKDAY_NAMES[weekdayIndex(date)],
+    spoken: `${spokenTime(time)}, ${spokenDay(date)}`,
+    utcOffset: utcOffset(ms, zone),
   };
 }
 
@@ -216,8 +140,8 @@ const zoneField = (who: string) =>
         "'UTC'): pick the zone of the city they named. Leave it out for their own time zone.",
     );
 
-const dateField = (what: string) =>
-  z.string().optional().describe(`${what}, as YYYY-MM-DD. Leave it out for today.`);
+// isoDate states YYYY-MM-DD and refuses a day that isn't one (Feb 30) before execute runs.
+const dateField = (what: string) => isoDate(`${what}; leave it out for today`).optional();
 
 export default tool({
   description:
@@ -233,13 +157,9 @@ export default tool({
     zone: zoneField("For now and date_info: the place to read the clock in,"),
     from_zone: zoneField("For convert: the zone the time is in,"),
     to_zone: zoneField("For convert: the zone to give it in,"),
-    time: z
-      .string()
-      .regex(/^\d{2}:\d{2}$/, "HH:MM, 24-hour, zero-padded")
-      .optional()
-      .describe("For convert: the time of day, HH:MM 24-hour (3 PM is 15:00)"),
-    date: dateField("For convert, date_info, add and between: the (first) date"),
-    to_date: z.string().optional().describe("For between: the second date, YYYY-MM-DD (required)"),
+    time: clockTime("for convert, the time of day (3 PM is 15:00)").optional(),
+    date: dateField("for convert, date_info, add and between, the (first) date"),
+    to_date: isoDate("for between, the second date (required)").optional(),
     amount: z
       .number()
       .int()
@@ -262,21 +182,16 @@ export default tool({
     const saved = isToolFailure(owner)
       ? undefined
       : (await readProfile(owner).catch(() => undefined))?.timezone;
-    const home = saved && isZone(saved) ? saved : Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const home = isTimeZone(saved) ? saved : Intl.DateTimeFormat().resolvedOptions().timeZone;
     const zoneOf = (given: string | undefined) => {
       const zone = given?.trim() || home;
-      return isZone(zone) ? zone : undefined;
+      return isTimeZone(zone) ? zone : undefined;
     };
-    const dayOf = (given: string | undefined, today: Day) =>
-      given === undefined ? today : parseDay(given);
 
     const now = Date.now();
     const zone = zoneOf(args.zone);
     if (!zone) return toolFailure(`"${args.zone}" is not a time zone; use an IANA name.`);
-    const wall = wallClock(now, zone);
-    const today = { year: wall.year, month: wall.month, day: wall.day };
-    const badDate = (text: string | undefined) =>
-      toolFailure(`"${text}" is not a calendar date; use YYYY-MM-DD.`);
+    const today = civilDateIn(now, zone);
 
     switch (args.operation) {
       case "now":
@@ -290,15 +205,10 @@ export default tool({
           return toolFailure(`"${bad}" is not a time zone; use an IANA name.`);
         }
         if (!args.time) return toolFailure("Convert needs a time, HH:MM.");
-        const [hour, minute] = args.time.split(":").map(Number) as [number, number];
-        if (hour > 23 || minute > 59) return toolFailure(`"${args.time}" is not a time of day.`);
-        const fromWall = wallClock(now, from);
-        const fromToday = { year: fromWall.year, month: fromWall.month, day: fromWall.day };
-        const day = dayOf(args.date, fromToday);
-        if (!day) return badDate(args.date);
-        const at = wallToInstant(day, hour, minute, from);
+        const day = args.date ?? civilDateIn(now, from);
+        const at = zonedInstant(day, args.time, from);
         const there = describeMoment(at, to);
-        const dayShift = epochDay(parseDay(there.date) as Day) - epochDay(day);
+        const dayShift = daysBetween(day, there.date);
         return {
           from: describeMoment(at, from),
           to: there,
@@ -307,19 +217,18 @@ export default tool({
       }
 
       case "date_info": {
-        const day = dayOf(args.date, today);
-        if (!day) return badDate(args.date);
+        const day = args.date ?? today;
+        const year = yearOf(day);
         return {
           ...describeDay(day, today),
           isoWeek: isoWeek(day),
-          dayOfYear: epochDay(day) - epochDay({ year: day.year, month: 1, day: 1 }) + 1,
-          leapYear: isLeapYear(day.year),
+          dayOfYear: daysBetween(ymd(year, 1, 1), day) + 1,
+          leapYear: isIsoDate(ymd(year, 2, 29)),
         };
       }
 
       case "add": {
-        const day = dayOf(args.date, today);
-        if (!day) return badDate(args.date);
+        const day = args.date ?? today;
         if (args.amount === undefined || !args.unit) {
           return toolFailure("Add needs an amount and a unit.");
         }
@@ -334,16 +243,14 @@ export default tool({
                 : args.unit === "years"
                   ? addMonths(day, 12 * n)
                   : addBusinessDays(day, n);
-        return { from: isoDay(day), ...describeDay(result, today) };
+        return { from: day, ...describeDay(result, today) };
       }
 
       case "between": {
-        const from = dayOf(args.date, today);
-        if (!from) return badDate(args.date);
-        if (!args.to_date) return toolFailure("Between needs to_date, YYYY-MM-DD.");
-        const to = parseDay(args.to_date);
-        if (!to) return badDate(args.to_date);
-        const days = epochDay(to) - epochDay(from);
+        const from = args.date ?? today;
+        const to = args.to_date;
+        if (!to) return toolFailure("Between needs to_date, YYYY-MM-DD.");
+        const days = daysBetween(from, to);
         return {
           from: describeDay(from, today),
           to: describeDay(to, today),
