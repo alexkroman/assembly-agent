@@ -1,7 +1,7 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
-import { expect, test } from "vitest";
-import { plain } from "./brave.ts";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { braveRetry, plain } from "./brave.ts";
 import searchWeb from "./tools/search_web.ts";
 
 // search_web: Brave on the agent's key, results that name their site and age so the model
@@ -10,6 +10,14 @@ import searchWeb from "./tools/search_web.ts";
 
 const env = { BRAVE_API_KEY: "brave-test" };
 const ctx = () => createToolContext({ env });
+
+// Brave's per-second cap is waited out (brave.ts); no real waiting here.
+beforeEach(() => {
+  braveRetry.delayMs = 0;
+});
+afterEach(() => {
+  braveRetry.delayMs = 1100;
+});
 
 function brave(answer: { status?: number; body?: unknown }) {
   return installStubFetchRoutes({ "GET api.search.brave.com": answer });
@@ -80,6 +88,19 @@ test("a refused key and a rate limit are failures the model can say", async () =
   expect(await runTool(searchWeb, { query: "anything" }, ctx())).toMatchObject({
     error: expect.stringContaining("busy"),
   });
+});
+
+test("a 429 from Brave's per-second cap is waited out, then searched again", async () => {
+  let calls = 0;
+  const net = installStubFetchRoutes({
+    "GET api.search.brave.com": () =>
+      ++calls === 1
+        ? { status: 429, body: {} }
+        : { body: { web: { results: [{ title: "It worked", url: "https://a.example/" }] } } },
+  });
+  const out = await runTool(searchWeb, { query: "anything" }, ctx());
+  expect(out).toMatchObject({ results: [{ title: "It worked" }] });
+  expect(net.to("GET api.search.brave.com")).toHaveLength(2);
 });
 
 test("plain() drops tags, decodes entities and caps the length", () => {

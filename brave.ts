@@ -66,6 +66,32 @@ export function moreOf(r: BraveResult): { more?: string[] } {
 /** A pasted address is a request to open it, not to search for it. */
 export const isAddress = (query: string) => /^(https?:\/\/|www\.)\S+$/i.test(query);
 
+/**
+ * Brave's per-second cap (1 a second on the free plan) refuses a burst with a 429:
+ * search_news's extra searches run in parallel, and a search's rich callback follows it
+ * at once. The window is one second, so a refused request waits it out and tries again.
+ * Mutable for tests only.
+ */
+export const braveRetry = { delayMs: 1100, retries: 2 };
+
+/** A Brave GET that waits out the per-second cap; other refusals throw as they came. */
+export async function braveGet(
+  ctx: EnvContext & { signal?: AbortSignal },
+  path: string,
+): Promise<unknown> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await brave(ctx, "GET", path);
+    } catch (err) {
+      if (!(err instanceof HttpError && err.status === 429) || attempt >= braveRetry.retries)
+        throw err;
+      // Staggered, so requests refused together don't collide again.
+      await new Promise((resolve) => setTimeout(resolve, braveRetry.delayMs * (attempt + 1)));
+      ctx.signal?.throwIfAborted();
+    }
+  }
+}
+
 /** A Brave GET, with every refusal answered as a failure the model can say. */
 export async function askBrave(
   what: string,
@@ -73,7 +99,7 @@ export async function askBrave(
   path: string,
 ): Promise<unknown | ToolFailure> {
   try {
-    return await brave(ctx, "GET", path);
+    return await braveGet(ctx, path);
   } catch (err) {
     if (!(err instanceof HttpError)) throw err;
     if (err.status === 401 || err.status === 403 || err.status === 422)

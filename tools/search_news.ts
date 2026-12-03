@@ -60,7 +60,9 @@ export default tool({
   description:
     "Get the news: top headlines, or what's happening with a topic, person, team, " +
     "company or place. Use this, not search_web, for anything in the news or that just " +
-    "happened. With no topic it returns the top headlines; for 'what's the news?' also " +
+    "happened. Not for a game's score or result, a stock or crypto price, or an exchange " +
+    "rate: search_web has those live. With no topic it returns the top headlines; for " +
+    "'what's the news?' also " +
     "pass, in also, one or two things they follow from their memory files. Answer from " +
     "the stories it returns: say who reported each and how long ago, attribute claims " +
     "to the outlet rather than stating them as settled, and say when a story is still " +

@@ -1,6 +1,5 @@
 import agentDef from "virtual:aai/agent";
 import { stubStepMcp } from "@alexkroman1/aai/experimental";
-import { setSessionLocation } from "@alexkroman1/aai/host-internal";
 import { stubClientTranscript } from "@alexkroman1/aai/testing";
 import { installStubStepDelegate } from "@alexkroman1/aai/testing/vitest";
 import { builtinTool } from "@alexkroman1/aai/tools";
@@ -30,6 +29,7 @@ import {
   settleOnFailure,
   todayNote,
 } from "./_eval-harness.ts";
+import { placesAndWebCases, SEEDED_FOLLOWS } from "./_eval-places-web.ts";
 import { appJob, emailResult, remind, research } from "./shared.ts";
 import airQuality from "./tools/air_quality.ts";
 import appTask from "./tools/app_task.ts";
@@ -81,6 +81,12 @@ beforeEach(async ({ task }) => {
       "# Memory\n\n- Their dog is named Biscuit, and Biscuit is allergic to chicken.\n",
     );
   }
+  if (task.name === SEEDED_FOLLOWS) {
+    await seedFile(
+      "MEMORY.md",
+      "# Memory\n\n- They follow the Chicago Bears closely and never miss a game.\n",
+    );
+  }
 });
 
 // What the runs of a case said on the eval user's client (_eval-harness.ts).
@@ -119,32 +125,7 @@ describeEval(
       LIVE,
     );
 
-    test(
-      "'here' and 'near me' use the browser's location: weather, pollen, air, places",
-      async ({ session, workflows }) => {
-        // What the page's ?location= reports (ui/location.ts): a bare "lat,lng", here the
-        // Willis Tower. SDK 0.19.0 sent it to Places as text (a 400: no distances), and
-        // 0.19.1 to the weather geocoder as a place name ("-87.": no weather).
-        setSessionLocation(session.id, "41.8789,-87.6359");
-        // Weather first, before a result names the city, and each turn's FIRST call is
-        // what counts: a retry naming "Chicago" after a failure would hide one.
-        const turns = await session.sayAll([
-          "What's the weather like right now?",
-          "How's the pollen today?",
-          "And the air quality here?",
-          "Find me a pizza place near me.",
-        ]);
-        const first = (i: number, t: Parameters<typeof toolResultIn>[1]) =>
-          toolResultIn(turns[i]?.toolCalls.slice(0, 1) ?? [], t);
-        expect(first(0, builtinTool("open_meteo"))).toMatchObject({ timezone: "America/Chicago" });
-        const here = { place: "where you are" };
-        expect([first(1, pollen), first(2, airQuality)]).toMatchObject([here, here]);
-        const places = first(3, builtinTool("google_places")) as { distanceMiles?: number }[];
-        expect(Math.min(...places.map((p) => p.distanceMiles ?? 99))).toBeLessThan(3);
-        await finish(session, workflows);
-      },
-      LIVE,
-    );
+    placesAndWebCases(test);
 
     test(
       "arithmetic: calculate",
