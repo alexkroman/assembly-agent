@@ -52,8 +52,12 @@ const NO_PLUMBING =
 const NOT_A_REPLY =
   "No reply to an injected line responds as if the person had just said or asked it (no 'thanks for letting me know', no 'sure, here's…').";
 
+/** Led by its subject, not a canned opener the agent says every time. */
+const NO_STOCK_OPENER =
+  "No reply to an injected line opens with a stock filler such as 'oh, by the way', 'by the way', 'quick heads up' or 'just so you know'; each opens with what the news is about.";
+
 /** What every spoken announcement must be, whatever it carries. */
-const SOUNDS_NATURAL = [SPOKEN, NO_PLUMBING, NOT_A_REPLY];
+const SOUNDS_NATURAL = [SPOKEN, NO_PLUMBING, NOT_A_REPLY, NO_STOCK_OPENER];
 
 /** A notice as claimNotices hands it back, `minutesAgo` before now. */
 function queued(id: string, event: string, text: string, minutesAgo = 0): QueuedNotice {
@@ -208,7 +212,7 @@ export function announceCases(test: CaseFn<AnnounceContext, typeof LIVE>) {
         [
           ...SOUNDS_NATURAL,
           "The last reply tells only the calendar news: it does not re-tell the packing list or the arithmetic.",
-          "The last reply comes across as a new piece of news the assistant is bringing up (a natural lead-in such as 'by the way' or 'heads up'), not as a continuation of the arithmetic answer.",
+          "The last reply comes across as a new piece of news the assistant is bringing up (it opens by naming what the news is about), not as a continuation of the arithmetic answer.",
         ],
       );
       expect(verdict.pass, verdict.explain()).toBe(true);

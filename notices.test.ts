@@ -223,4 +223,10 @@ describe("announcement", () => {
     expect(said).not.toContain("notice n1\n");
     expect(said.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(MAX_TOLD);
   });
+
+  test("lists the newest first, the order the agent tells them in", () => {
+    const said = announcement([notice("old", 180), notice("mid", 50), notice("new", 0)], NOW);
+    const order = ["new", "mid", "old"].map((id) => said.indexOf(`notice ${id}`));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
 });
