@@ -346,4 +346,27 @@ describe("what it can't do, said plainly", () => {
     const out = await runTool(travelTime, { destination: "Tartine", arrive_by: "19:00" }, asSam());
     expect(out).toMatchObject({ error: "Route lookup failed: HTTP 500" });
   });
+
+  test("the next-trip lookup for a transit deadline too soon failing", async () => {
+    // Planned backward from 12:10, the trip left at 11:50; asking for one leaving now fails.
+    const gone = {
+      transitDetails: {
+        stopDetails: {
+          departureTime: "2026-12-03T19:50:00Z",
+          arrivalTime: "2026-12-03T20:10:00Z",
+        },
+      },
+    };
+    backend((b) =>
+      b.arrivalTime
+        ? { body: { routes: [{ duration: "1200s", legs: [{ steps: [gone] }] }] } }
+        : { status: 500, body: {} },
+    );
+    const out = await runTool(
+      travelTime,
+      { destination: "Tartine", mode: "transit", arrive_by: "12:10" },
+      asSam(),
+    );
+    expect(out).toMatchObject({ error: "Route lookup failed: HTTP 500" });
+  });
 });
