@@ -1,7 +1,7 @@
 import type { EnvContext } from "@alexkroman1/aai/step";
 import { HttpError } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { brave, plain } from "./brave.ts";
+import { braveGet, plain } from "./brave.ts";
 
 // Brave's rich results: live data its partners supply when a query has some. A web search
 // made with enable_rich_callback answers with `rich.hint` ({ vertical, callback_key }),
@@ -265,7 +265,7 @@ export async function richOf(
   const params = new URLSearchParams({ callback_key: hint.callback_key });
   let body: unknown;
   try {
-    body = await brave(ctx, "GET", `/web/rich?${params}`);
+    body = await braveGet(ctx, `/web/rich?${params}`);
   } catch (err) {
     if (err instanceof HttpError) return;
     throw err;

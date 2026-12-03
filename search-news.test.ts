@@ -1,6 +1,7 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { braveRetry } from "./brave.ts";
 import searchNews, { topicOf } from "./tools/search_news.ts";
 
 // search_news: Brave's News API. Time words are a filter, never query words;
@@ -9,6 +10,14 @@ import searchNews, { topicOf } from "./tools/search_news.ts";
 
 const env = { BRAVE_API_KEY: "brave-test" };
 const ctx = () => createToolContext({ env });
+
+// Brave's per-second cap is waited out (brave.ts); no real waiting here.
+beforeEach(() => {
+  braveRetry.delayMs = 0;
+});
+afterEach(() => {
+  braveRetry.delayMs = 1100;
+});
 
 type Reply = { status?: number; body?: unknown };
 
@@ -149,4 +158,27 @@ test("a body it doesn't know is skipped like an empty one", async () => {
   expect(await runTool(searchNews, { topic: "rates" }, ctx())).toMatchObject({
     error: expect.stringContaining("No news found"),
   });
+});
+
+test("extra searches refused by the per-second cap are retried, not dropped", async () => {
+  // The free plan's 1 a second: the parallel `also` searches came back 429 and the
+  // things they follow silently vanished from "what's the news?".
+  const refused = new Set<string>();
+  const net = installStubFetchRoutes({
+    "GET api.search.brave.com": (req) => {
+      const q = req.searchParams.get("q") ?? "";
+      if (q !== "top headlines" && !refused.has(q)) {
+        refused.add(q);
+        return { status: 429, body: {} };
+      }
+      return {
+        body: { results: [result(`${q} story`, `https://news.example/${encodeURIComponent(q)}`)] },
+      };
+    },
+  });
+  const out = await runTool(searchNews, { also: ["Chicago Bears"] }, ctx());
+  expect(out).toMatchObject({
+    sections: [{ about: "top headlines" }, { about: "Chicago Bears" }],
+  });
+  expect(net.to("GET api.search.brave.com")).toHaveLength(3);
 });

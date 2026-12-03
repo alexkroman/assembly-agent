@@ -196,6 +196,47 @@ describe("travel_time", () => {
     expect(call?.headers["x-goog-fieldmask"]).toContain("routes.legs.steps.transitDetails");
   });
 
+  test("transit to a deadline too soon: the next trip leaving now, late", async () => {
+    // Noon now, "by 12:10". Planned backward from 12:10, Google's trip left at 11:50;
+    // leaving now, the next one gets there at 12:35.
+    const trip = (dep: string, arr: string) => ({
+      body: {
+        routes: [
+          {
+            duration: "1200s",
+            legs: [
+              {
+                steps: [
+                  {
+                    transitDetails: {
+                      transitLine: { name: "BART" },
+                      stopDetails: {
+                        departureTime: `2026-12-03T${dep}:00Z`,
+                        arrivalTime: `2026-12-03T${arr}:00Z`,
+                      },
+                    },
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    });
+    const fake = backend((b) => (b.arrivalTime ? trip("19:50", "20:10") : trip("20:15", "20:35")));
+    const out = await runTool(
+      travelTime,
+      { destination: "Tartine", mode: "transit", arrive_by: "12:10" },
+      asSam(),
+    );
+    expect(out).toMatchObject({ late: true, leave: "in 15 minutes", arrive: "in 35 minutes" });
+    expect(out).toMatchObject({ minutes: 20, rides: [{ line: "BART", departs: "in 15 minutes" }] });
+    expect(routeCalls(fake).map((c) => (c.json as Body).arrivalTime)).toEqual([
+      "2026-12-03T20:10:00.000Z",
+      undefined,
+    ]);
+  });
+
   test("transit with no timed ride (or no ride) falls back to the route's duration", async () => {
     backend(() => ({
       body: {
