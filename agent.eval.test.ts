@@ -1,12 +1,12 @@
 import agentDef from "virtual:aai/agent";
 import { stubStepMcp } from "@alexkroman1/aai/experimental";
-import { stubClientTranscript } from "@alexkroman1/aai/testing";
 import { builtinTool } from "@alexkroman1/aai/tools";
 import {
   customEventsIn,
   describeEval,
   evalRunOf,
   expectCalled,
+  installStubClientTranscript,
   installStubStepDelegate,
   lastToolResultIn,
   toolArgsIn,
@@ -17,9 +17,8 @@ import { dailyPath } from "#src/memory/memory.ts";
 import { appJob, emailResult, remind, research } from "#src/shared.ts";
 import { announceCases } from "./evals/announce.ts";
 import { conversationCases } from "./evals/conversation.ts";
-import { groundingCases, groundingSeeds } from "./evals/grounding.ts";
+import { groundingCases } from "./evals/grounding.ts";
 import {
-  AGENT_ENV,
   atClient,
   cleanupAll,
   EVAL_PHONE,
@@ -35,8 +34,8 @@ import {
   seedProfile,
   setEvalAgent,
 } from "./evals/harness.ts";
-import { placesAndWebCases, SEEDED_FOLLOWS } from "./evals/places-web.ts";
-import { productionCases, productionSeeds } from "./evals/production.ts";
+import { placesAndWebCases } from "./evals/places-web.ts";
+import { productionCases } from "./evals/production.ts";
 import airQuality from "./tools/air_quality.ts";
 import appTask from "./tools/app_task.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";
@@ -73,32 +72,16 @@ import updateProfile from "./tools/update_profile.ts";
 // real (installStubStepDelegate, in those two cases). The tool choice and the run's other
 // stages are still measured live.
 
-// The agent as a page connects it: with the browser's location and zone a case seeds
-// (nextSessionAt), recorded as each session starts so its opening can use them.
+// The agent as a page connects it: with the browser's zone a case names (`timeZone`),
+// recorded as each session starts so its opening can use it.
 const evalAgentDef = atClient(agentDef);
 setEvalAgent(evalAgentDef);
 afterAll(cleanupAll);
 
-// The session's context is built when it CONNECTS, which is before a case body runs, so
-// what a case needs in memory at the start is seeded here, by case name — on the case's
-// own tenant, minted first (evals/harness.ts: no case replays another's conversation).
-const SEEDED_BIOGRAPHY = "a fact in MEMORY.md before the session is in what it knows";
-beforeEach(async ({ task }) => {
+// Each case on a tenant of its own (evals/harness.ts: no case replays another's
+// conversation). What its context must find when it connects is the case's `seed`.
+beforeEach(() => {
   nextEvalClient();
-  await groundingSeeds(task.name);
-  await productionSeeds(task.name);
-  if (task.name === SEEDED_BIOGRAPHY) {
-    await seedFile(
-      "MEMORY.md",
-      "# Memory\n\n- Their dog is named Biscuit, and Biscuit is allergic to chicken.\n",
-    );
-  }
-  if (task.name === SEEDED_FOLLOWS) {
-    await seedFile(
-      "MEMORY.md",
-      "# Memory\n\n- They follow the Chicago Bears closely and never miss a game.\n",
-    );
-  }
 });
 
 // What the runs of a case queued for the agent to tell the eval user (evals/harness.ts).
@@ -172,11 +155,21 @@ describeEval(
 
     // --- Memory files ----------------------------------------------------------------------
 
-    test(SEEDED_BIOGRAPHY, async ({ session }) => {
-      const turn = await session.say("What's my dog's name, and what can't he eat?");
-      expect(turn.text).toMatch(/biscuit/i);
-      expect(turn.text).toMatch(/chicken/i);
-    });
+    test(
+      "a fact in MEMORY.md before the session is in what it knows",
+      async ({ session }) => {
+        const turn = await session.say("What's my dog's name, and what can't he eat?");
+        expect(turn.text).toMatch(/biscuit/i);
+        expect(turn.text).toMatch(/chicken/i);
+      },
+      {
+        seed: () =>
+          seedFile(
+            "MEMORY.md",
+            "# Memory\n\n- Their dog is named Biscuit, and Biscuit is allergic to chicken.\n",
+          ),
+      },
+    );
 
     test("remember writes a fact to MEMORY.md now", async ({ session }) => {
       const turn = await session.say(
@@ -252,7 +245,7 @@ describeEval(
       // The eval host keeps no session log for a step to read, so the dream is handed
       // THIS conversation, as it was actually said, the way the runtime's reader would.
       const startedAt = Date.now() - 60_000;
-      const transcript = stubClientTranscript({
+      installStubClientTranscript({
         sessions: [
           {
             sessionId: session.id,
@@ -266,7 +259,6 @@ describeEval(
           },
         ],
       });
-      onTestFinished(transcript.restore);
       const runs = await finish(session, workflows);
       const dream = runs.find((r) => r.workflow === "memorize");
       expect(dream?.status, dream?.error).toBe("completed");
@@ -482,9 +474,10 @@ describeEval(
     get clientId() {
       return evalClient();
     },
-    env: AGENT_ENV,
+    // The session and engine run on the env `aai dev` would build (aai eval passes it), and
+    // every run a case started is settled before the next case seeds (evalCase).
+    settleRuns: true,
     workflowOptions: {
-      env: AGENT_ENV,
       timeoutMs: 240_000,
       speech: async () => new Uint8Array(3200),
     },
