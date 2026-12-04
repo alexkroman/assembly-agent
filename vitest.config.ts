@@ -5,7 +5,7 @@ import { defineAgentTestConfig } from "@alexkroman1/aai/testing/vite";
 // security review's checkout of this repo), `caller/` (its own project) and `server/` (its
 // own node:test suite) are not ours.
 //
-// Coverage (`./check.sh coverage`) measures the agent (its tools, workflows and the
+// Coverage (`scripts/check.sh coverage`) measures the agent (its tools, workflows and the
 // modules they share) and the browser (ui/, client.tsx: their specs, under
 // jsdom). Not measured here: server.mjs and auth.mjs (their own node:test suite and
 // floor, the `server` gate), one-off scripts, and the spec helpers themselves.

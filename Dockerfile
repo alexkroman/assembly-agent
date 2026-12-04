@@ -6,7 +6,7 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# Bundle the agent and the page. The specs run in CI (./check.sh), not in the image.
+# Bundle the agent and the page. The specs run in CI (scripts/check.sh), not in the image.
 RUN npx aai build --skip-tests
 
 FROM node:24-slim

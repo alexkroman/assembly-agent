@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Every gate this project must pass before a commit, fastest first, stopping at the first
-# that fails. `./check.sh` runs them all; `./check.sh lint types` runs just those;
-# `./check.sh --fix` formats and lint-fixes first. Evals are separate (`npm run eval`):
+# that fails. `scripts/check.sh` runs them all; `scripts/check.sh lint types` runs just those;
+# `scripts/check.sh --fix` formats and lint-fixes first. Evals are separate (`npm run eval`):
 # they drive a live model and spend money.
 set -euo pipefail
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 
 FIX=0
 GATES=()

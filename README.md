@@ -29,6 +29,28 @@ small Node server that holds every API key.
   `speech.announce`, via `POST /api/announce`) as soon as it arrives while the orb is on,
   or the next time the orb is turned on. Nothing plays while the orb is off.
 
+## Layout
+
+```text
+agent.ts, client.tsx,     the aai entry points: the aai CLI looks for these, and for
+system-prompt.md,         tools/ (one file per tool) and workflows/, at the root
+index.html
+tools/  workflows/        the agent's tools and background workflows
+ui/                       the page's components
+src/                      what tools/ and workflows/ share, by domain (memory/, calls/,
+                          reminders/, apps/, messaging/, search/, artifacts/)
+server/                   the Node server in front of the agent: sign-in, tenancy, keys
+test/helpers/             what the specs share
+evals/                    agent.eval.test.ts's cases (it stays at the root for `aai eval`)
+scripts/                  check.sh, the guards, one-off setup
+supabase/                 migrations
+caller/                   the calling agent: its own project, deployed on its own
+```
+
+Each spec sits beside the code it covers (`src/memory/memory.test.ts`). `src/` and
+`test/` are imported as `#src/…` and `#test/…` (`package.json` `imports`), and
+same-folder imports stay relative.
+
 ## Run it locally
 
 ```sh
@@ -80,10 +102,10 @@ All are server-side and read from the environment; none reaches the browser
 ## Checks
 
 ```sh
-./check.sh          # every gate below, fastest first; CI runs exactly this
-./check.sh --fix    # format and lint-fix first
-./check.sh sql yaml # just those gates
-npm run eval        # agent.eval.test.ts: real sessions against a live model (spends money)
+scripts/check.sh          # every gate below, fastest first; CI runs exactly this
+scripts/check.sh --fix    # format and lint-fix first
+scripts/check.sh sql yaml # just those gates
+npm run eval              # agent.eval.test.ts: real sessions against a live model (spends money)
 ```
 
 Every file is linted and formatted. Biome covers TypeScript, JavaScript, JSON and CSS;
