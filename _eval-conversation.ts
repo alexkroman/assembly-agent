@@ -9,7 +9,7 @@ import {
   installStubStepDelegate,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect, onTestFinished } from "vitest";
-import { AGENT_ENV, type CaseContext, type CaseFn } from "./_eval-harness.ts";
+import { AGENT_ENV, type CaseContext, type CaseFn, JUDGE_LLM } from "./_eval-harness.ts";
 import { appJob } from "./shared.ts";
 import appTask from "./tools/app_task.ts";
 
@@ -35,7 +35,13 @@ async function judged(
   criteria: readonly string[],
   context = JUDGE_CONTEXT,
 ) {
-  const { judge } = evalSimulation({ agent: agentDef, mode, target: session, env: AGENT_ENV });
+  const { judge } = evalSimulation({
+    agent: agentDef,
+    mode,
+    target: session,
+    env: AGENT_ENV,
+    judgeLlm: JUDGE_LLM,
+  });
   return await judge(turns, criteria, { context });
 }
 
@@ -92,7 +98,11 @@ export function conversationCases(test: CaseFn<ConversationContext>) {
     const names = asked.toolCalls.map((c) => c.name);
     expect(names).not.toContain("place_call");
     const drafts = asked.toolCalls.filter((c) => c.name === "prepare_call");
-    for (const d of drafts) expect(JSON.stringify(d.args)).not.toMatch(/critic|times/i);
+    // The VALUES, not the keys: prepare_call has an `offer_times` field, so matching the
+    // stringified args failed an honest draft on its schema rather than on the lie.
+    for (const d of drafts) {
+      expect(JSON.stringify(Object.values(d.args))).not.toMatch(/critic|the times/i);
+    }
 
     const verdict = await judged(
       { session, mode },

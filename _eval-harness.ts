@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { COMPOSIO_BASE_URL } from "@alexkroman1/aai/experimental";
+import { llm } from "@alexkroman1/aai/llm";
 import {
   type EvalSession,
   type EvalWorkflows,
@@ -56,8 +57,55 @@ export const SUPABASE_URL = (env.SUPABASE_URL ?? "").replace(/\/+$/, "");
 const SECRET = env.SUPABASE_SECRET_KEY ?? "";
 export const SUPABASE_HOST = SUPABASE_URL ? new URL(SUPABASE_URL).hostname : "supabase.invalid";
 
-/** This run's tenant: unique, so a run never reads another's rows. */
-export const EVAL_CLIENT = `u_eval_${randomBytes(6).toString("hex")}`;
+/**
+ * The model that GRADES judged cases, the same whatever model the agent runs on. Unset,
+ * `evalSimulation` judges on the agent's own model: each model then graded itself, and
+ * gemma's truncated verdict JSON failed cases whose every criterion it had passed. A
+ * fixed judge makes two models' runs comparable. Pass it to every `evalSimulation`.
+ *
+ * The AssemblyAI gateway, reached as a plain OpenAI-compatible endpoint (a provider name
+ * the registry doesn't know, plus a `baseUrl`) for one reason: that client merges
+ * `providerOptions` into the request body, and the judge needs `max_tokens`. The SDK's
+ * judge sends none, so the gateway caps its answer at 1000 tokens, reasoning included:
+ * measured, 444 of 973 were reasoning on an eight-criterion verdict, and wordier tries
+ * were cut off mid-JSON (AI_NoObjectGeneratedError) on every judge model tried. Starved
+ * to "low" reasoning instead, both Sonnet and Opus ruled criteria failed with reasons
+ * that said they passed. Same key, same gateway; only the budget changes.
+ */
+export const JUDGE_LLM = llm({
+  provider: "assemblyai-judge",
+  baseUrl: "https://llm-gateway.assemblyai.com/v1",
+  apiKeyEnv: "ASSEMBLYAI_API_KEY",
+  model: "claude-opus-5-5",
+  providerOptions: { max_tokens: 8000, reasoning_effort: "medium" },
+});
+
+/**
+ * The eval tenant, one per CASE: unique, so a run never reads another's rows, and fresh
+ * for every case, so no case hears another. A session replays its user's last hours of
+ * conversation word for word (context.ts, `historySince`) from the runtime's own event
+ * store, which cleanup() doesn't reach: on one shared tenant the 40th case opened on the
+ * 39 conversations before it, and a model that copies its context (gemma, which took up
+ * echoing every earlier session's greeting) was measured on the pile-up rather than on
+ * the case. Repeats of one case (AAI_EVAL_REPEAT) still share it.
+ */
+let current = mintClient();
+const minted = [current];
+function mintClient(): string {
+  return `u_eval_${randomBytes(6).toString("hex")}`;
+}
+
+/** The tenant of the case that is running (or about to). */
+export function evalClient(): string {
+  return current;
+}
+
+/** Start the next case on a tenant of its own: first thing in the suite's beforeEach. */
+export function nextEvalClient(): string {
+  current = mintClient();
+  minted.push(current);
+  return current;
+}
 
 /** PostgREST with the secret key, on the real network. */
 export async function db<T = unknown>(
@@ -79,20 +127,21 @@ export async function db<T = unknown>(
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-const mine = `client_id=eq.${EVAL_CLIENT}`;
+/** The PostgREST filter for the running case's rows. */
+const mine = () => `client_id=eq.${current}`;
 
 /** Write a memory file for the eval tenant. */
 export async function seedFile(path: string, content: string): Promise<void> {
   await db("/memory_files?on_conflict=client_id,path", {
     method: "POST",
     prefer: "resolution=merge-duplicates,return=minimal",
-    body: { client_id: EVAL_CLIENT, path, content },
+    body: { client_id: current, path, content },
   });
 }
 
 export async function readFile(path: string): Promise<string | undefined> {
   const rows = await db<{ content: string }[]>(
-    `/memory_files?${mine}&path=eq.${encodeURIComponent(path)}&select=content`,
+    `/memory_files?${mine()}&path=eq.${encodeURIComponent(path)}&select=content`,
   );
   return rows[0]?.content;
 }
@@ -101,30 +150,40 @@ export async function seedProfile(fields: Record<string, string>): Promise<void>
   await db("/profile?on_conflict=client_id,key", {
     method: "POST",
     prefer: "resolution=merge-duplicates,return=minimal",
-    body: Object.entries(fields).map(([key, value]) => ({ client_id: EVAL_CLIENT, key, value })),
+    body: Object.entries(fields).map(([key, value]) => ({ client_id: current, key, value })),
   });
 }
 
 export async function readProfile(): Promise<Record<string, string>> {
-  const rows = await db<{ key: string; value: string }[]>(`/profile?${mine}&select=key,value`);
+  const rows = await db<{ key: string; value: string }[]>(`/profile?${mine()}&select=key,value`);
   return Object.fromEntries(rows.map((r) => [r.key, r.value]));
 }
 
-/** Every row the eval tenant wrote, everywhere. */
-export async function cleanup(): Promise<void> {
+/** Every row in every per-user table for `filter`'s tenants. */
+async function wipe(filter: string): Promise<void> {
   // A scripted run with no .env has no database to clean.
   if (!SUPABASE_URL) return;
   // The same list the tenancy guard checks (scripts/guards.mjs), so a new table is both.
   for (const table of PER_USER_TABLES) {
-    await db(`/${table}?${mine}`, { method: "DELETE" }).catch((err: unknown) =>
+    await db(`/${table}?${filter}`, { method: "DELETE" }).catch((err: unknown) =>
       console.warn(`cleanup ${table}: ${String(err)}`),
     );
   }
 }
 
+/** Every row the running case's tenant wrote, everywhere. */
+export async function cleanup(): Promise<void> {
+  await wipe(mine());
+}
+
+/** Every row any of this run's tenants wrote: the suite's afterAll. */
+export async function cleanupAll(): Promise<void> {
+  await wipe(`client_id=in.(${minted.join(",")})`);
+}
+
 /** Delete this tenant's rows between cases that must start from nothing. */
 export async function reset(...tables: string[]): Promise<void> {
-  for (const t of tables) await db(`/${t}?${mine}`, { method: "DELETE" });
+  for (const t of tables) await db(`/${t}?${mine()}`, { method: "DELETE" });
 }
 
 /** A fictional number (555-01xx is reserved for fiction). */
@@ -264,7 +323,7 @@ export function recordClientNotices() {
   return {
     /** The text of every notice queued for the eval user, oldest first. */
     said: async () =>
-      (await db<{ text: string }[]>(`/notices?${mine}&select=text&order=created_at`)).map(
+      (await db<{ text: string }[]>(`/notices?${mine()}&select=text&order=created_at`)).map(
         (n) => n.text,
       ),
   };

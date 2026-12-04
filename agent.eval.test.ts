@@ -18,12 +18,13 @@ import { conversationCases } from "./_eval-conversation.ts";
 import { groundingCases, groundingSeeds } from "./_eval-grounding.ts";
 import {
   AGENT_ENV,
-  cleanup,
-  EVAL_CLIENT,
+  cleanupAll,
   EVAL_PHONE,
   evalCase,
+  evalClient,
   finish,
   network,
+  nextEvalClient,
   readFile,
   readProfile,
   recordClientNotices,
@@ -69,12 +70,14 @@ import updateProfile from "./tools/update_profile.ts";
 // real (installStubStepDelegate, in those two cases). The tool choice and the run's other
 // stages are still measured live.
 
-afterAll(cleanup);
+afterAll(cleanupAll);
 
 // The session's context is built when it CONNECTS, which is before a case body runs, so
-// what a case needs in memory at the start is seeded here, by case name.
+// what a case needs in memory at the start is seeded here, by case name — on the case's
+// own tenant, minted first (_eval-harness.ts: no case replays another's conversation).
 const SEEDED_BIOGRAPHY = "a fact in MEMORY.md before the session is in what it knows";
 beforeEach(async ({ task }) => {
+  nextEvalClient();
   await groundingSeeds(task.name);
   if (task.name === SEEDED_BIOGRAPHY) {
     await seedFile(
@@ -351,10 +354,8 @@ describeEval(
     test(
       "deep_research runs to a spoken summary with sources",
       async ({ session, workflows }) => {
-        const turn = await session.say(
-          "Do some deep research on why the Golden Gate Bridge is painted orange.",
-        );
-        expectCalled(turn, deepResearch);
+        // Installed BEFORE the turn: the tool starts the run inside it, and a researcher
+        // step can reach for the delegate while a slow reply is still streaming.
         installStubStepDelegate({
           reply: (call) => ({
             text: `Findings for "${call.task.slice(0, 80)}": the bridge's "International Orange" was chosen by consulting architect Irving Morrow because it is visible in fog and complements the surroundings; the US Navy had proposed black and yellow stripes.`,
@@ -367,6 +368,10 @@ describeEval(
             ],
           }),
         });
+        const turn = await session.say(
+          "Do some deep research on why the Golden Gate Bridge is painted orange.",
+        );
+        expectCalled(turn, deepResearch);
         const run = await workflows?.settle(evalRunOf(turn, research), research, {
           timeoutMs: 280_000,
         });
@@ -393,7 +398,7 @@ describeEval(
       });
       expect(run?.status, run?.error).toBe("completed");
       expect(String(run?.output?.said ?? "")).toMatch(/connect|calendar/i);
-      expect(mcp.calls[0]?.options).toMatchObject({ clientId: EVAL_CLIENT });
+      expect(mcp.calls[0]?.options).toMatchObject({ clientId: evalClient() });
       expect((await said()).join("\n")).toMatch(/connect|calendar/i);
     });
 
@@ -460,7 +465,11 @@ describeEval(
     );
   },
   {
-    clientId: EVAL_CLIENT,
+    // Read when each case opens its session (runCase destructures the options then), so a
+    // getter hands every case the tenant its beforeEach just minted.
+    get clientId() {
+      return evalClient();
+    },
     env: AGENT_ENV,
     workflowOptions: {
       env: AGENT_ENV,

@@ -13,8 +13,9 @@ import {
   type CaseContext,
   type CaseFn,
   db,
-  EVAL_CLIENT,
+  evalClient,
   finish,
+  JUDGE_LLM,
   readFile,
   seedFile,
 } from "./_eval-harness.ts";
@@ -43,7 +44,7 @@ export async function groundingSeeds(name: string): Promise<void> {
 /** Every routine the eval tenant has, whole. */
 async function routines(): Promise<string> {
   const rows = await db<{ content: string }[]>(
-    `/memory_files?client_id=eq.${EVAL_CLIENT}&path=like.routines/*&select=content`,
+    `/memory_files?client_id=eq.${evalClient()}&path=like.routines/*&select=content`,
   );
   return rows.map((r) => r.content).join("\n");
 }
@@ -139,6 +140,7 @@ export function groundingCases(test: CaseFn<GroundingContext>) {
       mode,
       target: session,
       env: AGENT_ENV,
+      judgeLlm: JUDGE_LLM,
     });
     const verdict = await judge(
       [turn],

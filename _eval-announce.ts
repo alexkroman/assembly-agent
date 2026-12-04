@@ -8,7 +8,14 @@ import {
   toolArgsIn,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect } from "vitest";
-import { AGENT_ENV, type CaseContext, type CaseFn, EVAL_CLIENT, reset } from "./_eval-harness.ts";
+import {
+  AGENT_ENV,
+  type CaseContext,
+  type CaseFn,
+  evalClient,
+  JUDGE_LLM,
+  reset,
+} from "./_eval-harness.ts";
 import { announcement, claimNotices, type QueuedNotice } from "./notices.ts";
 import { remind } from "./shared.ts";
 import { owned } from "./supabase.ts";
@@ -66,7 +73,13 @@ async function judged(
   turns: readonly EvalTurn[],
   criteria: readonly string[],
 ) {
-  const { judge } = evalSimulation({ agent: agentDef, mode, target: session, env: AGENT_ENV });
+  const { judge } = evalSimulation({
+    agent: agentDef,
+    mode,
+    target: session,
+    env: AGENT_ENV,
+    judgeLlm: JUDGE_LLM,
+  });
   return await judge(turns, criteria, { context: JUDGE_CONTEXT });
 }
 
@@ -83,7 +96,7 @@ export function announceCases(test: CaseFn<AnnounceContext>) {
     const run = await workflows?.settle(evalRunOf(set, remind), remind);
     expect(run?.status, run?.error).toBe("completed");
     // The real path: the run queued a row; /announce claims it, and claims it once.
-    const me = owned({ env: AGENT_ENV }, EVAL_CLIENT);
+    const me = owned({ env: AGENT_ENV }, evalClient());
     const notices = await claimNotices(me);
     expect(notices.map((n) => n.event)).toEqual(["reminder"]);
     expect(await claimNotices(me)).toEqual([]);
