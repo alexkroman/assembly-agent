@@ -15,7 +15,7 @@ import {
 import { isMemoryPath, listFiles, maxChars } from "./memory.ts";
 import { owned } from "./profile.ts";
 import { artifact } from "./shared.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import createArtifact from "./tools/create_artifact.ts";
 import deleteArtifactTool from "./tools/delete_artifact.ts";
 import editArtifact from "./tools/edit_artifact.ts";

@@ -8,7 +8,7 @@ import {
   profileOf,
   profileRows,
   SUPABASE_ENV,
-} from "./test-supabase.ts";
+} from "./test/helpers/supabase.ts";
 import confirmPhone from "./tools/confirm_phone.ts";
 import updateProfile from "./tools/update_profile.ts";
 

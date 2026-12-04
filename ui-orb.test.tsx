@@ -7,12 +7,12 @@ import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { act, render, screen } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import { called, ui } from "./test-ui-session.ts";
+import { called, ui } from "./test/helpers/ui-session.ts";
 import { ORB_CSS, Orb } from "./ui/orb.tsx";
 
 vi.mock(import("@alexkroman1/aai-ui"), async (original) => ({
   ...(await original()),
-  ...(await import("./test-ui-session.ts")).inboxHook,
+  ...(await import("./test/helpers/ui-session.ts")).inboxHook,
 }));
 
 vi.hoisted(() => {

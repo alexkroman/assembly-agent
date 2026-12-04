@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { owned } from "./profile.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import { saveLines } from "./turns.ts";
 
 // turns.ts saveLines: a conversation in which nothing was said (only blank lines, or no

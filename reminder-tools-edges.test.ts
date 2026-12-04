@@ -2,7 +2,7 @@ import { createRecordingWorkflows, createToolContext, runTool } from "@alexkroma
 import { installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { remind } from "./shared.ts";
-import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";
 import listReminders from "./tools/list_reminders.ts";
 import remindMe from "./tools/remind_me.ts";

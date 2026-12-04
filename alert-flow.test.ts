@@ -7,13 +7,13 @@ import {
 } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test, vi } from "vitest";
 import { alert } from "./shared.ts";
-import { installNoticeWorld, noticesOf } from "./test-notices.ts";
+import { installNoticeWorld, noticesOf } from "./test/helpers/notices.ts";
 import {
   installFakeSupabase,
   profileRows,
   SUPABASE_ENV,
   stubSupabaseEnv,
-} from "./test-supabase.ts";
+} from "./test/helpers/supabase.ts";
 import alertMe from "./tools/alert_me.ts";
 import { alertFlow } from "./workflows/alert.ts";
 

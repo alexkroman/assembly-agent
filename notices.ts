@@ -167,7 +167,7 @@ export function announcement(notices: readonly QueuedNotice[], now = new Date())
 
 /**
  * How to tell it, one rule per line. Each is here because a live eval saw the agent do
- * the opposite (_eval-announce.ts); the "check it against the conversation" and
+ * the opposite (evals/announce.ts); the "check it against the conversation" and
  * "pick the thread back up" rules follow how Meta's Muse prompt hands background
  * results back into a conversation.
  */

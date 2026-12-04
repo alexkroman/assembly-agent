@@ -1,8 +1,13 @@
 import { createRouteContext } from "@alexkroman1/aai/testing";
 import { describe, expect, test } from "vitest";
 import { routes } from "./routes.ts";
-import { callRoute, refusal } from "./test-routes.ts";
-import { installFakeSupabase, profileOf, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
+import { callRoute, refusal } from "./test/helpers/routes.ts";
+import {
+  installFakeSupabase,
+  profileOf,
+  profileRows,
+  SUPABASE_ENV,
+} from "./test/helpers/supabase.ts";
 
 // The page's profile routes (GET/PUT /api/profile): each reads and
 // writes only the signed-in user's rows, shows the phone only as its last digits, and a

@@ -1,7 +1,7 @@
 import type { FetchRouteHandler } from "@alexkroman1/aai/testing";
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { describe, expect, test } from "vitest";
-import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import airQuality from "./tools/air_quality.ts";
 import pollen from "./tools/pollen.ts";
 import updateProfile from "./tools/update_profile.ts";

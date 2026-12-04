@@ -14,7 +14,7 @@ import {
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { appJob } from "./shared.ts";
-import { installNoticeWorld } from "./test-notices.ts";
+import { installNoticeWorld } from "./test/helpers/notices.ts";
 import appTask from "./tools/app_task.ts";
 import { appEventFlow } from "./workflows/app-event.ts";
 import {

@@ -5,8 +5,8 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { MIN_APP_SEARCH } from "./app-search.ts";
 import { apps } from "./apps.ts";
 import { appEvent } from "./shared.ts";
-import { callRoute, refusal, request, routeAt } from "./test-routes.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { callRoute, refusal, request, routeAt } from "./test/helpers/routes.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import { MAX_EVENT_CHARS } from "./watches.ts";
 
 // The Apps page's routes and Composio's webhook. Composio itself is the SDK's composio()

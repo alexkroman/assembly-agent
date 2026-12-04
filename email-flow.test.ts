@@ -2,8 +2,8 @@ import { createWorkflowContext } from "@alexkroman1/aai/testing";
 import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, expect, test, vi } from "vitest";
 import { GMAIL_SEND, MAX_EMAIL_CHARS } from "./email.ts";
-import { noticesOf } from "./test-notices.ts";
-import { installFakeSupabase, profileRows, stubSupabaseEnv } from "./test-supabase.ts";
+import { noticesOf } from "./test/helpers/notices.ts";
+import { installFakeSupabase, profileRows, stubSupabaseEnv } from "./test/helpers/supabase.ts";
 import { emailFlow } from "./workflows/email.ts";
 
 // The email run with its send step actually run against fake Supabase and Composio: it

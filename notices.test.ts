@@ -12,7 +12,7 @@ import {
   tellFailure,
 } from "./notices.ts";
 import { owned } from "./profile.ts";
-import { installFakeSupabase, SUPABASE_ENV, stubSupabaseEnv } from "./test-supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV, stubSupabaseEnv } from "./test/helpers/supabase.ts";
 
 // A background run never speaks: it queues a notice for the live agent to word
 // (notices.ts), wakes the page, and the agent's /announce claims what is queued.

@@ -9,9 +9,9 @@ import {
   installStubStepDelegate,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect, onTestFinished } from "vitest";
-import { AGENT_ENV, type CaseContext, type CaseFn, JUDGE_LLM } from "./_eval-harness.ts";
-import { appJob } from "./shared.ts";
-import appTask from "./tools/app_task.ts";
+import { appJob } from "../shared.ts";
+import appTask from "../tools/app_task.ts";
+import { AGENT_ENV, type CaseContext, type CaseFn, JUDGE_LLM } from "./harness.ts";
 
 // agent.eval.test.ts's conversation cases, kept here so that file stays under the length
 // guard. Each one replays something that went wrong in real conversations (production

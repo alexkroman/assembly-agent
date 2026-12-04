@@ -8,6 +8,10 @@ import {
   toolArgsIn,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect } from "vitest";
+import { announcement, claimNotices, type QueuedNotice } from "../notices.ts";
+import { remind } from "../shared.ts";
+import { owned } from "../supabase.ts";
+import remindMe from "../tools/remind_me.ts";
 import {
   AGENT_ENV,
   type CaseContext,
@@ -15,11 +19,7 @@ import {
   evalClient,
   JUDGE_LLM,
   reset,
-} from "./_eval-harness.ts";
-import { announcement, claimNotices, type QueuedNotice } from "./notices.ts";
-import { remind } from "./shared.ts";
-import { owned } from "./supabase.ts";
-import remindMe from "./tools/remind_me.ts";
+} from "./harness.ts";
 
 // agent.eval.test.ts's announce cases, kept here so that file stays under the length
 // guard. A background run never speaks: it queues a notice and the LIVE agent words it

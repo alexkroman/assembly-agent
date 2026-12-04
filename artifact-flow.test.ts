@@ -6,8 +6,8 @@ import {
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { MAX_ARTIFACTS } from "./artifacts.ts";
-import { noticesOf } from "./test-notices.ts";
-import { installFakeSupabase, stubSupabaseEnv } from "./test-supabase.ts";
+import { noticesOf } from "./test/helpers/notices.ts";
+import { installFakeSupabase, stubSupabaseEnv } from "./test/helpers/supabase.ts";
 import {
   artifactFailure,
   artifactFlow,

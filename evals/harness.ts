@@ -10,8 +10,8 @@ import {
   installStubClientInbox,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { beforeEach } from "vitest";
-import { apps } from "./apps.ts";
-import PER_USER_TABLES from "./supabase/per-user-tables.json" with { type: "json" };
+import { apps } from "../apps.ts";
+import PER_USER_TABLES from "../supabase/per-user-tables.json" with { type: "json" };
 
 // Shared by agent.eval.test.ts: the eval tenant, the REAL hosted Supabase it is seeded
 // and cleaned in, and the fake network every case runs behind.
@@ -32,7 +32,7 @@ function envFile(name: string): Record<string, string> {
     return {};
   }
 }
-const env = { ...envFile("./.env"), ...process.env } as Record<string, string | undefined>;
+const env = { ...envFile("../.env"), ...process.env } as Record<string, string | undefined>;
 /** What the SDK's Composio client needs to read the catalog (GETs below pass through). */
 const catalogCtx = { env: { COMPOSIO_API_KEY: env.COMPOSIO_API_KEY ?? "" } };
 /**
@@ -49,7 +49,7 @@ const CATALOG_PATH = new RegExp(
  * credentials, so a suite whose tools read Supabase passes the rest itself.
  */
 export const AGENT_ENV: Record<string, string> = Object.fromEntries(
-  Object.keys(envFile("./.env.example"))
+  Object.keys(envFile("../.env.example"))
     .filter((k) => env[k])
     .map((k) => [k, env[k] as string]),
 );

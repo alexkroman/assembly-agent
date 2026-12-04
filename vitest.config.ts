@@ -14,7 +14,7 @@ export default defineAgentTestConfig({
     exclude: ["**/node_modules/**", ".claude/**", "caller/**", ".aai/**", "server/**"],
     coverage: {
       include: ["*.ts", "client.tsx", "tools/**/*.ts", "workflows/**/*.ts", "ui/**/*.{ts,tsx}"],
-      exclude: ["*.config.ts", "test-*.ts", "_eval-*.ts"],
+      exclude: ["*.config.ts"],
       reporter: ["text-summary", ["text", { skipFull: true }]],
       // The whole project, and then every file on its own: a well-covered file can't
       // carry an untested one past the aggregate.

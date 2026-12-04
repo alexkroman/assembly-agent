@@ -6,7 +6,7 @@ import {
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { research } from "./shared.ts";
-import { installNoticeWorld } from "./test-notices.ts";
+import { installNoticeWorld } from "./test/helpers/notices.ts";
 import deepResearch from "./tools/deep_research.ts";
 import { readyText, researchWorkflow, withSources } from "./workflows/research.ts";
 import { BRIEF_SYSTEM } from "./workflows/research-prompts.ts";

@@ -16,13 +16,13 @@ import {
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { noticesOf } from "./test-notices.ts";
+import { noticesOf } from "./test/helpers/notices.ts";
 import {
   installFakeSupabase,
   profileRows,
   SUPABASE_ENV,
   stubSupabaseEnv,
-} from "./test-supabase.ts";
+} from "./test/helpers/supabase.ts";
 import {
   appJobFlow,
   checkDone,

@@ -2,7 +2,7 @@ import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { describe, expect, test } from "vitest";
 import { forget, withoutQuotes } from "./forget.ts";
 import { owned } from "./profile.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import forgetTool from "./tools/forget.ts";
 import { withoutForgotten } from "./workflows/memorize.ts";
 

@@ -13,9 +13,9 @@ import {
   toolResultIn,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { afterAll, beforeEach, expect, onTestFinished } from "vitest";
-import { announceCases } from "./_eval-announce.ts";
-import { conversationCases } from "./_eval-conversation.ts";
-import { groundingCases, groundingSeeds } from "./_eval-grounding.ts";
+import { announceCases } from "./evals/announce.ts";
+import { conversationCases } from "./evals/conversation.ts";
+import { groundingCases, groundingSeeds } from "./evals/grounding.ts";
 import {
   AGENT_ENV,
   cleanupAll,
@@ -30,8 +30,8 @@ import {
   recordClientNotices,
   seedFile,
   seedProfile,
-} from "./_eval-harness.ts";
-import { placesAndWebCases, SEEDED_FOLLOWS } from "./_eval-places-web.ts";
+} from "./evals/harness.ts";
+import { placesAndWebCases, SEEDED_FOLLOWS } from "./evals/places-web.ts";
 import { dailyPath } from "./memory.ts";
 import { appJob, emailResult, remind, research } from "./shared.ts";
 import airQuality from "./tools/air_quality.ts";
@@ -56,7 +56,7 @@ import updateProfile from "./tools/update_profile.ts";
 
 // Every tool and workflow, end to end, against a LIVE model: the real agent (prompt,
 // tools, memory files, session context) for one signed-in eval user, on the real hosted
-// Supabase and the real read-only services (_eval-harness.ts), with texts, calls and
+// Supabase and the real read-only services (evals/harness.ts), with texts, calls and
 // email faked. Each case starts from that user's rows as the case seeds them, and every
 // row is deleted when the case ends (evalCase), pass or fail.
 //
@@ -74,7 +74,7 @@ afterAll(cleanupAll);
 
 // The session's context is built when it CONNECTS, which is before a case body runs, so
 // what a case needs in memory at the start is seeded here, by case name — on the case's
-// own tenant, minted first (_eval-harness.ts: no case replays another's conversation).
+// own tenant, minted first (evals/harness.ts: no case replays another's conversation).
 const SEEDED_BIOGRAPHY = "a fact in MEMORY.md before the session is in what it knows";
 beforeEach(async ({ task }) => {
   nextEvalClient();
@@ -93,7 +93,7 @@ beforeEach(async ({ task }) => {
   }
 });
 
-// What the runs of a case queued for the agent to tell the eval user (_eval-harness.ts).
+// What the runs of a case queued for the agent to tell the eval user (evals/harness.ts).
 const { said } = recordClientNotices();
 
 describeEval(

@@ -12,7 +12,7 @@ import {
 } from "./memory.ts";
 import { applyEdits } from "./memory-edit.ts";
 import { addOnly, keepsFacts } from "./memory-guard.ts";
-import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import remember from "./tools/remember.ts";
 import searchMemory, { anyOf } from "./tools/search_memory.ts";
 import updateMemoryFile from "./tools/update_memory_file.ts";

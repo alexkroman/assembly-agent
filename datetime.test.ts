@@ -1,6 +1,6 @@
 import { createToolContext, runTool, toolInputIssues } from "@alexkroman1/aai/testing";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import datetime, {
   addBusinessDays,
   addMonths,

@@ -18,7 +18,7 @@ import {
   writeFile,
 } from "./memory.ts";
 import { owned } from "./profile.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 
 // The Markdown memory (memory.ts): which paths exist, how a conversation's section of its
 // day's note is kept, and that every read and write is ONE user's.

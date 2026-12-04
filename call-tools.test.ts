@@ -8,8 +8,8 @@ import {
 import { describe, expect, test } from "vitest";
 import type { CallRow } from "./calls.ts";
 import { call } from "./shared.ts";
-import { noticesOf } from "./test-notices.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { noticesOf } from "./test/helpers/notices.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import callStatus from "./tools/call_status.ts";
 import placeCall from "./tools/place_call.ts";
 import prepareCall from "./tools/prepare_call.ts";

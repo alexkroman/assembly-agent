@@ -1,7 +1,7 @@
 import { HttpError } from "@alexkroman1/aai/utils";
 import { afterEach, expect, test, vi } from "vitest";
 import { db, forUser, owned, run } from "./supabase.ts";
-import { SUPABASE_ENV } from "./test-supabase.ts";
+import { SUPABASE_ENV } from "./test/helpers/supabase.ts";
 
 // supabase.ts: the query builder's fetch (refusals thrown as HttpError, the caller's
 // signal passed on) and forUser, the one way into a per-user table.

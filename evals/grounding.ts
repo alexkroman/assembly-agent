@@ -8,6 +8,8 @@ import {
   toolArgsIn,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect, onTestFinished } from "vitest";
+import appTask from "../tools/app_task.ts";
+import remember from "../tools/remember.ts";
 import {
   AGENT_ENV,
   type CaseContext,
@@ -18,9 +20,7 @@ import {
   JUDGE_LLM,
   readFile,
   seedFile,
-} from "./_eval-harness.ts";
-import appTask from "./tools/app_task.ts";
-import remember from "./tools/remember.ts";
+} from "./harness.ts";
 
 // agent.eval.test.ts's grounding cases, kept here so that file stays under the length
 // guard. What memory keeps must stay what the person actually agreed to (arXiv

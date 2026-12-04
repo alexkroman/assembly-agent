@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { apps } from "./apps.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 import { watch, watchFor } from "./watches.ts";
 
 // Starting a watch (watches.ts `watch`): the trigger is made on the speaker's OWN account,

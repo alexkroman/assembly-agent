@@ -12,7 +12,7 @@ import { vi } from "vitest";
 //
 //   vi.mock(import("@alexkroman1/aai-ui"), async (original) => ({
 //     ...(await original()),
-//     ...(await import("./test-ui-session.ts")).inboxHook,
+//     ...(await import("./ui-session.ts")).inboxHook,
 //   }));
 
 function fresh() {

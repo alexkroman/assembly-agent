@@ -1,5 +1,5 @@
 import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
-import { type FakeSupabase, installFakeSupabase, stubSupabaseEnv } from "./test-supabase.ts";
+import { type FakeSupabase, installFakeSupabase, stubSupabaseEnv } from "./supabase.ts";
 
 // What a run queues for the live agent (notices.ts): rows in the fake Supabase's
 // `notices` table, plus the wake-up each one sends the page on its inbox. A run never

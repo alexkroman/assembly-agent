@@ -2,8 +2,8 @@ import { createRouteContext, createTranscriptSession } from "@alexkroman1/aai/te
 import { describe, expect, test, vi } from "vitest";
 import { FILE_PURPOSE, MAX_ROUTINE_CHARS } from "./memory.ts";
 import { MAX_LISTED_SESSIONS } from "./routes.ts";
-import { callRoute, refusal } from "./test-routes.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "./test-supabase.ts";
+import { callRoute, refusal } from "./test/helpers/routes.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "./test/helpers/supabase.ts";
 
 // The Memory page's routes (memory.ts files, read and edited) and the session list behind
 // "continue a conversation": every read and write is the signed-in user's own (another

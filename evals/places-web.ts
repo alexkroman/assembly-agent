@@ -7,13 +7,13 @@ import {
   toolResultIn,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect } from "vitest";
-import { type CaseContext, type CaseFn, seedProfile } from "./_eval-harness.ts";
-import airQuality from "./tools/air_quality.ts";
-import placeDetails from "./tools/place_details.ts";
-import pollen from "./tools/pollen.ts";
-import searchNews from "./tools/search_news.ts";
-import searchWeb from "./tools/search_web.ts";
-import travelTime from "./tools/travel_time.ts";
+import airQuality from "../tools/air_quality.ts";
+import placeDetails from "../tools/place_details.ts";
+import pollen from "../tools/pollen.ts";
+import searchNews from "../tools/search_news.ts";
+import searchWeb from "../tools/search_web.ts";
+import travelTime from "../tools/travel_time.ts";
+import { type CaseContext, type CaseFn, seedProfile } from "./harness.ts";
 
 // agent.eval.test.ts's Places, Routes and Brave cases, kept here so that file stays
 // under the length guard (`aai eval` runs only that one file, so they can't be a

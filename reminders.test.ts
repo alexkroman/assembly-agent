@@ -9,7 +9,7 @@ import { installStubClientInbox, installStubWorkflows } from "@alexkroman1/aai/t
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { matchReminders, reminderRun } from "./reminder-runs.ts";
 import { MAX_REMINDER_MS, remind, reminderDueAt } from "./shared.ts";
-import { installNoticeWorld, noticesOf } from "./test-notices.ts";
+import { installNoticeWorld, noticesOf } from "./test/helpers/notices.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";
 import listReminders from "./tools/list_reminders.ts";
 import remindMe from "./tools/remind_me.ts";
