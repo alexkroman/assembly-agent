@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from "vitest";
-import { installFakeSupabase, SUPABASE_ENV, stubSupabaseEnv } from "../test/helpers/supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV, stubSupabaseEnv } from "#test/helpers/supabase.ts";
 import { owned } from "./profile.ts";
 import { deleteDayLines, MAX_LINE_CHARS, redact, saveLines } from "./turns.ts";
 

@@ -1,9 +1,9 @@
 import { createToolContext, createWorkflowContext, runTool } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes, installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
+import { normalizeEmail } from "#src/profile.ts";
+import { emailResult } from "#src/shared.ts";
 import emailMe from "../../tools/email_me.ts";
 import { emailFlow } from "../../workflows/email.ts";
-import { normalizeEmail } from "../profile.ts";
-import { emailResult } from "../shared.ts";
 import { emailHousehold, GMAIL_SEND } from "./email.ts";
 
 // email_me hands the send to a run (workflows/email.ts), which sends to the address saved

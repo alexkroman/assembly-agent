@@ -10,7 +10,7 @@ import {
   installStubClientInbox,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { beforeEach } from "vitest";
-import { apps } from "../src/apps/apps.ts";
+import { apps } from "#src/apps/apps.ts";
 import PER_USER_TABLES from "../supabase/per-user-tables.json" with { type: "json" };
 
 // Shared by agent.eval.test.ts: the eval tenant, the REAL hosted Supabase it is seeded

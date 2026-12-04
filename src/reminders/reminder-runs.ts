@@ -1,7 +1,7 @@
 import type { WorkflowClient } from "@alexkroman1/aai";
 import { spokenTime } from "@alexkroman1/aai";
 import { civilDateIn, clockTimeIn } from "@alexkroman1/aai/experimental";
-import { remind } from "../shared.ts";
+import { remind } from "#src/shared.ts";
 
 // A reminder's run is started with what a tool needs to read it back, as its `meta`: the
 // text, and WHEN in words that don't go stale ("Wed, Dec 2 at 5 PM", "every weekday at

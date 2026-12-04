@@ -1,9 +1,9 @@
 import { tool } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { findArtifact, listArtifacts } from "../src/artifacts/artifacts.ts";
-import { deleteFile } from "../src/memory/memory.ts";
-import { sessionOwner } from "../src/profile.ts";
+import { findArtifact, listArtifacts } from "#src/artifacts/artifacts.ts";
+import { deleteFile } from "#src/memory/memory.ts";
+import { sessionOwner } from "#src/profile.ts";
 
 // "Delete the packing list." The file is gone for good, as Delete on the Memory page.
 

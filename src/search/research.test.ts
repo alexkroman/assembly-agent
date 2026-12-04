@@ -5,12 +5,12 @@ import {
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { installNoticeWorld } from "../../test/helpers/notices.ts";
+import { research } from "#src/shared.ts";
+import { installNoticeWorld } from "#test/helpers/notices.ts";
 import deepResearch from "../../tools/deep_research.ts";
 import { readyText, researchWorkflow, withSources } from "../../workflows/research.ts";
 import { BRIEF_SYSTEM } from "../../workflows/research-prompts.ts";
 import { TEXT_STEP, textOwner } from "../../workflows/text.ts";
-import { research } from "../shared.ts";
 
 // The research stages themselves (brief, angles, researchers, gaps, report) are the SDK's
 // deepResearchWorkflow and tested there; this pins the speaker's side of it: its prompts,

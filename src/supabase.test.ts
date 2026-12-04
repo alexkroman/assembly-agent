@@ -1,6 +1,6 @@
 import { HttpError } from "@alexkroman1/aai/utils";
 import { afterEach, expect, test, vi } from "vitest";
-import { SUPABASE_ENV } from "../test/helpers/supabase.ts";
+import { SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import { db, forUser, owned, run } from "./supabase.ts";
 
 // supabase.ts: the query builder's fetch (refusals thrown as HttpError, the caller's

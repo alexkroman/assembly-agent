@@ -1,6 +1,6 @@
 import type { WorkflowContext } from "@alexkroman1/aai";
 import { nextOccurrence, type Repeat, type Weekday } from "@alexkroman1/aai/experimental";
-import { tell } from "../src/messaging/notices.ts";
+import { tell } from "#src/messaging/notices.ts";
 
 // A reminder (tools/remind_me.ts): sleep until it is due, then queue it for the live agent
 // to say (notices.ts). A RECURRING one ("every weekday at 8") is the same run looping: queue it, work out the next

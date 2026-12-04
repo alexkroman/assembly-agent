@@ -1,8 +1,8 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { AppendFullError, appendLine } from "../src/memory/memory.ts";
-import { sessionOwner } from "../src/profile.ts";
+import { AppendFullError, appendLine } from "#src/memory/memory.ts";
+import { sessionOwner } from "#src/profile.ts";
 
 // "I'm allergic to peanuts." A lasting fact is written the moment it comes up, a bullet
 // at the end of the file: about them in USER.md, everything else in MEMORY.md. The dream

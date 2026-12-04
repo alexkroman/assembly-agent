@@ -1,9 +1,9 @@
 import { tool } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { MAX_NAME_CHARS, MAX_REQUEST_CHARS } from "../src/artifacts/artifacts.ts";
-import { sessionOwner } from "../src/profile.ts";
-import { artifact } from "../src/shared.ts";
+import { MAX_NAME_CHARS, MAX_REQUEST_CHARS } from "#src/artifacts/artifacts.ts";
+import { sessionOwner } from "#src/profile.ts";
+import { artifact } from "#src/shared.ts";
 
 // "Write me a packing list for Lisbon." A Markdown file to keep, written in the
 // background (workflows/artifact.ts) with web search when it needs facts, saved among

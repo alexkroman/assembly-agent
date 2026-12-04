@@ -1,7 +1,7 @@
 import { agent } from "@alexkroman1/aai";
 import { llm } from "@alexkroman1/aai/llm";
-import { sessionContext } from "./src/context.ts";
-import { routes } from "./src/routes.ts";
+import { sessionContext } from "#src/context.ts";
+import { routes } from "#src/routes.ts";
 import {
   alert,
   appEvent,
@@ -12,7 +12,7 @@ import {
   memorize,
   remind,
   research,
-} from "./src/shared.ts";
+} from "#src/shared.ts";
 
 // The whole agent: this file and `system-prompt.md` beside it, which is found
 // by WHERE IT SITS rather than imported.

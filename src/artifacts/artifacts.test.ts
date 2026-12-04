@@ -1,14 +1,14 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test } from "vitest";
-import { installFakeSupabase, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
+import { isMemoryPath, listFiles, maxChars } from "#src/memory/memory.ts";
+import { owned } from "#src/profile.ts";
+import { artifact } from "#src/shared.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import createArtifact from "../../tools/create_artifact.ts";
 import deleteArtifactTool from "../../tools/delete_artifact.ts";
 import editArtifact from "../../tools/edit_artifact.ts";
 import listArtifactsTool from "../../tools/list_artifacts.ts";
-import { isMemoryPath, listFiles, maxChars } from "../memory/memory.ts";
-import { owned } from "../profile.ts";
-import { artifact } from "../shared.ts";
 import {
   type ArtifactEntry,
   artifactPath,

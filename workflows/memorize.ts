@@ -15,11 +15,11 @@ import {
   sessionWatermark,
   withSessionSection,
   writeFile,
-} from "../src/memory/memory.ts";
-import { addOnly, checkRewrite, keepsFacts } from "../src/memory/memory-guard.ts";
-import { owned, readProfile } from "../src/profile.ts";
-import { listRoutines, MAX_ROUTINES, routinePath } from "../src/reminders/routines.ts";
-import { saveLines } from "../src/turns.ts";
+} from "#src/memory/memory.ts";
+import { addOnly, checkRewrite, keepsFacts } from "#src/memory/memory-guard.ts";
+import { owned, readProfile } from "#src/profile.ts";
+import { listRoutines, MAX_ROUTINES, routinePath } from "#src/reminders/routines.ts";
+import { saveLines } from "#src/turns.ts";
 import {
   DREAM_SYSTEM,
   ROUTINE_SYSTEM,

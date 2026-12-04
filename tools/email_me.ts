@@ -1,7 +1,7 @@
 import { tool } from "@alexkroman1/aai";
 import { z } from "zod";
-import { MAX_EMAIL_CHARS } from "../src/messaging/email.ts";
-import { emailResult } from "../src/shared.ts";
+import { MAX_EMAIL_CHARS } from "#src/messaging/email.ts";
+import { emailResult } from "#src/shared.ts";
 
 // "Email me that." To the address saved on the page, from their own Gmail (email.ts).
 // Where text_me can't go: links, and anything too long for a text. Sent by a run

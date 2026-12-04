@@ -1,6 +1,6 @@
 import type { ComposioTriggerEvent } from "@alexkroman1/aai/experimental";
 import type { EnvContext } from "@alexkroman1/aai/step";
-import { db, forUser, owned, run } from "../supabase.ts";
+import { db, forUser, owned, run } from "#src/supabase.ts";
 import { apps } from "./apps.ts";
 
 // "Tell me when Sam emails", "let me know when a PR is assigned to me": Composio triggers

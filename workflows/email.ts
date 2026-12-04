@@ -1,7 +1,7 @@
 import type { WorkflowContext } from "@alexkroman1/aai";
 import { stepEnvContext } from "@alexkroman1/aai/step";
-import { type EmailResult, emailHousehold } from "../src/messaging/email.ts";
-import { tell } from "../src/messaging/notices.ts";
+import { type EmailResult, emailHousehold } from "#src/messaging/email.ts";
+import { tell } from "#src/messaging/notices.ts";
 
 // email_me's send: through Composio's Gmail (email.ts), which is round trips too slow to
 // hold a turn for, so a run. The agent already said it's on its way; it only hears from

@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { installFakeSupabase, SUPABASE_ENV } from "../test/helpers/supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import { owned } from "./profile.ts";
 import { saveLines } from "./turns.ts";
 

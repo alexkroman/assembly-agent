@@ -5,7 +5,7 @@ import {
   type RouteRequest,
 } from "@alexkroman1/aai";
 import { isRecord } from "@alexkroman1/aai/utils";
-import { routes } from "../../src/routes.ts";
+import { routes } from "#src/routes.ts";
 
 // Calling one of routes.ts's /api handlers the way the server does: a parsed request,
 // `?client=` already the signed-in user's id (server.mjs forces it).

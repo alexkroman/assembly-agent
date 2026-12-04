@@ -9,13 +9,13 @@
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { act, fireEvent, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { fakeNavigator, flush } from "../test/helpers/ui-browser.ts";
-import { called, ui } from "../test/helpers/ui-session.ts";
+import { fakeNavigator, flush } from "#test/helpers/ui-browser.ts";
+import { called, ui } from "#test/helpers/ui-session.ts";
 import { useOrb } from "./use-orb.ts";
 
 vi.mock(import("@alexkroman1/aai-ui"), async (original) => ({
   ...(await original()),
-  ...(await import("../test/helpers/ui-session.ts")).inboxHook,
+  ...(await import("#test/helpers/ui-session.ts")).inboxHook,
 }));
 
 // The chimes are created when ui/sounds.ts loads, so Audio is faked before that.

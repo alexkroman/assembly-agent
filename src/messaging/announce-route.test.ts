@@ -5,8 +5,8 @@ import {
   createTranscriptSession,
 } from "@alexkroman1/aai/testing";
 import { afterEach, expect, test, vi } from "vitest";
-import { callRoute } from "../../test/helpers/routes.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
+import { callRoute } from "#test/helpers/routes.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 
 // What background runs queued (notices.ts), handed to the user's LIVE agent to tell in its
 // own words: only into one of their own sessions, only while it is live, and each notice

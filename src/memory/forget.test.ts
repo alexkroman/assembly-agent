@@ -1,9 +1,9 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { describe, expect, test } from "vitest";
-import { installFakeSupabase, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
+import { owned } from "#src/profile.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import forgetTool from "../../tools/forget.ts";
 import { withoutForgotten } from "../../workflows/memorize.ts";
-import { owned } from "../profile.ts";
 import { forget, withoutQuotes } from "./forget.ts";
 
 // Forgetting (forget.ts, tools/forget.ts): every line holding a quoted word goes, from

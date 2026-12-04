@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from "vitest";
-import { installFakeSupabase, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import { apps } from "./apps.ts";
 import { watch, watchFor } from "./watches.ts";
 

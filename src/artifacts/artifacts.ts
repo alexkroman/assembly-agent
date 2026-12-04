@@ -1,5 +1,5 @@
-import { isArtifactPath, MAX_DAILY_CHARS } from "../memory/memory.ts";
-import { forUser, type Owned, run } from "../supabase.ts";
+import { isArtifactPath, MAX_DAILY_CHARS } from "#src/memory/memory.ts";
+import { forUser, type Owned, run } from "#src/supabase.ts";
 
 // Artifacts: Markdown files the assistant writes for one person to keep — a packing
 // list, a trip plan, a comparison of the quotes it found. Each is a memory file

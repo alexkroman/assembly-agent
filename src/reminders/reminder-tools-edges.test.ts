@@ -1,12 +1,12 @@
 import { createRecordingWorkflows, createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { installFakeSupabase, profileRows, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
+import { remind } from "#src/shared.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import cancelReminders from "../../tools/cancel_reminders.ts";
 import listReminders from "../../tools/list_reminders.ts";
 import remindMe from "../../tools/remind_me.ts";
 import textMe from "../../tools/text_me.ts";
-import { remind } from "../shared.ts";
 
 // Repeating reminders through the tool (their schedule said back, their zone carried into
 // the run), and the edges of the reminder and text tools: no session user, nothing

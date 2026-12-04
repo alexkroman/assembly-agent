@@ -8,7 +8,7 @@ import {
 import type { EnvContext } from "@alexkroman1/aai/step";
 import { HttpError, isRecord, isToolFailure, jsonClient } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { missingField, readProfile, sessionOwner } from "../profile.ts";
+import { missingField, readProfile, sessionOwner } from "#src/profile.ts";
 
 // Shared by the Google tools (`tools/pollen.ts`, `tools/place_details.ts`, `tools/travel_time.ts`,
 // `tools/air_quality.ts`) and `update_profile`. It lives beside agent.ts because

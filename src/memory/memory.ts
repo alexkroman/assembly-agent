@@ -1,6 +1,6 @@
 import { civilDateIn } from "@alexkroman1/aai/experimental";
 import type { EnvContext } from "@alexkroman1/aai/step";
-import { forUser, type Owned, owned, run } from "../supabase.ts";
+import { forUser, type Owned, owned, run } from "#src/supabase.ts";
 
 // Memory as Markdown files, one set per user, in the `memory_files` table:
 //

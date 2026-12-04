@@ -1,6 +1,6 @@
 import type { EnvContext } from "@alexkroman1/aai/step";
-import { apps, CONNECT_HINT } from "../apps/apps.ts";
-import { owned, readProfile } from "../profile.ts";
+import { apps, CONNECT_HINT } from "#src/apps/apps.ts";
+import { owned, readProfile } from "#src/profile.ts";
 
 // Email to the user's own address (profile.ts `email`, saved from their sign-in),
 // sent FROM the speaker's connected Gmail through Composio (apps.ts, on its voice session):

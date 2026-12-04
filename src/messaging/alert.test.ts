@@ -1,9 +1,9 @@
 import { createToolContext, createWorkflowContext, runTool } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes, installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test } from "vitest";
+import { alert } from "#src/shared.ts";
 import alertMe from "../../tools/alert_me.ts";
 import { alertFlow, MAX_FIRES } from "../../workflows/alert.ts";
-import { alert } from "../shared.ts";
 
 const LA = "America/Los_Angeles";
 const base = {

@@ -1,6 +1,6 @@
 import type { FetchRouteRequest } from "@alexkroman1/aai/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { installFakeSupabase, stubSupabaseEnv } from "../../test/helpers/supabase.ts";
+import { installFakeSupabase, stubSupabaseEnv } from "#test/helpers/supabase.ts";
 import { placeCall, UNCONFIRMED_DIAL } from "../../workflows/call.ts";
 
 // workflows/call.ts placeCall: a call is dialled AT MOST ONCE. The row is claimed

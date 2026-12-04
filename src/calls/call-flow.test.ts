@@ -1,8 +1,8 @@
 import { createWorkflowContext, type FetchRouteRequest } from "@alexkroman1/aai/testing";
 import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { noticesOf } from "../../test/helpers/notices.ts";
-import { installFakeSupabase, stubSupabaseEnv } from "../../test/helpers/supabase.ts";
+import { noticesOf } from "#test/helpers/notices.ts";
+import { installFakeSupabase, stubSupabaseEnv } from "#test/helpers/supabase.ts";
 import { callFlow, callReport, placeCall } from "../../workflows/call.ts";
 
 // The whole call run (workflows/call.ts callFlow) over a fake Supabase and a fake Twilio:

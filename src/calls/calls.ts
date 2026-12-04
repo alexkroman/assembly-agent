@@ -1,5 +1,5 @@
 import type { EnvContext } from "@alexkroman1/aai/step";
-import { db, forUser, owned, run } from "../supabase.ts";
+import { db, forUser, owned, run } from "#src/supabase.ts";
 
 // Phone calls placed for the household. Two steps, both needed, in the speaker's own
 // session: prepare_call writes a DRAFT (who, why, what may be agreed) that the speaker

@@ -1,4 +1,4 @@
-import { forUser, type Owned, run } from "../supabase.ts";
+import { forUser, type Owned, run } from "#src/supabase.ts";
 
 // Routines: how THIS person likes one kind of task done, learned from their conversations
 // — Hermes's "skills", cut down to a voice assistant's errands. A routine is a memory file

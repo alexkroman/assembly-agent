@@ -1,5 +1,5 @@
-import { installFakeSupabase, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
-import { owned } from "../profile.ts";
+import { owned } from "#src/profile.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import {
   type AppendFullError,
   appendLine,

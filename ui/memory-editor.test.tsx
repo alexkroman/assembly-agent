@@ -10,7 +10,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { EditorView } from "@uiw/react-codemirror";
 import { beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
-import type { MemoryEntry } from "../src/memory/memory.ts";
+import type { MemoryEntry } from "#src/memory/memory.ts";
 import MemoryEditor from "./memory-editor.tsx";
 
 const API = "http://localhost:3000/api";

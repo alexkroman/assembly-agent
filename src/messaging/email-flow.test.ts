@@ -1,8 +1,8 @@
 import { createWorkflowContext } from "@alexkroman1/aai/testing";
 import { installStubClientInbox, installStubSpeech } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, expect, test, vi } from "vitest";
-import { noticesOf } from "../../test/helpers/notices.ts";
-import { installFakeSupabase, profileRows, stubSupabaseEnv } from "../../test/helpers/supabase.ts";
+import { noticesOf } from "#test/helpers/notices.ts";
+import { installFakeSupabase, profileRows, stubSupabaseEnv } from "#test/helpers/supabase.ts";
 import { emailFlow } from "../../workflows/email.ts";
 import { GMAIL_SEND, MAX_EMAIL_CHARS } from "./email.ts";
 

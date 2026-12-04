@@ -1,7 +1,7 @@
 import { TEXTBELT_MAX_MESSAGE_CHARS } from "@alexkroman1/aai/channels";
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test } from "vitest";
-import { sendText } from "../profile.ts";
+import { sendText } from "#src/profile.ts";
 import { cutAt, isGsm7, MAX_UNICODE_SMS_CHARS, plainPunctuation, smsBody } from "./sms.ts";
 
 // Texts go out in the cheap SMS alphabet when they can, and short enough when they can't:

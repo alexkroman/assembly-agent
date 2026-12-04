@@ -1,7 +1,7 @@
 import type { McpServers } from "@alexkroman1/aai";
 import { type ComposioSessionStore, composio } from "@alexkroman1/aai/experimental";
 import type { EnvContext } from "@alexkroman1/aai/step";
-import { forUser, owned, run } from "../supabase.ts";
+import { forUser, owned, run } from "#src/supabase.ts";
 
 // Each user's own apps (Gmail, Calendar, Slack, Notion…), through Composio sessions,
 // by the SDK's composio() client: Composio holds the OAuth tokens and runs the actions;

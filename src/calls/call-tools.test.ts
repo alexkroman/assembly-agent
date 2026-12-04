@@ -6,15 +6,15 @@ import {
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test } from "vitest";
-import { noticesOf } from "../../test/helpers/notices.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
+import { call } from "#src/shared.ts";
+import { noticesOf } from "#test/helpers/notices.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import callStatus from "../../tools/call_status.ts";
 import placeCall from "../../tools/place_call.ts";
 import prepareCall from "../../tools/prepare_call.ts";
 import stop from "../../tools/stop.ts";
 import updateCall from "../../tools/update_call.ts";
 import { tellLive } from "../../workflows/call.ts";
-import { call } from "../shared.ts";
 import type { CallRow } from "./calls.ts";
 
 // The call tools from the speaker's side: place_call starts a call ONLY for a draft this

@@ -6,16 +6,16 @@ import {
   installStubWorkflows,
 } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test, vi } from "vitest";
-import { installNoticeWorld, noticesOf } from "../../test/helpers/notices.ts";
+import { alert } from "#src/shared.ts";
+import { installNoticeWorld, noticesOf } from "#test/helpers/notices.ts";
 import {
   installFakeSupabase,
   profileRows,
   SUPABASE_ENV,
   stubSupabaseEnv,
-} from "../../test/helpers/supabase.ts";
+} from "#test/helpers/supabase.ts";
 import alertMe from "../../tools/alert_me.ts";
 import { alertFlow } from "../../workflows/alert.ts";
-import { alert } from "../shared.ts";
 
 // The alert run with its checker actually asked (a stubbed subagent): what it's told
 // (the condition, the time where they are, where), and that only a "met" verdict with

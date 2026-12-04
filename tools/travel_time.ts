@@ -2,7 +2,7 @@ import { clockTime, type ToolContext, type ToolFailure, tool, toolFailure } from
 import { nextClockTime, spokenWhen } from "@alexkroman1/aai/experimental";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { readProfile, sessionOwner } from "../src/profile.ts";
+import { readProfile, sessionOwner } from "#src/profile.ts";
 import {
   askGoogle,
   type Coords,
@@ -12,7 +12,7 @@ import {
   type Located,
   locate,
   routesApi,
-} from "../src/search/google.ts";
+} from "#src/search/google.ts";
 
 // The Places skill's travel half: Google's Routes API (computeRoutes), on the
 // `google_places` key (the project needs the Routes API enabled).

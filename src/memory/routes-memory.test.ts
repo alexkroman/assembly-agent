@@ -1,8 +1,8 @@
 import { createRouteContext, createTranscriptSession } from "@alexkroman1/aai/testing";
 import { describe, expect, test, vi } from "vitest";
-import { callRoute, refusal } from "../../test/helpers/routes.ts";
-import { installFakeSupabase, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
-import { MAX_LISTED_SESSIONS } from "../routes.ts";
+import { MAX_LISTED_SESSIONS } from "#src/routes.ts";
+import { callRoute, refusal } from "#test/helpers/routes.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import { FILE_PURPOSE, MAX_ROUTINE_CHARS } from "./memory.ts";
 
 // The Memory page's routes (memory.ts files, read and edited) and the session list behind

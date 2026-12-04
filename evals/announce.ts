@@ -8,9 +8,9 @@ import {
   toolArgsIn,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect } from "vitest";
-import { announcement, claimNotices, type QueuedNotice } from "../src/messaging/notices.ts";
-import { remind } from "../src/shared.ts";
-import { owned } from "../src/supabase.ts";
+import { announcement, claimNotices, type QueuedNotice } from "#src/messaging/notices.ts";
+import { remind } from "#src/shared.ts";
+import { owned } from "#src/supabase.ts";
 import remindMe from "../tools/remind_me.ts";
 import {
   AGENT_ENV,

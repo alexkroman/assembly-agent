@@ -7,7 +7,7 @@ import {
   profileOf,
   profileRows,
   SUPABASE_ENV,
-} from "../test/helpers/supabase.ts";
+} from "#test/helpers/supabase.ts";
 import confirmPhone from "../tools/confirm_phone.ts";
 import updateProfile from "../tools/update_profile.ts";
 import { CODE_TTL_MS, describeProfile, MAX_CODES_PER_DAY } from "./profile.ts";

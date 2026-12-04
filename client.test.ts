@@ -7,7 +7,7 @@
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import type { ClientConfig } from "@alexkroman1/aai-ui";
 import { expect, test, vi } from "vitest";
-import { fakeNavigator, flush } from "./test/helpers/ui-browser.ts";
+import { fakeNavigator, flush } from "#test/helpers/ui-browser.ts";
 
 const mounted = vi.hoisted(() => [] as unknown[]);
 

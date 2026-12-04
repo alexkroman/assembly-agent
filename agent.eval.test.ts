@@ -13,6 +13,8 @@ import {
   toolResultIn,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { afterAll, beforeEach, expect, onTestFinished } from "vitest";
+import { dailyPath } from "#src/memory/memory.ts";
+import { appJob, emailResult, remind, research } from "#src/shared.ts";
 import { announceCases } from "./evals/announce.ts";
 import { conversationCases } from "./evals/conversation.ts";
 import { groundingCases, groundingSeeds } from "./evals/grounding.ts";
@@ -32,8 +34,6 @@ import {
   seedProfile,
 } from "./evals/harness.ts";
 import { placesAndWebCases, SEEDED_FOLLOWS } from "./evals/places-web.ts";
-import { dailyPath } from "./src/memory/memory.ts";
-import { appJob, emailResult, remind, research } from "./src/shared.ts";
 import airQuality from "./tools/air_quality.ts";
 import appTask from "./tools/app_task.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";

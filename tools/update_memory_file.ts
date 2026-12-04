@@ -8,9 +8,9 @@ import {
   readFile,
   usage,
   writeFile,
-} from "../src/memory/memory.ts";
-import { applyEdits } from "../src/memory/memory-edit.ts";
-import { sessionOwner } from "../src/profile.ts";
+} from "#src/memory/memory.ts";
+import { applyEdits } from "#src/memory/memory-edit.ts";
+import { sessionOwner } from "#src/profile.ts";
 
 // Changing a root file when they ask: "call yourself Juniper" (IDENTITY.md), "be more
 // sarcastic" (SOUL.md), "forget that I said I hate cilantro" (MEMORY.md), or making room

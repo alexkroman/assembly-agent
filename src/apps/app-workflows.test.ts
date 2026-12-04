@@ -13,7 +13,8 @@ import {
 } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
-import { installNoticeWorld } from "../../test/helpers/notices.ts";
+import { appJob } from "#src/shared.ts";
+import { installNoticeWorld } from "#test/helpers/notices.ts";
 import appTask from "../../tools/app_task.ts";
 import { appEventFlow } from "../../workflows/app-event.ts";
 import {
@@ -27,7 +28,6 @@ import {
   work,
   worker,
 } from "../../workflows/app-job.ts";
-import { appJob } from "../shared.ts";
 
 // The background halves of the household's apps: app_task's run and the watch events the
 // webhook starts. Composio and the model are not reached here (apps.test.ts and

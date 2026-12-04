@@ -4,7 +4,7 @@ import {
   stubGatewayRoute,
 } from "@alexkroman1/aai/testing";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { installFakeSupabase, stubSupabaseEnv } from "../../test/helpers/supabase.ts";
+import { installFakeSupabase, stubSupabaseEnv } from "#test/helpers/supabase.ts";
 import { memorizeFlow } from "../../workflows/memorize.ts";
 import {
   DREAM_SYSTEM,

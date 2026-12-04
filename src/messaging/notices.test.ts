@@ -1,8 +1,8 @@
 import { createWorkflowContext } from "@alexkroman1/aai/testing";
 import { installStubClientInbox } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { installFakeSupabase, SUPABASE_ENV, stubSupabaseEnv } from "../../test/helpers/supabase.ts";
-import { owned } from "../profile.ts";
+import { owned } from "#src/profile.ts";
+import { installFakeSupabase, SUPABASE_ENV, stubSupabaseEnv } from "#test/helpers/supabase.ts";
 import {
   announcement,
   claimNotices,

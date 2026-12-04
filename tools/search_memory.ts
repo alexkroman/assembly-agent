@@ -1,9 +1,9 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { sessionOwner } from "../src/profile.ts";
-import { db, run } from "../src/supabase.ts";
-import { searchLines } from "../src/turns.ts";
+import { sessionOwner } from "#src/profile.ts";
+import { db, run } from "#src/supabase.ts";
+import { searchLines } from "#src/turns.ts";
 
 // "When did I mention the plumber?", "what was that restaurant you found?" Full-text search
 // over THIS user's memory: their notes (supabase/migrations: search_memory) and the lines

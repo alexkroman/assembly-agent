@@ -1,7 +1,7 @@
 import type { WorkflowContext, WorkflowFailureHook } from "@alexkroman1/aai";
 import { type EnvContext, stepEnvContext, stepNotifyClient } from "@alexkroman1/aai/step";
 import { spokenErrorReason } from "@alexkroman1/aai/utils";
-import { forUser, type Owned, owned, run } from "../supabase.ts";
+import { forUser, type Owned, owned, run } from "#src/supabase.ts";
 
 // What background runs have to tell the household: a reminder coming due, research or an
 // app job finishing, a call's outcome, a watch or alert firing. A run never speaks: it

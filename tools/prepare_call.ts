@@ -1,7 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { z } from "zod";
-import { draftCall } from "../src/calls/calls.ts";
-import { normalizePhone, owned, readProfile, spokenPhone } from "../src/profile.ts";
+import { draftCall } from "#src/calls/calls.ts";
+import { normalizePhone, owned, readProfile, spokenPhone } from "#src/profile.ts";
 
 /** A call that schedules something puts at most this many times on the table. */
 export const MAX_OFFERED_TIMES = 3;

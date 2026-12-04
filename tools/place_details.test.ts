@@ -1,7 +1,7 @@
 import type { FetchRouteHandler } from "@alexkroman1/aai/testing";
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { describe, expect, test } from "vitest";
-import { installFakeSupabase, profileRows, SUPABASE_ENV } from "../test/helpers/supabase.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import placeDetails, { describePlace, localTime } from "./place_details.ts";
 
 // The Places skill's one-place lookup (tools/place_details.ts): the best match for what

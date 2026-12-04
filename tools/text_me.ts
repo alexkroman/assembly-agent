@@ -9,7 +9,7 @@ import {
   sessionOwner,
   spokenPhone,
   writeProfile,
-} from "../src/profile.ts";
+} from "#src/profile.ts";
 
 // "Text me that address." The SDK's text_me builtin can only text the server owner's
 // number or one the browser claims, and every signed-in user shares this server, so this

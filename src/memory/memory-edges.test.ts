@@ -1,11 +1,11 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { describe, expect, test } from "vitest";
-import { installFakeSupabase, profileRows, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
+import { renderContext, sessionContext } from "#src/context.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import remember from "../../tools/remember.ts";
 import searchMemory, { anyOf } from "../../tools/search_memory.ts";
 import updateMemoryFile from "../../tools/update_memory_file.ts";
-import { renderContext, sessionContext } from "../context.ts";
 import {
   appendLine,
   MAX_CORE_CHARS,

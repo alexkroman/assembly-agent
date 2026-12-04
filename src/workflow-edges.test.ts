@@ -6,8 +6,8 @@ import {
 } from "@alexkroman1/aai/testing";
 import { installStubClientInbox } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { installNoticeWorld, noticesOf } from "../test/helpers/notices.ts";
-import { installFakeSupabase, profileRows, stubSupabaseEnv } from "../test/helpers/supabase.ts";
+import { installNoticeWorld, noticesOf } from "#test/helpers/notices.ts";
+import { installFakeSupabase, profileRows, stubSupabaseEnv } from "#test/helpers/supabase.ts";
 import { appEventFlow, JUDGE_SYSTEM, judge } from "../workflows/app-event.ts";
 import { memorizeFlow } from "../workflows/memorize.ts";
 import { researchWorkflow } from "../workflows/research.ts";

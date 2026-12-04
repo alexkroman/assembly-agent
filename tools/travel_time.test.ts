@@ -1,7 +1,7 @@
 import type { FetchRouteHandler, FetchRouteRequest } from "@alexkroman1/aai/testing";
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { installFakeSupabase, profileRows, SUPABASE_ENV } from "../test/helpers/supabase.ts";
+import { installFakeSupabase, profileRows, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import travelTime from "./travel_time.ts";
 
 // The Places skill's travel times (tools/travel_time.ts, Google's Routes API): the trip

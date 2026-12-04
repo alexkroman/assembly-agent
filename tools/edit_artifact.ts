@@ -1,9 +1,9 @@
 import { tool } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { findArtifact, listArtifacts, MAX_REQUEST_CHARS } from "../src/artifacts/artifacts.ts";
-import { sessionOwner } from "../src/profile.ts";
-import { artifact } from "../src/shared.ts";
+import { findArtifact, listArtifacts, MAX_REQUEST_CHARS } from "#src/artifacts/artifacts.ts";
+import { sessionOwner } from "#src/profile.ts";
+import { artifact } from "#src/shared.ts";
 
 // "Add sunscreen to the packing list." A change to an artifact they already have: the
 // run rewrites the file with the change and keeps the rest, never a second file.

@@ -1,5 +1,5 @@
 import { createToolContext, runTool } from "@alexkroman1/aai/testing";
-import { installFakeSupabase, SUPABASE_ENV } from "../../test/helpers/supabase.ts";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import readMemoryFile from "../../tools/read_memory_file.ts";
 import remember from "../../tools/remember.ts";
 import updateMemoryFile from "../../tools/update_memory_file.ts";

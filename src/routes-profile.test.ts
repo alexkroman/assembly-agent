@@ -1,12 +1,12 @@
 import { createRouteContext } from "@alexkroman1/aai/testing";
 import { describe, expect, test } from "vitest";
-import { callRoute, refusal } from "../test/helpers/routes.ts";
+import { callRoute, refusal } from "#test/helpers/routes.ts";
 import {
   installFakeSupabase,
   profileOf,
   profileRows,
   SUPABASE_ENV,
-} from "../test/helpers/supabase.ts";
+} from "#test/helpers/supabase.ts";
 import { routes } from "./routes.ts";
 
 // The page's profile routes (GET/PUT /api/profile): each reads and

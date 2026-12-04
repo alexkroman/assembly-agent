@@ -1,7 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { airQualityApi, askGoogle, locate, locationField } from "../src/search/google.ts";
+import { airQualityApi, askGoogle, locate, locationField } from "#src/search/google.ts";
 
 // Google's Air Quality API, on the `google_places` key (the project needs the
 // Air Quality API enabled). Current conditions only.

@@ -2,6 +2,10 @@
   "name": "assembly-agent",
   "private": true,
   "type": "module",
+  "imports": {
+    "#src/*": "./src/*",
+    "#test/*": "./test/*"
+  },
   "engines": {
     "node": ">=24 <27"
   },

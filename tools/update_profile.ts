@@ -9,8 +9,8 @@ import {
   spokenPhone,
   startPhoneVerification,
   writeProfile,
-} from "../src/profile.ts";
-import { geocode } from "../src/search/google.ts";
+} from "#src/profile.ts";
+import { geocode } from "#src/search/google.ts";
 
 // "My address is …", "call me Sam", "text me at … instead", "forget my number". The one
 // way profile fields change (profile.ts). A home address is checked against Places and

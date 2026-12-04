@@ -1,5 +1,5 @@
-import { forUser, type Owned, run } from "../supabase.ts";
-import { deleteDayLines } from "../turns.ts";
+import { forUser, type Owned, run } from "#src/supabase.ts";
+import { deleteDayLines } from "#src/turns.ts";
 import {
   deleteFile,
   hasSubstance,

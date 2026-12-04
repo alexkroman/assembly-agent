@@ -9,8 +9,7 @@ import {
 } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes, installStubWorkflows } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import agentDef from "./agent.ts";
-import { VERBATIM_WINDOW_MS } from "./src/context.ts";
+import { VERBATIM_WINDOW_MS } from "#src/context.ts";
 import {
   alert,
   appEvent,
@@ -21,7 +20,8 @@ import {
   memorize,
   remind,
   research,
-} from "./src/shared.ts";
+} from "#src/shared.ts";
+import agentDef from "./agent.ts";
 
 // The agent's wiring: what it deploys with, what it may call, and what happens
 // around a session. What each tool, workflow and route DOES is in its own spec.
