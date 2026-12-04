@@ -1,4 +1,5 @@
 import {
+  isToolFailure,
   requireEnv,
   sessionClientLocation,
   type ToolContext,
@@ -6,7 +7,7 @@ import {
   toolFailure,
 } from "@alexkroman1/aai";
 import type { EnvContext } from "@alexkroman1/aai/step";
-import { HttpError, isRecord, isToolFailure, jsonClient } from "@alexkroman1/aai/utils";
+import { HttpError, isRecord, jsonClient } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { missingField, readProfile, sessionOwner } from "#src/profile.ts";
 

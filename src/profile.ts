@@ -27,12 +27,15 @@ export { type Owned, owned } from "./supabase.ts";
 // `phone` only when that code is read back (tools/confirm_phone.ts), so nobody can point
 // the agent's texts at a stranger's number.
 
+/** What a tool that needs a signed-in user says without one (`tool({ requiresClient })`). */
+export const SIGNED_IN = "This only works when you're signed in.";
+
 /**
  * The signed-in user of a tool's session, or the failure to return. Every session is
  * one user's (server.mjs signs each connect in), so this only fails for a test or probe.
  */
 export function sessionOwner(ctx: ToolContext): Owned | ToolFailure {
-  const clientId = requireSessionClient(ctx, "This only works when you're signed in.");
+  const clientId = requireSessionClient(ctx, SIGNED_IN);
   return typeof clientId === "string" ? owned(ctx, clientId) : clientId;
 }
 

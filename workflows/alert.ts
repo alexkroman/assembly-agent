@@ -93,12 +93,12 @@ async function check(input: AlertInput, at: number): Promise<Verdict> {
         (prefs ? `\n\nTheir notification preferences (NOTIFICATIONS.md):\n${prefs}` : ""),
     },
   );
-  const parsed = Verdict.safeParse((result as { object?: unknown }).object);
-  if (parsed.success) return parsed.data;
+  // Parsed against Verdict by the runner; absent only when no reply had its shape.
+  if (result.object !== undefined) return result.object;
   // Not thrown: a run that fails ends the whole alert, where one day unchecked is one day.
   console.warn("Alert check got no verdict", {
     condition: input.condition,
-    complaint: (result as { complaint?: string }).complaint,
+    complaint: result.accepted ? undefined : result.complaint,
     text: result.text.slice(0, 200),
   });
   return { met: false, say: "" };

@@ -1,4 +1,3 @@
-import { setSessionTimeZone } from "@alexkroman1/aai/host-internal";
 import { createToolContext, type FetchRouteRequest, runTool } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { expect, test } from "vitest";
@@ -344,11 +343,10 @@ const startOf = (out: unknown) => JSON.stringify(out).match(/"start_time":"([^"]
 
 test("a game's time: the browser's zone this session, else the profile's, else UTC", async () => {
   installStubFetchRoutes([tipOff]);
-  setSessionTimeZone("s-la", "America/Los_Angeles");
   const la = await runTool(
     searchWeb,
     { query: "blazers" },
-    createToolContext({ env, sessionId: "s-la" }),
+    createToolContext({ env, clientTimeZone: "America/Los_Angeles" }),
   );
   expect(startOf(la)).toBe("Thu, Dec 3, 8:00 PM");
   expect((la as { how: string }).how).toMatch(/already in their time zone/);
@@ -367,11 +365,10 @@ test("a game's time: the browser's zone this session, else the profile's, else U
   installFakeSupabase({ profile: [{ client_id: "u_bad", key: "timezone", value: "Mars/Base" }] }, [
     tipOff,
   ]);
-  setSessionTimeZone("s-bad", "Mars/Base");
   const bad = createToolContext({
     env: { ...env, ...SUPABASE_ENV },
     clientId: "u_bad",
-    sessionId: "s-bad",
+    clientTimeZone: "Mars/Base",
   });
   const utc = await runTool(searchWeb, { query: "blazers" }, bad);
   expect(startOf(utc)).toBe("2026-12-04T04:00:00Z");

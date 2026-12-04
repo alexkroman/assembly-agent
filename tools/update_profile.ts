@@ -1,11 +1,12 @@
-import { tool, toolFailure } from "@alexkroman1/aai";
-import { errorMessage, isToolFailure } from "@alexkroman1/aai/utils";
+import { isToolFailure, tool, toolFailure } from "@alexkroman1/aai";
+import { errorMessage } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import {
   CODE_TTL_MS,
+  owned,
   PROFILE_FIELDS,
   type ProfileField,
-  sessionOwner,
+  SIGNED_IN,
   spokenPhone,
   startPhoneVerification,
   writeProfile,
@@ -36,9 +37,9 @@ export default tool({
         "What they said, e.g. '123 Main St, Springfield' or '555 555 0123'; null to clear it",
       ),
   }),
-  async execute({ field, value }, ctx) {
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+  requiresClient: SIGNED_IN,
+  async execute({ field, value }, ctx, { clientId }) {
+    const me = owned(ctx, clientId);
     const said = value?.trim();
     if (!said) {
       await writeProfile(

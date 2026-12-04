@@ -1,6 +1,5 @@
-import { mcpToolName, tool } from "@alexkroman1/aai";
+import { isToolFailure, mcpToolName, tool } from "@alexkroman1/aai";
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { beforeEach, expect, test } from "vitest";
 import { z } from "zod";
 import { apps } from "./apps.ts";
@@ -99,8 +98,7 @@ test("reads go through, for any app the catalog tags read-only", async () => {
   expect(calls).toHaveLength(1);
 });
 
-test("a result parked for a workbench tells the read-only worker to ask for less", async () => {
-  const { NO_WORKBENCH_NOTE, withoutWorkbench } = await import("../../workflows/app-job.ts");
+test("a result parked for a workbench tells the read-only worker to ask for less, once", async () => {
   const parked = {
     content: [
       { type: "text", text: '{"data":{"remote_file_info":{"file_path":"/mnt/files/x.json"}}}' },
@@ -108,24 +106,19 @@ test("a result parked for a workbench tells the read-only worker to ask for less
     isError: false,
   };
   const inline = { content: [{ type: "text", text: '{"data":{"messagesUnread":12}}' }] };
-  const tools = withoutWorkbench({
-    [EXECUTE]: tool({
-      description: "x",
-      inputSchema: z.object({}).passthrough(),
-      execute: () => parked,
-    }),
-    [SEARCH]: fake("s"),
-  });
-  expect(await run(tools[EXECUTE], {})).toEqual({
-    ...parked,
-    content: [...parked.content, { type: "text", text: NO_WORKBENCH_NOTE }],
-  });
-  const plain = withoutWorkbench({
-    [EXECUTE]: tool({
-      description: "x",
-      inputSchema: z.object({}).passthrough(),
-      execute: () => inline,
-    }),
-  });
-  expect(await run(plain[EXECUTE], {})).toEqual(inline);
+  const reading = { tools: [{ tool_slug: "GMAIL_FETCH_EMAILS" }] };
+  const answering = (result: unknown) =>
+    apps.readOnlyTools(ctx, {
+      [EXECUTE]: tool({
+        description: "x",
+        inputSchema: z.object({}).passthrough(),
+        execute: () => result,
+      }),
+      [SEARCH]: fake("s"),
+    });
+  const out = (await run(answering(parked)[EXECUTE], reading)) as typeof parked;
+  expect(out.content.slice(0, 1)).toEqual(parked.content);
+  expect(out.content).toHaveLength(2);
+  expect(out.content[1]?.text).toMatch(/no workbench.*Ask again for less/);
+  expect(await run(answering(inline)[EXECUTE], reading)).toEqual(inline);
 });

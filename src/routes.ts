@@ -1,6 +1,7 @@
 import {
   type ClientRunsRoutesOptions,
   clientRunsRoutes,
+  isToolFailure,
   type RouteContext,
   type RouteHandler,
   type RouteRequest,
@@ -8,7 +9,6 @@ import {
   routeError,
 } from "@alexkroman1/aai";
 import { composioTriggerText, composioWebhookRoute } from "@alexkroman1/aai/experimental";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { MIN_APP_SEARCH } from "./apps/app-search.ts";
 import { apps } from "./apps/apps.ts";

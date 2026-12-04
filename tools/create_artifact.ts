@@ -1,8 +1,7 @@
 import { tool } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { MAX_NAME_CHARS, MAX_REQUEST_CHARS } from "#src/artifacts/artifacts.ts";
-import { sessionOwner } from "#src/profile.ts";
+import { owned, SIGNED_IN } from "#src/profile.ts";
 import { artifact } from "#src/shared.ts";
 
 // "Write me a packing list for Lisbon." A Markdown file to keep, written in the
@@ -35,9 +34,9 @@ export default tool({
           "added: the writer reads it as theirs",
       ),
   }),
-  async execute({ name, request }, ctx) {
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+  requiresClient: SIGNED_IN,
+  async execute({ name, request }, ctx, { clientId }) {
+    const me = owned(ctx, clientId);
     // Keyed by the user, so their runs can be listed (GET /api/tasks) and stopped.
     await ctx.workflows.start(
       artifact,

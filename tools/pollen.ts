@@ -1,5 +1,4 @@
-import { tool, toolFailure } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
+import { isToolFailure, tool, toolFailure } from "@alexkroman1/aai";
 import { z } from "zod";
 import { askGoogle, locate, locationField, pollenApi } from "#src/search/google.ts";
 

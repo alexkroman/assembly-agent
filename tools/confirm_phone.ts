@@ -1,7 +1,6 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { confirmPhone, sessionOwner, spokenPhone } from "#src/profile.ts";
+import { confirmPhone, owned, SIGNED_IN, spokenPhone } from "#src/profile.ts";
 
 // The second half of saving a phone number (update_profile texts the code): the number
 // becomes the profile's `phone` only once they read back what was texted to it.
@@ -12,9 +11,9 @@ export default tool({
   inputSchema: z.object({
     code: z.string().max(20).describe("The code as they said it, e.g. '482913'"),
   }),
-  async execute({ code }, ctx) {
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+  requiresClient: SIGNED_IN,
+  async execute({ code }, ctx, { clientId }) {
+    const me = owned(ctx, clientId);
     const result = await confirmPhone(me, code);
     switch (result.status) {
       case "confirmed":
