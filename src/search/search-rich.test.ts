@@ -1,8 +1,10 @@
-import { createToolContext, runTool } from "@alexkroman1/aai/testing";
+import { setSessionTimeZone } from "@alexkroman1/aai/host-internal";
+import { createToolContext, type FetchRouteRequest, runTool } from "@alexkroman1/aai/testing";
 import { installStubFetchRoutes } from "@alexkroman1/aai/testing/vitest";
 import { expect, test } from "vitest";
+import { installFakeSupabase, SUPABASE_ENV } from "#test/helpers/supabase.ts";
 import searchWeb from "../../tools/search_web.ts";
-import { compact, fitted, isoOf, ruleFor, statusOf } from "./brave-rich.ts";
+import { compact, fitted, isoOf, richOf, ruleFor, statusOf } from "./brave-rich.ts";
 
 // Rich results in search_web, in the shapes of Brave's reference (Web Search › Rich
 // search): fetched by the hint's callback key, read from the field each vertical lives in,
@@ -281,4 +283,116 @@ test("compact drops pictures, charts and empties at any depth; fitted caps long 
   expect(out.standings).toHaveLength(6);
   const huge = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${i}`, "w".repeat(290)]));
   expect(fitted(huge)).toBeUndefined();
+});
+
+test("times come back in their zone, Unix or ISO, so the model converts nothing", () => {
+  const game = {
+    start_time: "2026-12-04T04:00:00Z",
+    game_time: 1_796_356_800,
+    teams: { home: { name: "Portland Trail Blazers" } },
+  };
+  const out = compact(game, 10, 0, "America/Los_Angeles") as Record<string, string>;
+  // 04:00Z on Dec 4 is 8 PM the evening before in Los Angeles.
+  expect(out.start_time).toBe("Thu, Dec 3, 8:00 PM");
+  expect(out.game_time).toMatch(/^[A-Z][a-z]{2}, [A-Z][a-z]{2} \d+, \d+:\d{2} [AP]M$/);
+  // Unknown zone: UTC, as before, and the rule says so.
+  expect((compact(game) as Record<string, string>).start_time).toBe("2026-12-04T04:00:00Z");
+  expect(ruleFor("basketball", true)).toMatch(/already in their time zone/);
+  expect(ruleFor("basketball", true)).not.toMatch(/UTC/);
+  expect(ruleFor("basketball")).toMatch(/Times are UTC/);
+  expect(ruleFor("stocks", true)).toMatch(/latest_update, already in their time zone/);
+});
+
+test("a time field that isn't a moment is kept as text, never invented", () => {
+  const out = compact(
+    { start_time: "TBD", sunrise: "2026-12-04", sunset: "2026-13-45T25:99Z" },
+    10,
+    0,
+    "UTC",
+  ) as Record<string, string>;
+  expect(out.start_time).toBe("TBD");
+  expect(out.sunrise).toBe("2026-12-04");
+  expect(out.sunset).toBe("2026-13-45T25:99Z");
+  // With no zone, an ISO moment stays exactly as it came.
+  expect(compact({ start_time: "2026-12-04T04:00:00Z" })).toEqual({
+    start_time: "2026-12-04T04:00:00Z",
+  });
+  // Empty text and lists of nothing are dropped, not kept as blanks.
+  expect(compact({ a: "", b: [null] })).toBeUndefined();
+});
+
+/** Brave answering with one game at 04:00Z on Dec 4, for the zone tests. */
+const tipOff = (req: FetchRouteRequest) =>
+  req.host !== "api.search.brave.com"
+    ? undefined
+    : req.pathname.endsWith("/web/rich")
+      ? {
+          body: {
+            type: "rich",
+            results: [
+              {
+                type: "rich",
+                subtype: "sports",
+                basketball: { games: [{ start_time: "2026-12-04T04:00:00Z" }] },
+              },
+            ],
+          },
+        }
+      : { body: hinted("sports") };
+
+const startOf = (out: unknown) => JSON.stringify(out).match(/"start_time":"([^"]+)"/)?.[1] ?? "";
+
+test("a game's time: the browser's zone this session, else the profile's, else UTC", async () => {
+  installStubFetchRoutes([tipOff]);
+  setSessionTimeZone("s-la", "America/Los_Angeles");
+  const la = await runTool(
+    searchWeb,
+    { query: "blazers" },
+    createToolContext({ env, sessionId: "s-la" }),
+  );
+  expect(startOf(la)).toBe("Thu, Dec 3, 8:00 PM");
+  expect((la as { how: string }).how).toMatch(/already in their time zone/);
+
+  // No zone from the browser: the one saved on their profile.
+  installFakeSupabase(
+    { profile: [{ client_id: "u_chi", key: "timezone", value: "America/Chicago" }] },
+    [tipOff],
+  );
+  const saved = createToolContext({ env: { ...env, ...SUPABASE_ENV }, clientId: "u_chi" });
+  expect(startOf(await runTool(searchWeb, { query: "blazers" }, saved))).toBe(
+    "Thu, Dec 3, 10:00 PM",
+  );
+
+  // A zone Intl doesn't know, and no one signed in: UTC, and the rule says to convert.
+  installFakeSupabase({ profile: [{ client_id: "u_bad", key: "timezone", value: "Mars/Base" }] }, [
+    tipOff,
+  ]);
+  setSessionTimeZone("s-bad", "Mars/Base");
+  const bad = createToolContext({
+    env: { ...env, ...SUPABASE_ENV },
+    clientId: "u_bad",
+    sessionId: "s-bad",
+  });
+  const utc = await runTool(searchWeb, { query: "blazers" }, bad);
+  expect(startOf(utc)).toBe("2026-12-04T04:00:00Z");
+  expect((utc as { how: string }).how).toMatch(/Times are UTC/);
+  installStubFetchRoutes([tipOff]);
+  expect(startOf(await runTool(searchWeb, { query: "blazers" }, ctx()))).toBe(
+    "2026-12-04T04:00:00Z",
+  );
+  // A profile that can't be read costs the zone, never the search.
+  installStubFetchRoutes([tipOff, () => ({ status: 500, body: { message: "down" } })]);
+  const down = createToolContext({ env: { ...env, ...SUPABASE_ENV }, clientId: "u_down" });
+  expect(startOf(await runTool(searchWeb, { query: "blazers" }, down))).toBe(
+    "2026-12-04T04:00:00Z",
+  );
+});
+
+test("no hint is no live data, and data under no vertical or sport is left out", async () => {
+  expect(await richOf(ctx(), undefined)).toBeUndefined();
+  brave(
+    { body: { web: { results: [page] }, rich: { hint: { callback_key: "k1" } } } },
+    { body: { type: "rich", results: [{ type: "rich", mystery: { a: 1 } }] } },
+  );
+  expect(await runTool(searchWeb, { query: "anything" }, ctx())).not.toHaveProperty("live");
 });

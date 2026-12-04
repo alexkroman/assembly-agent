@@ -13,6 +13,10 @@ import {
 } from "./memory/memory.ts";
 import { describeProfile, owned, type Profile, readProfile, writeProfile } from "./profile.ts";
 import { indexLine, listRoutines, type Routine } from "./reminders/routines.ts";
+import { coordsOf, placeNear } from "./search/google.ts";
+
+/** The most a session's start waits for the browser's fix to be put in words. */
+export const PLACE_LOOKUP_MS = 1500;
 
 /** Conversation this recent is replayed word for word (the SDK's `historySince`). */
 export const VERBATIM_WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -35,14 +39,23 @@ export async function sessionContext(
   // No client, no user: server.mjs signs every connect in, so this is a test or a probe.
   if (!ctx.clientId) return { historySince: since };
   const user = owned(ctx, ctx.clientId);
+  // Where they are RIGHT NOW, when the page reported it (?location=, the browser's own
+  // geolocation, client.tsx): it wins over the saved home address, which is the fallback.
+  const session = ctx.sessionId ? { sessionId: ctx.sessionId } : undefined;
+  const live = session ? sessionClientLocation(session) : undefined;
+  const fix = coordsOf(live);
   // ONE wave of reads, all in parallel: this is before the first word of every session.
-  const [profile, notes, core, latest, kept, written] = await Promise.allSettled([
+  // The place lookup is capped: past PLACE_LOOKUP_MS the session opens without a place name.
+  const [profile, notes, core, latest, kept, written, place] = await Promise.allSettled([
     readProfile(user),
     dailyNotePaths(user),
     readFiles(user, CORE_FILES),
     latestNotes(user, RECENT_DAILY_NOTES),
     listRoutines(user),
     listArtifacts(user),
+    fix
+      ? placeNear({ env: ctx.env, signal: AbortSignal.timeout(PLACE_LOOKUP_MS) }, fix)
+      : Promise.resolve(undefined),
   ]);
   const value = <T>(r: PromiseSettledResult<T>) => (r.status === "fulfilled" ? r.value : undefined);
   const paths = value(notes) ?? [];
@@ -51,10 +64,6 @@ export async function sessionContext(
     core.status === "fulfilled"
       ? new Map([...core.value, ...recent.map((n) => [n.path, n.content] as const)])
       : undefined;
-  // Where they are RIGHT NOW, when the page reported it (?location=, the browser's own
-  // geolocation, client.tsx): it wins over the saved home address, which is the fallback.
-  const session = ctx.sessionId ? { sessionId: ctx.sessionId } : undefined;
-  const live = session ? sessionClientLocation(session) : undefined;
   // The browser's zone (?tz=, sent by aai-ui on every connect): what "at five" and "now"
   // mean for them. Kept on the profile, written only when it changed, because reminders,
   // alerts and app jobs run with no session to read it from.
@@ -73,7 +82,7 @@ export async function sessionContext(
     older: paths.slice(RECENT_DAILY_NOTES),
     routines: value(kept) ?? [],
     artifacts: value(written) ?? [],
-    live,
+    live: live ? { place: value(place) } : undefined,
   });
   const home = value(profile)?.home_address;
   return {
@@ -96,8 +105,12 @@ export function renderContext(parts: {
   routines?: readonly Routine[];
   /** The artifacts already written for them: only their paths and titles are rendered. */
   artifacts?: readonly ArtifactEntry[];
-  /** The page's live location, "lat,lng", when it shared one. */
-  live?: string | undefined;
+  /**
+   * The page shared a live location: `place` is it in words ("in Oakland, CA, about a mile
+   * from the airport"), undefined when that couldn't be looked up. Never the coordinates:
+   * the tools read those from the session, and a model given them reads them aloud.
+   */
+  live?: { place?: string | undefined } | undefined;
   /** Say the time; false when the SDK's prompt already does (a reported ?tz=). */
   clock?: boolean;
 }): string {
@@ -108,8 +121,15 @@ export function renderContext(parts: {
       : [`It is now ${when(parts.now, tz)}${tz ? ` (${tz}, their time zone)` : ""}.`]),
     ...(parts.live
       ? [
-          `They are right now at ${parts.live} (their browser's location): that is what ` +
-            '"near me", "here" and "the weather" mean, not their home address.',
+          (parts.live.place
+            ? `Their browser says they are right now ${parts.live.place}. Say where they ` +
+              "are only in those words, no closer than that: never a street address or a " +
+              "building they didn't name, and believe them when they say exactly where they " +
+              "are. "
+            : "Their browser shared where they are right now, but the place name couldn't be " +
+              "looked up: if they ask where they are, say you can't tell exactly. ") +
+            'Where they are now is what "near me", "here" and "the weather" mean, not their ' +
+            "home address, and the tools already know it. Never say coordinates.",
         ]
       : []),
   ].join(" ");

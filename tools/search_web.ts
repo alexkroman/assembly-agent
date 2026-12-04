@@ -1,6 +1,7 @@
-import { tool, toolFailure } from "@alexkroman1/aai";
+import { sessionClientTimeZone, type ToolContext, tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
+import { readProfile, sessionOwner } from "#src/profile.ts";
 import {
   askBrave,
   BraveResult,
@@ -12,6 +13,26 @@ import {
   siteOf,
 } from "#src/search/brave.ts";
 import { RichHint, richOf } from "#src/search/brave-rich.ts";
+
+/** A zone Intl knows, or undefined: a client claims its zone, and a bad one would throw. */
+function validZone(zone: string | undefined): string | undefined {
+  if (!zone) return undefined;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: zone });
+    return zone;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Their time zone: the browser's this session, else the one saved on their profile. */
+async function zoneOf(ctx: ToolContext): Promise<string | undefined> {
+  const claimed = validZone(sessionClientTimeZone(ctx));
+  if (claimed) return claimed;
+  const me = sessionOwner(ctx);
+  if (isToolFailure(me)) return undefined;
+  return validZone((await readProfile(me).catch(() => undefined))?.timezone);
+}
 
 // Web search, on the Brave key, in place of the bare `brave_search` builtin, with rules
 // for WHEN and HOW to search, cut down for a speaker:
@@ -106,7 +127,8 @@ export default tool({
     const headlines = (news?.results ?? []).slice(0, 3).map(shape);
 
     // Fetched only when Brave says it has some: one more call, worth it for a live score.
-    const live = await richOf(ctx, rich?.hint);
+    // Its times come back in their zone, so nothing is left for the model to convert.
+    const live = rich?.hint ? await richOf(ctx, rich.hint, await zoneOf(ctx)) : undefined;
 
     if (!(results.length || headlines.length || live)) {
       return toolFailure(

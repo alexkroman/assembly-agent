@@ -72,9 +72,40 @@ const TIMES = new Set([
   "input_ts",
 ]);
 
-/** A Unix time as an ISO date in UTC, which the model turns into their time zone. */
+/** A Unix time as an ISO date in UTC: what's said when their time zone isn't known. */
 export function isoOf(unix: number): string {
   return new Date(unix > 1e12 ? unix : unix * 1000).toISOString().replace(".000Z", "Z");
+}
+
+/**
+ * A moment as they'd say it in `zone`: "Thu, Dec 3, 8:00 PM". Converted HERE, never by the
+ * model: told "times are UTC, say them in their zone", gemma said a 04:00Z tip-off was
+ * "today at 4:00 AM" for a game the evening before in Portland (production, 2026-12-03).
+ */
+export function localOf(at: Date, zone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  }).format(at);
+}
+
+/** An ISO time with its zone ("…T04:00:00Z", "…+02:00"): only those name one moment. */
+const ISO_INSTANT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})$/;
+
+/** A time field's value said right: local when the zone is known, else UTC ISO. */
+function timeOf(v: number | string, zone: string | undefined): string | undefined {
+  if (typeof v === "number") {
+    if (v <= 0) return undefined;
+    return zone ? localOf(new Date(v > 1e12 ? v : v * 1000), zone) : isoOf(v);
+  }
+  if (!ISO_INSTANT.test(v)) return undefined;
+  const at = new Date(v);
+  if (Number.isNaN(at.getTime())) return undefined;
+  return zone ? localOf(at, zone) : v;
 }
 
 // A game's status code (the sports providers' short codes) as words, and which way it
@@ -149,23 +180,25 @@ const MAX_DEPTH = 10;
 const MAX_CHARS = 6000;
 
 /** Rich data of any shape, readable and without what can't be said, every list capped. */
-export function compact(value: unknown, items = MAX_ITEMS, depth = 0): unknown {
+export function compact(value: unknown, items = MAX_ITEMS, depth = 0, zone?: string): unknown {
   if (typeof value === "string") return plain(value, MAX_TEXT) || undefined;
   if (typeof value !== "object" || value === null) return value ?? undefined;
   if (depth >= MAX_DEPTH) return undefined;
   if (Array.isArray(value)) {
     const kept = value
       .slice(0, items)
-      .map((v) => compact(v, items, depth + 1))
+      .map((v) => compact(v, items, depth + 1, zone))
       .filter((v) => v !== undefined);
     return kept.length ? kept : undefined;
   }
   const out: Record<string, unknown> = {};
   for (const [key, v] of Object.entries(value)) {
     if (VISUAL.test(key) || BULK.has(key)) continue;
-    // A time of 0 is a missing one, not 1970.
-    if (TIMES.has(key) && typeof v === "number") {
-      if (v > 0) out[key] = isoOf(v);
+    // A time of 0 is a missing one, not 1970. Providers send Unix times or ISO strings.
+    if (TIMES.has(key) && (typeof v === "number" || typeof v === "string")) {
+      const said = timeOf(v, zone);
+      if (said) out[key] = said;
+      else if (typeof v === "string") out[key] = plain(v, MAX_TEXT);
       continue;
     }
     if (
@@ -175,19 +208,19 @@ export function compact(value: unknown, items = MAX_ITEMS, depth = 0): unknown {
       "code" in v &&
       typeof v.code === "string"
     ) {
-      out[key] = { ...(compact(v, items, depth + 1) as object), ...statusOf(v.code) };
+      out[key] = { ...(compact(v, items, depth + 1, zone) as object), ...statusOf(v.code) };
       continue;
     }
-    const kept = compact(v, items, depth + 1);
+    const kept = compact(v, items, depth + 1, zone);
     if (kept !== undefined) out[key] = kept;
   }
   return Object.keys(out).length ? out : undefined;
 }
 
 /** `compact`, tightened until it fits a turn: a whole league's games must not flood it. */
-export function fitted(value: unknown): unknown {
+export function fitted(value: unknown, zone?: string): unknown {
   for (const items of [MAX_ITEMS, 6, 3, 1]) {
-    const out = compact(value, items);
+    const out = compact(value, items, 0, zone);
     if (JSON.stringify(out ?? null).length <= MAX_CHARS) return out;
   }
   return undefined;
@@ -196,7 +229,7 @@ export function fitted(value: unknown): unknown {
 const SPORTS_RULE =
   "Sports: say the score with both teams, and the game's state from status (final, in " +
   "progress with its stage, not started, postponed). Call a game live only when its state " +
-  "is in progress. Times are UTC: say them in their time zone. For standings, say the " +
+  "is in progress. {TIMES} For standings, say the " +
   "team's place and record, not the whole table.";
 
 /** How to say each vertical: what it holds, and what it does not. */
@@ -204,10 +237,10 @@ const RULES: Record<string, string> = {
   sports: SPORTS_RULE,
   formula1:
     "Formula 1: the next or last race with its date and status, or the top of the " +
-    "standings. Times are UTC: say them in their time zone.",
+    "standings. {TIMES}",
   stocks:
     "Stock quote: say latest_price with its currency and the change in percent, and the " +
-    "time it is as of (latest_update, UTC, said in their time zone). It may be delayed: " +
+    "time it is as of (latest_update{TIMES_AT}). It may be delayed: " +
     "never call it live.",
   cryptocurrency:
     "Crypto quote: say current_price in vs_currency and the 24-hour change in percent, as " +
@@ -233,11 +266,21 @@ const RULES: Record<string, string> = {
     "Timestamp: input_ts has already been turned into a UTC date; say it in their time zone.",
 };
 
-export function ruleFor(vertical: string): string {
-  return (
+export function ruleFor(vertical: string, local = false): string {
+  const rule =
     RULES[SPORTS.includes(vertical) ? "sports" : vertical] ??
-    "Live data from a partner of the search engine: answer only from its fields."
-  );
+    "Live data from a partner of the search engine: answer only from its fields.";
+  return rule
+    .replace(
+      "{TIMES}",
+      local
+        ? "Times are already in their time zone: say them as written, never convert them."
+        : "Times are UTC: say them in their time zone.",
+    )
+    .replace(
+      "{TIMES_AT}",
+      local ? ", already in their time zone" : ", UTC, said in their time zone",
+    );
 }
 
 /** A result's vertical and its data, from the field the reference puts it in. */
@@ -260,6 +303,8 @@ const Provider = z.object({ name: z.string() });
 export async function richOf(
   ctx: EnvContext & { signal?: AbortSignal },
   hint: z.infer<typeof RichHint>["hint"],
+  /** Their IANA zone: every time comes back already in it. Unknown, times stay UTC. */
+  zone?: string,
 ) {
   if (!hint) return;
   const params = new URLSearchParams({ callback_key: hint.callback_key });
@@ -274,12 +319,12 @@ export async function richOf(
   if (!parsed.success || parsed.data.response_callback_info?.callback_status === "failure") return;
   const live = parsed.data.results.flatMap((r) => {
     const { kind, data } = dataOf(r, hint.vertical);
-    const readable = fitted(data);
+    const readable = fitted(data, zone);
     if (readable === undefined) return [];
     const from = Provider.safeParse(r.provider);
     return [{ kind, ...(from.success ? { source: from.data.name } : {}), data: readable }];
   });
   if (!live.length) return;
   const kinds = [...new Set(live.map((l) => l.kind))];
-  return { live, how: kinds.map(ruleFor).join(" ") };
+  return { live, how: kinds.map((k) => ruleFor(k, Boolean(zone))).join(" ") };
 }

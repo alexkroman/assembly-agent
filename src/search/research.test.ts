@@ -278,3 +278,39 @@ describe("the announcement", () => {
     );
   });
 });
+
+describe("said cleanly, since the model reads it out as written", () => {
+  test("a topic loses its command verb and end punctuation, and stays short", async () => {
+    const { topicPhrase } = await import("../../workflows/research.ts");
+    expect(
+      topicPhrase(
+        "Summarize the latest arXiv papers on speech AI, including links to the full papers.",
+      ),
+    ).toBe("the latest arXiv papers on speech AI");
+    expect(topicPhrase("heat pumps for a 1920s house in Portland")).toBe(
+      "heat pumps for a 1920s house in Portland",
+    );
+    expect(topicPhrase("Research e-bikes under $2000")).toBe("e-bikes under $2000");
+    expect(topicPhrase("Lisbon neighborhoods for a week")).toBe("Lisbon neighborhoods for a week");
+    // Long with no comma to cut at: cut at a word.
+    expect(
+      topicPhrase(
+        "Compare every electric bike sold in Portland this year for hills and rain and price",
+      ),
+    ).toBe("every electric bike sold in Portland this year for hills and rain and");
+    // Nothing left once the command goes: said as they asked it.
+    expect(topicPhrase("Research .")).toBe("Research .");
+  });
+
+  test("a text failure is a reason to say: no links, no HTTP codes, no provider", async () => {
+    const { plainWhy } = await import("../../workflows/text.ts");
+    const why = plainWhy(
+      "Textbelt refused the text: Invalid phone number or bad request. If your phone number " +
+        "contains a +, please check. A text with a link needs the key allowed to send links: " +
+        "https://textbelt.com/whitelist (HTTP 200)",
+    );
+    expect(why).toBe("Invalid phone number or bad request.");
+    expect(plainWhy("Out of quota")).toBe("Out of quota.");
+    expect(plainWhy("https://x.test (HTTP 500)")).toBe("the text didn't go through.");
+  });
+});

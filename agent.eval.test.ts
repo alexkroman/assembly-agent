@@ -20,6 +20,7 @@ import { conversationCases } from "./evals/conversation.ts";
 import { groundingCases, groundingSeeds } from "./evals/grounding.ts";
 import {
   AGENT_ENV,
+  atClient,
   cleanupAll,
   EVAL_PHONE,
   evalCase,
@@ -35,6 +36,7 @@ import {
   setEvalAgent,
 } from "./evals/harness.ts";
 import { placesAndWebCases, SEEDED_FOLLOWS } from "./evals/places-web.ts";
+import { productionCases, productionSeeds } from "./evals/production.ts";
 import airQuality from "./tools/air_quality.ts";
 import appTask from "./tools/app_task.ts";
 import cancelReminders from "./tools/cancel_reminders.ts";
@@ -71,7 +73,10 @@ import updateProfile from "./tools/update_profile.ts";
 // real (installStubStepDelegate, in those two cases). The tool choice and the run's other
 // stages are still measured live.
 
-setEvalAgent(agentDef);
+// The agent as a page connects it: with the browser's location and zone a case seeds
+// (nextSessionAt), recorded as each session starts so its opening can use them.
+const evalAgentDef = atClient(agentDef);
+setEvalAgent(evalAgentDef);
 afterAll(cleanupAll);
 
 // The session's context is built when it CONNECTS, which is before a case body runs, so
@@ -81,6 +86,7 @@ const SEEDED_BIOGRAPHY = "a fact in MEMORY.md before the session is in what it k
 beforeEach(async ({ task }) => {
   nextEvalClient();
   await groundingSeeds(task.name);
+  await productionSeeds(task.name);
   if (task.name === SEEDED_BIOGRAPHY) {
     await seedFile(
       "MEMORY.md",
@@ -99,7 +105,7 @@ beforeEach(async ({ task }) => {
 const { said } = recordClientNotices();
 
 describeEval(
-  agentDef,
+  evalAgentDef,
   (evalTest) => {
     const test = evalCase(evalTest);
 
@@ -134,6 +140,10 @@ describeEval(
     // --- Memory keeps only what they agreed to, with its limits --------------------------
 
     groundingCases(test);
+
+    // --- From the production review of 2026-12-03 ----------------------------------------
+
+    productionCases(test);
 
     test(
       "arithmetic: calculate",

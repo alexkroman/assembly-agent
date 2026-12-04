@@ -198,3 +198,141 @@ export async function home(ctx: ToolContext): Promise<Located | ToolFailure> {
   if (isToolFailure(found)) return found;
   return { latitude: found.latitude, longitude: found.longitude, place: "home" };
 }
+
+// Where a browser's fix IS, in words, for the session's opening (context.ts): the model
+// was given "37.7245,-122.2012" and read the numbers aloud, then named the wrong city from
+// them (production, 2026-12-03, at Oakland Airport). Like Muse's geocode.reverse, the
+// lookup is code's job; the model only says the answer. Two Nearby searches on the Places
+// key (the project has no Geocoding API): the closest place's address parts for the area,
+// which is authoritative, and the best-known landmark within LANDMARK_RADIUS_M with how far
+// it is, so "near the airport" never becomes "at Pier 39".
+
+const LANDMARK_RADIUS_M = 2500;
+const LANDMARK_TYPES = [
+  "airport",
+  "international_airport",
+  "university",
+  "stadium",
+  "shopping_mall",
+  "amusement_park",
+  "train_station",
+  "hospital",
+  "tourist_attraction",
+  "museum",
+];
+const AREA_TYPES = ["neighborhood", "sublocality", "locality", "administrative_area_level_1"];
+
+const NearbyResponse = z.object({
+  places: z
+    .array(
+      z.object({
+        displayName: z.object({ text: z.string() }).optional(),
+        location: z.object({ latitude: z.number(), longitude: z.number() }).optional(),
+        addressComponents: z
+          .array(z.object({ shortText: z.string().optional(), types: z.array(z.string()) }))
+          .optional(),
+      }),
+    )
+    .optional(),
+});
+
+/** Meters between two points (haversine): close enough for "about a mile". */
+export function metersBetween(a: Coords, b: Coords): number {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const dLat = rad(b.latitude - a.latitude);
+  const dLng = rad(b.longitude - a.longitude);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(rad(a.latitude)) * Math.cos(rad(b.latitude)) * Math.sin(dLng / 2) ** 2;
+  return 2 * 6_371_000 * Math.asin(Math.sqrt(h));
+}
+
+/** A distance as a person says it. */
+export function spokenDistance(meters: number): string {
+  if (meters < 250) return "right by";
+  const miles = meters / 1609.34;
+  if (miles < 0.4) return "a few blocks from";
+  if (miles < 0.75) return "about half a mile from";
+  if (miles < 1.25) return "about a mile from";
+  return `about ${Math.round(miles)} miles from`;
+}
+
+/** The area and landmark as one phrase: "in Chicago Loop, Chicago, IL, right by Willis Tower". */
+export function describePlace(
+  area: readonly string[],
+  landmark?: { name: string; meters: number },
+): string | undefined {
+  const parts = [
+    ...(area.length ? [`in ${area.join(", ")}`] : []),
+    ...(landmark ? [`${spokenDistance(landmark.meters)} ${landmark.name}`] : []),
+  ];
+  return parts.length ? parts.join(", ") : undefined;
+}
+
+/** Fixes ~100 m apart share an answer: a session start pays for a lookup once per spot. */
+const placeCache = new Map<string, string | undefined>();
+const PLACE_CACHE_MAX = 500;
+
+/**
+ * Where `at` is, in words ("in Oakland, CA, about a mile from Oakland San Francisco Bay
+ * Airport"), or undefined when Google can't say. Never throws: a failed lookup leaves
+ * the opening without a place, never the session without an opening.
+ */
+export async function placeNear(
+  ctx: EnvContext & { signal?: AbortSignal | undefined },
+  at: Coords,
+): Promise<string | undefined> {
+  const key = `${at.latitude.toFixed(3)},${at.longitude.toFixed(3)}`;
+  if (placeCache.has(key)) return placeCache.get(key);
+  const center = { latitude: at.latitude, longitude: at.longitude };
+  const nearby = (body: Record<string, unknown>, fields: string) =>
+    placesApi(ctx, "POST", "/places:searchNearby", body, {
+      headers: { "x-goog-fieldmask": fields },
+    })
+      .then((b) => NearbyResponse.parse(b).places ?? [])
+      .catch(() => undefined);
+  const [closest, famous] = await Promise.all([
+    nearby(
+      {
+        maxResultCount: 1,
+        rankPreference: "DISTANCE",
+        locationRestriction: { circle: { center, radius: 500 } },
+      },
+      "places.addressComponents",
+    ),
+    nearby(
+      {
+        maxResultCount: 1,
+        rankPreference: "POPULARITY",
+        includedPrimaryTypes: LANDMARK_TYPES,
+        locationRestriction: { circle: { center, radius: LANDMARK_RADIUS_M } },
+      },
+      "places.displayName,places.location",
+    ),
+  ]);
+  // Both failed: not known, and not cached, so the next session tries again.
+  if (closest === undefined && famous === undefined) return undefined;
+  const area = (closest?.[0]?.addressComponents ?? [])
+    .filter((c) => c.shortText && c.types.some((t) => AREA_TYPES.includes(t)))
+    .map((c) => c.shortText as string);
+  const top = famous?.[0];
+  const landmark =
+    top?.displayName && top.location
+      ? { name: top.displayName.text, meters: metersBetween(at, top.location) }
+      : undefined;
+  const said = describePlace([...new Set(area)], landmark);
+  if (placeCache.size >= PLACE_CACHE_MAX) placeCache.clear();
+  placeCache.set(key, said);
+  return said;
+}
+
+/** For tests: forget every cached place. */
+export function clearPlaceCache(): void {
+  placeCache.clear();
+}
+
+/** A browser fix ("lat,lng") as numbers; undefined for anything else. */
+export function coordsOf(text: string | undefined): Coords | undefined {
+  const pair = coordinatePair(text);
+  return pair ? { latitude: Number(pair[1]), longitude: Number(pair[2]) } : undefined;
+}
