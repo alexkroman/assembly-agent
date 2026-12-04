@@ -196,7 +196,11 @@ const ANNOUNCE_RULES = (news: string) =>
       "For a job in their apps, that is the app and that it's back: 'Your email check is " +
       "back: …', 'Your to-do check is back: …'.",
     "Then tell them in your own words, briefly: a sentence or two each, the most pressing " +
-      "first.",
+      "first. Each line below is a note to you, not a script: never read one out as " +
+      "written, even when it already sounds like speech. Your reply never starts with the " +
+      "same words as a line, and never copies a whole sentence of one: say it again the " +
+      "way you'd tell a friend, keeping its facts ('Your Lisbon packing list is saved.' " +
+      "becomes something like 'Good news, I've finished your packing list for Lisbon.').",
     "Give what each one found or settled: a finished job's answer IS the news, so never " +
       "cut research or a job down to 'it's ready' or 'it's done'; say its main findings, " +
       "key numbers included, in a sentence. If one failed, say so plainly and what they " +

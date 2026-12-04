@@ -115,5 +115,37 @@ export function readyText(topic: string, summary: string, texted: Texted): strin
     : texted.why
       ? ` I couldn't text you the full report: ${texted.why}`
       : "";
-  return `Your research on ${topic} is ready. ${summary}${delivery}`;
+  return `Your research on ${topicPhrase(topic)} is ready. ${summary}${delivery}`;
+}
+
+/** Opening words lowered mid-sentence; anything else may be a name. */
+const OPENERS =
+  /^(The|A|An|Latest|Recent|New|Best|Top|How|What|Which|Whether|Why|When|Where|Who|My|Our|Some|Any|All|Cheapest|Good)\b/;
+
+/** Longest a topic is said in "your research on …": the summary carries the rest. */
+const MAX_TOPIC_SPOKEN = 70;
+
+/**
+ * The topic as it fits "your research on …". It is their request in their words, so it
+ * often starts with a command: "Your research on Summarize the latest arXiv papers on
+ * speech AI, including links to the full papers is ready" (production, 2026-12-02), which
+ * gemma reads out as written. So: no leading command, no end punctuation, a short length.
+ */
+export function topicPhrase(topic: string): string {
+  let t = topic
+    .trim()
+    .replace(/^(please\s+|can you\s+|could you\s+)+/i, "")
+    .replace(
+      /^(do (some |a )?(deep )?research on|research|look into|look up|find out about|find out|find|summari[sz]e|compare|investigate|dig into|tell me about|figure out|learn about)\s+/i,
+      "",
+    )
+    .replace(/[.!?\s]+$/, "");
+  if (t.length > MAX_TOPIC_SPOKEN) {
+    const cut = t.slice(0, MAX_TOPIC_SPOKEN);
+    const clause = cut.search(/,[^,]*$/);
+    t = (clause > 20 ? cut.slice(0, clause) : cut.replace(/\s+\S*$/, "")).trim();
+  }
+  // "the latest papers" mid-sentence, but "Lisbon" and "AI agents" keep their capitals: only
+  // an opening word that is never a name is lowered.
+  return OPENERS.test(t) ? t.charAt(0).toLowerCase() + t.slice(1) : t || topic;
 }

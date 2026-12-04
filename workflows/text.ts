@@ -29,6 +29,23 @@ export async function textOwner(clientId: string, report: string): Promise<Texte
     await sendText(env, phone, report);
     return { sent: true };
   } catch (err) {
-    return { sent: false, why: errorMessage(err) };
+    console.warn("text failed:", errorMessage(err));
+    return { sent: false, why: plainWhy(errorMessage(err)) };
   }
+}
+
+/**
+ * A provider's error as a reason to SAY: its first sentence, without links, HTTP codes or
+ * who refused it. Read aloud raw it was "Textbelt refused the text: Invalid phone number…
+ * https://textbelt.com/whitelist (HTTP 200)" (production, 2026-12-02).
+ */
+export function plainWhy(message: string): string {
+  const said = message
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s*\(HTTP \d{3}\)/g, "")
+    .replace(/^[^:]{0,40}\b(refused|failed|error)[^:]{0,30}:\s*/i, "")
+    .split(/(?<=[.!?])\s/)[0]
+    ?.replace(/[.!?:\s]+$/, "")
+    .trim();
+  return said ? `${said.charAt(0).toUpperCase()}${said.slice(1)}.` : "the text didn't go through.";
 }

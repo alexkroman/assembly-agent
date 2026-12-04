@@ -320,6 +320,19 @@ describe("what it can't do, said plainly", () => {
     expect(out).toMatchObject({ error: expect.stringContaining("home") });
   });
 
+  test("their word for a place is never searched for: memory's address, the calendar, or ask", async () => {
+    const fake = backend(() => drive(60));
+    for (const args of [
+      { destination: "the office" },
+      { destination: "my meeting" },
+      { destination: "Tartine", origin: "work" },
+    ]) {
+      const out = await runTool(travelTime, args, asSam());
+      expect(out).toMatchObject({ error: expect.stringContaining("their word for a place") });
+    }
+    expect(fake.net.hits).toEqual([]);
+  });
+
   test("a place Google can't find", async () => {
     backend(() => drive(60), { body: {} });
     const out = await runTool(travelTime, { destination: "Nowhere Diner" }, asSam());

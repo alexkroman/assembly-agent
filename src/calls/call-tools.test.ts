@@ -301,3 +301,55 @@ describe("while the call goes", () => {
     expect(db.tables.calls?.[0]).toMatchObject({ answered_told: true });
   });
 });
+
+describe("the read-back reads right, whatever the model passed", () => {
+  test("no doubled number, no repeated call, no capital after 'and', one period", async () => {
+    installFakeSupabase({ profile: [] });
+    const ctx = createToolContext({ env, clientId: "u_me", sessionId: "s1" });
+    const out = (await runTool(
+      prepareCall,
+      {
+        callee: "Alex at the number ending in 7-2-9-1",
+        phone: "(503) 555-0199",
+        goal: "Call Alex and find a time to meet that works with my schedule.",
+        may_agree: "Wednesday after noon.",
+      },
+      ctx,
+    )) as { read_back: string };
+    expect(out.read_back.match(/number ending/g)).toHaveLength(1);
+    expect(out.read_back).toMatch(/^I'll call Alex at the number ending in/);
+    expect(out.read_back).toContain("calling for you, and find a time to meet");
+    expect(out.read_back).not.toMatch(/\.\./);
+    expect(out.read_back).toContain("I may agree to: Wednesday after noon. ");
+  });
+
+  test("a bare number is a call: no name to ask for, and the read-back names the number", async () => {
+    const db = installFakeSupabase({ profile: [] });
+    const ctx = createToolContext({ env, clientId: "u_me", sessionId: "s1" });
+    const out = (await runTool(
+      prepareCall,
+      { phone: "503 555 0188", goal: "Say 'have a nice day' and then hang up." },
+      ctx,
+    )) as { read_back: string };
+    expect(out.read_back).toMatch(/^I'll call the number ending in 0 1 8 8, say I'm an AI/);
+    expect(db.tables.calls?.[0]).toMatchObject({ callee: "the number ending in 0 1 8 8" });
+  });
+
+  test("a quoted line to say, and a goal that isn't a command", async () => {
+    const { calleeName, goalClause } = await import("../../tools/prepare_call.ts");
+    expect(goalClause('Say, "Have a nice day," and then hang up.', "the person")).toBe(
+      'say, "Have a nice day," and then hang up',
+    );
+    expect(goalClause("A table for 4 at 7 PM tonight", "Luigi's")).toBe(
+      "ask about a table for 4 at 7 PM tonight",
+    );
+    expect(calleeName("the person at the number you gave")).toBe("the person");
+    expect(calleeName("Dr. Lee at 503-555-0199")).toBe("Dr. Lee");
+    expect(calleeName("Luigi's")).toBe("Luigi's");
+    // Nothing left after the number: the callee as given.
+    expect(calleeName(" at the number ending in 7291")).toBe("at the number ending in 7291");
+    expect(goalClause("Reservations for Friday", "Luigi's")).toBe(
+      "ask about Reservations for Friday",
+    );
+  });
+});

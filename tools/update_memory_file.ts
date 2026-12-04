@@ -25,7 +25,7 @@ export default tool({
     "Change one of your root memory files when they ask you to change who you are " +
     "(SOUL.md, IDENTITY.md), what you know about them (USER.md), what they want to hear " +
     "about from watches and alerts (NOTIFICATIONS.md), or to correct something you " +
-    "remember (MEMORY.md); also to make room when remember says a file is " +
+    "remember (MEMORY.md), including a limit they add to a line already saved; also to make room when remember says a file is " +
     "full. Give only the edits, in one call: replace swaps quoted text for new text, " +
     "remove deletes the line(s) the quoted text is on, add appends a line. Quote text " +
     "exactly as the file says it. All apply or none do, and the size limit counts only the " +

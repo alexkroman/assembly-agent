@@ -107,6 +107,23 @@ const waypoint = (at: Coords) => ({
 /** "home", "my house", "my place": the saved home, never a search for the word. */
 const isHome = (said: string) => /^(?:my\s+)?(?:home|house|place)$/i.test(said.trim());
 
+/**
+ * Their WORD for a place ("the office", "work", "my meeting"), not where it is. Searched for,
+ * "the office" is whichever office Google likes: production and a live eval (2026-12-03)
+ * routed to a coworking space across town while memory held their real office's address.
+ */
+const OWN_WORD =
+  /^(?:the\s+|my\s+|our\s+)?(?:office|work|job|workplace|gym|school|meeting|appointment|event|flight|class|dentist|doctor)$/i;
+
+function ownWord(said: string | undefined): ToolFailure | undefined {
+  if (!(said && OWN_WORD.test(said.trim()))) return undefined;
+  return toolFailure(
+    `"${said.trim()}" is their word for a place, not where it is. Use the address your memory ` +
+      "gives for it; for an event, find where it is on their calendar with app_task first; " +
+      "otherwise ask them where it is.",
+  );
+}
+
 async function theirZone(ctx: ToolContext): Promise<string | undefined> {
   const me = sessionOwner(ctx);
   if (isToolFailure(me)) return undefined;
@@ -233,7 +250,8 @@ export default tool({
       .describe(
         "Where they're going: a place name with its area when known ('Tartine Bakery, " +
           "Guerrero St'), an address, or 'home'. Copy it from a google_places result when " +
-          "there was one.",
+          "there was one. For their own places ('the office', 'the gym'), the address your " +
+          "memory gives, never the word.",
       ),
     origin: z
       .string()
@@ -255,6 +273,9 @@ export default tool({
     ).optional(),
   }),
   async execute(args, ctx) {
+    // Before anything is read: their word for a place is refused, never looked up.
+    const word = ownWord(args.destination) ?? ownWord(args.origin);
+    if (word) return word;
     if (args.leave_at && args.arrive_by)
       return toolFailure("Give a time to leave or a time to arrive, not both.");
     const mode = args.mode ?? "drive";

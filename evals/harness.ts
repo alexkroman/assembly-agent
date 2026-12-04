@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { COMPOSIO_BASE_URL } from "@alexkroman1/aai/experimental";
+import { setSessionLocation, setSessionTimeZone } from "@alexkroman1/aai/host-internal";
 import { llm } from "@alexkroman1/aai/llm";
 import {
   type EvalSession,
@@ -121,7 +122,37 @@ export function evalClient(): string {
 export function nextEvalClient(): string {
   current = mintClient();
   minted.push(current);
+  pendingClient = {};
   return current;
+}
+
+/**
+ * Where the next session's browser says it is, and its zone, as the page reports them on
+ * connect (?location=, ?tz=). An eval session has no socket to carry them, and the
+ * context is built WHEN IT STARTS, before a case body runs: setSessionLocation from the
+ * body comes too late for anything the opening says. So a case's seed sets this, and
+ * atClient's sessionContext records it for the session as it starts. Reset per case.
+ */
+let pendingClient: { location?: string; timeZone?: string } = {};
+
+/** The next session's browser location ("lat,lng") and IANA zone: from a case's seed. */
+export function nextSessionAt(client: { location?: string; timeZone?: string }): void {
+  pendingClient = client;
+}
+
+/** `agent`, recording nextSessionAt's location and zone for each session as it starts. */
+export function atClient<A extends { sessionContext?: unknown }>(agent: A): A {
+  const inner = agent.sessionContext as ((args: { sessionId: string }) => unknown) | undefined;
+  if (!inner) return agent;
+  return {
+    ...agent,
+    sessionContext: (args: { sessionId: string }) => {
+      const { location, timeZone } = pendingClient;
+      if (location) setSessionLocation(args.sessionId, location);
+      if (timeZone) setSessionTimeZone(args.sessionId, timeZone);
+      return inner(args);
+    },
+  };
 }
 
 /** PostgREST with the secret key, on the real network. */
@@ -228,7 +259,14 @@ function fields(text: string): Record<string, string> {
  * fakes are URL-prefix keys so they still win over that catch-all (the longest matching
  * prefix answers).
  */
-export function network({ openWeb = false }: { openWeb?: boolean } = {}) {
+export function network({
+  openWeb = false,
+  routes = {},
+}: {
+  openWeb?: boolean;
+  /** A case's own fixtures (a stubbed service answer), over the shared ones. */
+  routes?: NonNullable<Parameters<typeof evalNetwork<FakeState>>[0]>["routes"];
+} = {}) {
   return evalNetwork<FakeState>({
     state: () => ({ texts: [], calls: [], mails: [] }),
     routes: {
@@ -267,6 +305,7 @@ export function network({ openWeb = false }: { openWeb?: boolean } = {}) {
         }
         return await realFetch(request);
       },
+      ...routes,
     },
     passthrough: [
       SUPABASE_HOST,

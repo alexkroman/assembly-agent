@@ -123,8 +123,12 @@ function workerSystem(
     "Never text them through an app: the assistant handles texts. If an app isn't " +
     "connected, say so and that they can connect it under Apps. Finish with the answer to " +
     "the task itself, concrete and complete: names, dates, counts, or what you did. " +
-    "Ask each app for only what the task needs, never everything: a time window from " +
-    "now (calendars: timeMin now, ordered by start time, single events), a small result " +
+    "Ask each app for only what the task needs, never everything: a time window that " +
+    "fits the question, always passed explicitly rather than left to the app's default " +
+    "(which may start now and answer 'today' with tomorrow): the whole local day for " +
+    "'today' or 'tomorrow', from now for 'next' or 'coming up' (calendars: ordered by " +
+    "start time, single events). Name each argument exactly as that tool's schema does, " +
+    "never as you remember the provider's own API: an unknown one is ignored. A small result " +
     "limit (5 to 10), and a search query when one fits. If a result is still too big, " +
     "narrow it and ask again rather than giving up. For a count, ask for the total the " +
     "app keeps (a label's or folder's unread count, a result total) instead of paging " +

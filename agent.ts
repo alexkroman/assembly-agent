@@ -28,6 +28,10 @@ export default agent({
   // The first thing a caller hears. Without one the agent waits for them to
   // speak, which on a phone call reads as a dead line.
   greeting: "Hi, what can I do for you?",
+  // Said when a turn's model call fails even after the runtime's own retries (two, with
+  // backoff). The default, "could you say that again?", blames their words: in production
+  // (2026-12-03) the gateway was down for about 40 seconds and they heard it four times running.
+  errorPhrase: "Sorry, I'm having trouble thinking right now. Give me a moment, then try again.",
   // The LLM Gateway model in place of the SDK's default (STT and TTS stay the defaults).
   // Not yet in the SDK's model table, so it passes through as a plain id; the context
   // window is gemma-4-31b's, since the SDK has no entry to read it from. On the gateway's
