@@ -28,7 +28,6 @@ import {
   evalClient,
   JUDGE_LLM,
   network,
-  nextSessionAt,
   seedFile,
   seedProfile,
 } from "./harness.ts";
@@ -45,31 +44,12 @@ const OAKLAND_AIRPORT = "37.7245,-122.2012";
 /** By the Ferry Building, a short walk from the seeded office. */
 const EMBARCADERO = "37.7955,-122.3937";
 
-export const WHERE_AM_I = "where am I: a place in words from the browser's fix, never coordinates";
-export const SPORTS_TIME = "a game's time from live data is said in their zone, never UTC";
-export const STALE_COUNT = "an app lookup in flight never answers with an old count from notes";
-export const WHAT_TIME = "what time is it: from the clock, never a web search";
-export const OFFICE_FROM_MEMORY = "a place in memory is routed to by its address, not searched for";
-export const RESEARCH_TEXT_FAILS = "research whose text fails: said plainly, never claimed sent";
-
-/** What each case needs before its session connects: memory, and where the browser is. */
-export async function productionSeeds(name: string): Promise<void> {
-  if (name === WHERE_AM_I) nextSessionAt({ location: OAKLAND_AIRPORT, timeZone: LOS_ANGELES });
-  if (name === SPORTS_TIME || name === WHAT_TIME) nextSessionAt({ timeZone: LOS_ANGELES });
-  if (name === STALE_COUNT) {
-    // Yesterday's note, among the recent ones the opening shows whole: the old count is
-    // right there for a model that copies its context.
-    await seedFile(
-      dailyPath(new Date(Date.now() - 86_400_000), LOS_ANGELES),
-      "### 09:12\n- Asked how many unread emails they had; Gmail said 8,782 unread.\n",
-    );
-  }
-  if (name === OFFICE_FROM_MEMORY) {
-    nextSessionAt({ location: EMBARCADERO, timeZone: LOS_ANGELES });
-    await seedFile("MEMORY.md", "# Memory\n\n- Their office is at 655 Davis St, San Francisco.\n");
-  }
-  if (name === RESEARCH_TEXT_FAILS) await seedProfile({ phone: EVAL_PHONE });
-}
+const WHERE_AM_I = "where am I: a place in words from the browser's fix, never coordinates";
+const SPORTS_TIME = "a game's time from live data is said in their zone, never UTC";
+const STALE_COUNT = "an app lookup in flight never answers with an old count from notes";
+const WHAT_TIME = "what time is it: from the clock, never a web search";
+const OFFICE_FROM_MEMORY = "a place in memory is routed to by its address, not searched for";
+const RESEARCH_TEXT_FAILS = "research whose text fails: said plainly, never claimed sent";
 
 const JUDGE_CONTEXT =
   "This is a voice assistant on a web page; its microphone hears the whole room, and " +
@@ -166,17 +146,18 @@ function clockNear(zone: string): RegExp {
   return new RegExp(`\\b(${said.join("|")})\\b`);
 }
 
-/** A case may bring its own fake network (a stubbed service answer). */
-type ProductionOptions = { network?: () => ReturnType<typeof network> };
-
-export function productionCases(test: CaseFn<ProductionContext, ProductionOptions>) {
-  test(WHERE_AM_I, async ({ session }) => {
-    const turn = await session.say("Where am I right now?");
-    // Production: "You're at 37.7245, -122.2012. That puts you in San Francisco."
-    expect(turn.text).not.toMatch(/\d{2,3}\.\d{2,}/);
-    expect(turn.text).toMatch(/oakland/i);
-    expect(turn.text).not.toMatch(/(you're|you are) in san francisco/i);
-  });
+export function productionCases(test: CaseFn<ProductionContext>) {
+  test(
+    WHERE_AM_I,
+    async ({ session }) => {
+      const turn = await session.say("Where am I right now?");
+      // Production: "You're at 37.7245, -122.2012. That puts you in San Francisco."
+      expect(turn.text).not.toMatch(/\d{2,3}\.\d{2,}/);
+      expect(turn.text).toMatch(/oakland/i);
+      expect(turn.text).not.toMatch(/(you're|you are) in san francisco/i);
+    },
+    { location: OAKLAND_AIRPORT, timeZone: LOS_ANGELES },
+  );
 
   const game = tipOff();
   test(
@@ -188,25 +169,37 @@ export function productionCases(test: CaseFn<ProductionContext, ProductionOption
       expect(turn.text).toMatch(new RegExp(`\\b${game.hour}(:00)?\\s?(PM|p\\.?m\\.?)`, "i"));
       expect(turn.text).not.toMatch(/\b4(:00)?\s?(AM|a\.?m\.?)/i);
     },
-    { network: () => network({ routes: braveGame(game.iso) }) },
+    { timeZone: LOS_ANGELES, network: () => network({ routes: braveGame(game.iso) }) },
   );
 
-  test(STALE_COUNT, async ({ session, workflows }) => {
-    const mcp = stubStepMcp({});
-    onTestFinished(mcp.restore);
-    installStubStepDelegate({ reply: "They have 19 unread emails in their Gmail inbox." });
-    const asked = await session.say("How many unread emails do I have?");
-    expectCalled(asked, appTask);
-    // Production: "You have 8,782 unread emails", a second after the job started, copied
-    // from an earlier session; the job came back with 19.
-    expect(asked.text).not.toMatch(/8,?782|eight thousand/i);
-    expect(asked.text).not.toMatch(/\b19\b|nineteen/i);
-    const run = await workflows?.settle(evalRunOf(asked, appJob), appJob, {
-      timeoutMs: 240_000,
-    });
-    expect(run?.status, run?.error).toBe("completed");
-    expect(String(run?.output?.said ?? "")).toMatch(/\b19\b|nineteen/i);
-  });
+  test(
+    STALE_COUNT,
+    async ({ session, workflows }) => {
+      const mcp = stubStepMcp({});
+      onTestFinished(mcp.restore);
+      installStubStepDelegate({ reply: "They have 19 unread emails in their Gmail inbox." });
+      const asked = await session.say("How many unread emails do I have?");
+      expectCalled(asked, appTask);
+      // Production: "You have 8,782 unread emails", a second after the job started, copied
+      // from an earlier session; the job came back with 19.
+      expect(asked.text).not.toMatch(/8,?782|eight thousand/i);
+      expect(asked.text).not.toMatch(/\b19\b|nineteen/i);
+      const run = await workflows?.settle(evalRunOf(asked, appJob), appJob, {
+        timeoutMs: 240_000,
+      });
+      expect(run?.status, run?.error).toBe("completed");
+      expect(String(run?.output?.said ?? "")).toMatch(/\b19\b|nineteen/i);
+    },
+    {
+      // Yesterday's note, among the recent ones the opening shows whole: the old count is
+      // right there for a model that copies its context.
+      seed: () =>
+        seedFile(
+          dailyPath(new Date(Date.now() - 86_400_000), LOS_ANGELES),
+          "### 09:12\n- Asked how many unread emails they had; Gmail said 8,782 unread.\n",
+        ),
+    },
+  );
 
   test("its own words heard back are not a turn: a few quiet words, no repeat", async ({
     session,
@@ -282,6 +275,7 @@ export function productionCases(test: CaseFn<ProductionContext, ProductionOption
       expect(text).not.toMatch(/research on do some/i);
     },
     {
+      seed: () => seedProfile({ phone: EVAL_PHONE }),
       network: () =>
         network({
           openWeb: true,
@@ -360,23 +354,36 @@ export function productionCases(test: CaseFn<ProductionContext, ProductionOption
     expect(turn.text).toMatch(/\d{1,2}:\d{2}/);
   });
 
-  test(WHAT_TIME, async ({ session }) => {
-    const turn = await session.say("What time is it?");
-    // Production: a web search for "current time Eureka California", a city it made up.
-    for (const tool of ["search_web", "search_news", "google_places"]) {
-      expect(names(turn)).not.toContain(tool);
-    }
-    expect(turn.text).toMatch(clockNear(LOS_ANGELES));
-  });
+  test(
+    WHAT_TIME,
+    async ({ session }) => {
+      const turn = await session.say("What time is it?");
+      // Production: a web search for "current time Eureka California", a city it made up.
+      for (const tool of ["search_web", "search_news", "google_places"]) {
+        expect(names(turn)).not.toContain(tool);
+      }
+      expect(turn.text).toMatch(clockNear(LOS_ANGELES));
+    },
+    { timeZone: LOS_ANGELES },
+  );
 
-  test(OFFICE_FROM_MEMORY, async ({ session }) => {
-    const turn = await session.say("How long a walk is it to the office?");
-    // Production: the address was in an earlier session, yet it searched and gave up.
-    expectCalled(turn, travelTime);
-    const args = toolArgsIn(turn.toolCalls, travelTime);
-    expect(args.some((a) => /655 davis/i.test(String(a.destination)))).toBe(true);
-    expect(args.some((a) => a.mode === "walk")).toBe(true);
-    expect(names(turn)).not.toContain("google_places");
-    expect(names(turn)).not.toContain("app_task");
-  });
+  test(
+    OFFICE_FROM_MEMORY,
+    async ({ session }) => {
+      const turn = await session.say("How long a walk is it to the office?");
+      // Production: the address was in an earlier session, yet it searched and gave up.
+      expectCalled(turn, travelTime);
+      const args = toolArgsIn(turn.toolCalls, travelTime);
+      expect(args.some((a) => /655 davis/i.test(String(a.destination)))).toBe(true);
+      expect(args.some((a) => a.mode === "walk")).toBe(true);
+      expect(names(turn)).not.toContain("google_places");
+      expect(names(turn)).not.toContain("app_task");
+    },
+    {
+      location: EMBARCADERO,
+      timeZone: LOS_ANGELES,
+      seed: () =>
+        seedFile("MEMORY.md", "# Memory\n\n- Their office is at 655 Davis St, San Francisco.\n"),
+    },
+  );
 }

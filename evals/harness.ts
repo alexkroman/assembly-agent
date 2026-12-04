@@ -1,10 +1,9 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
 import { COMPOSIO_BASE_URL } from "@alexkroman1/aai/experimental";
-import { setSessionLocation, setSessionTimeZone } from "@alexkroman1/aai/host-internal";
+import { setSessionTimeZone } from "@alexkroman1/aai/host-internal";
 import { llm } from "@alexkroman1/aai/llm";
 import {
+  type EvalCaseOptions,
   type EvalSession,
   type EvalWorkflows,
   evalNetwork,
@@ -26,15 +25,7 @@ import PER_USER_TABLES from "../supabase/per-user-tables.json" with { type: "jso
 // and cleanup are the harness's, not the agent's, and must not appear in its log.
 const realFetch = globalThis.fetch.bind(globalThis);
 
-/** A dotenv file, parsed by Node (quotes, `export`, comments); {} when it's missing. */
-function envFile(name: string): Record<string, string> {
-  try {
-    return parseEnv(readFileSync(new URL(name, import.meta.url), "utf8")) as Record<string, string>;
-  } catch {
-    return {};
-  }
-}
-const env = { ...envFile("../.env"), ...process.env } as Record<string, string | undefined>;
+const env = process.env;
 /** What the SDK's Composio client needs to read the catalog (GETs below pass through). */
 const catalogCtx = { env: { COMPOSIO_API_KEY: env.COMPOSIO_API_KEY ?? "" } };
 /**
@@ -46,14 +37,13 @@ const CATALOG_PATH = new RegExp(
 );
 
 /**
- * The agent's env, as `aai dev` would build it: every name `.env.example` declares, with
- * its value from `.env` (or the shell). `aai eval` hands the session only the provider
- * credentials, so a suite whose tools read Supabase passes the rest itself.
+ * The agent's env, as `aai dev` builds it. `aai eval` resolves it from `.env`, puts the
+ * values in this process's env and names the keys in AAI_EVAL_AGENT_ENV; describeEval
+ * hands the session and its engine that env on its own. This is the same env, for what
+ * the SDK doesn't default: the judge, and a case that calls a src/ helper directly.
  */
 export const AGENT_ENV: Record<string, string> = Object.fromEntries(
-  Object.keys(envFile("../.env.example"))
-    .filter((k) => env[k])
-    .map((k) => [k, env[k] as string]),
+  (env.AAI_EVAL_AGENT_ENV ?? "").split(",").flatMap((k) => (env[k] ? [[k, env[k] as string]] : [])),
 );
 export const SUPABASE_URL = (env.SUPABASE_URL ?? "").replace(/\/+$/, "");
 const SECRET = env.SUPABASE_SECRET_KEY ?? "";
@@ -122,34 +112,26 @@ export function evalClient(): string {
 export function nextEvalClient(): string {
   current = mintClient();
   minted.push(current);
-  pendingClient = {};
+  pendingTimeZone = undefined;
   return current;
 }
 
 /**
- * Where the next session's browser says it is, and its zone, as the page reports them on
- * connect (?location=, ?tz=). An eval session has no socket to carry them, and the
- * context is built WHEN IT STARTS, before a case body runs: setSessionLocation from the
- * body comes too late for anything the opening says. So a case's seed sets this, and
- * atClient's sessionContext records it for the session as it starts. Reset per case.
+ * The zone the next session's browser reports on connect (?tz=). A case's `location` is
+ * an eval option, but its zone is not, and the context is built WHEN THE SESSION STARTS,
+ * before a case body runs. So evalCase records a case's `timeZone` option here before its
+ * session opens, and atClient's sessionContext sets it for the session as it starts.
  */
-let pendingClient: { location?: string; timeZone?: string } = {};
+let pendingTimeZone: string | undefined;
 
-/** The next session's browser location ("lat,lng") and IANA zone: from a case's seed. */
-export function nextSessionAt(client: { location?: string; timeZone?: string }): void {
-  pendingClient = client;
-}
-
-/** `agent`, recording nextSessionAt's location and zone for each session as it starts. */
+/** `agent`, recording a case's `timeZone` for each session as it starts. */
 export function atClient<A extends { sessionContext?: unknown }>(agent: A): A {
   const inner = agent.sessionContext as ((args: { sessionId: string }) => unknown) | undefined;
   if (!inner) return agent;
   return {
     ...agent,
     sessionContext: (args: { sessionId: string }) => {
-      const { location, timeZone } = pendingClient;
-      if (location) setSessionLocation(args.sessionId, location);
-      if (timeZone) setSessionTimeZone(args.sessionId, timeZone);
+      if (pendingTimeZone) setSessionTimeZone(args.sessionId, pendingTimeZone);
       return inner(args);
     },
   };
@@ -227,11 +209,6 @@ export async function cleanup(): Promise<void> {
 /** Every row any of this run's tenants wrote: the suite's afterAll. */
 export async function cleanupAll(): Promise<void> {
   await wipe(`client_id=in.(${minted.join(",")})`);
-}
-
-/** Delete this tenant's rows between cases that must start from nothing. */
-export async function reset(...tables: string[]): Promise<void> {
-  for (const t of tables) await db(`/${t}?${mine()}`, { method: "DELETE" });
 }
 
 /** A fictional number (555-01xx is reserved for fiction). */
@@ -320,8 +297,8 @@ export function network({
 }
 
 /**
- * End a case cleanly: hang up (which runs onSessionEnd, starting the dream) and settle
- * every run, so no run outlives the case's fakes.
+ * Hang up (which runs onSessionEnd, starting the dream) and settle every run: for a case
+ * that reads its runs' output. Every case is settled anyway (describeEval's settleRuns).
  */
 export async function finish(session: EvalSession, workflows: EvalWorkflows | undefined) {
   await session.close();
@@ -329,7 +306,21 @@ export async function finish(session: EvalSession, workflows: EvalWorkflows | un
 }
 
 export type CaseContext = { readonly session: EvalSession; readonly workflows?: EvalWorkflows };
-export type CaseFn<C, O = never> = (
+
+/**
+ * What a case may pass: describeEval's own options (`location` is where the browser says
+ * it is, as the page reports it on connect), less the `beforeSession` evalCase owns.
+ */
+export type CaseOptions = Omit<EvalCaseOptions, "beforeSession" | "network"> & {
+  /** This case's fake network, over the suite's (a stubbed service answer). */
+  readonly network?: () => ReturnType<typeof network>;
+  /** The IANA zone the browser reports on connect (atClient). */
+  readonly timeZone?: string;
+  /** Rows the session's context must already find when it connects: memory, a profile. */
+  readonly seed?: () => Promise<void>;
+};
+
+export type CaseFn<C, O = CaseOptions> = (
   name: string,
   body: (ctx: C) => Promise<void>,
   options?: O,
@@ -340,30 +331,22 @@ export type CaseFn<C, O = never> = (
  *
  * - LIVE by default. No case is written against a script, so without a key the suite
  *   skips rather than measuring a stub.
- * - Settled and wiped at the end, pass or fail. The runtime closes the session and the
- *   engine but does NOT settle runs (it drains only for `steps` suites), so a run still
- *   in flight — the memorize run remember starts — would keep writing this tenant's rows
- *   into the next case. Every case seeds its own rows, so all of them go.
- *
- * A case that reads its runs' output calls finish() itself; the second one here is a
- * no-op on a closed session and settled runs.
+ * - From nothing: before each session opens (every AAI_EVAL_REPEAT repeat too) the
+ *   tenant's rows are wiped and the case's `seed` written, so its context finds them.
+ *   The suite's settleRuns has every run of the last repeat finished by then, so none
+ *   writes into the next one. The rows of the last repeat go in cleanupAll.
  */
-export function evalCase<C extends CaseContext, O extends { live?: boolean }>(
-  evalTest: CaseFn<C, O>,
-): CaseFn<C, O> {
-  return (name, body, options) =>
-    evalTest(
-      name,
-      async (ctx) => {
-        try {
-          await body(ctx);
-        } finally {
-          await finish(ctx.session, ctx.workflows).catch(() => undefined);
-          await cleanup();
-        }
+export function evalCase<C extends CaseContext, O>(evalTest: CaseFn<C, O>): CaseFn<C> {
+  return (name, body, { timeZone, seed, ...options } = {}) =>
+    evalTest(name, body, {
+      live: true,
+      ...options,
+      beforeSession: async () => {
+        pendingTimeZone = timeZone;
+        await cleanup();
+        await seed?.();
       },
-      { live: true, ...options } as O,
-    );
+    } as EvalCaseOptions as O);
 }
 
 /**

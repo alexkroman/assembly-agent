@@ -1,10 +1,9 @@
 import type { FetchRouteHandler } from "@alexkroman1/aai/testing";
+import { createWorkflowContext, stubGatewayRoute } from "@alexkroman1/aai/testing";
 import {
-  createWorkflowContext,
-  stubClientTranscript,
-  stubGatewayRoute,
-} from "@alexkroman1/aai/testing";
-import { installStubClientInbox } from "@alexkroman1/aai/testing/vitest";
+  installStubClientInbox,
+  installStubClientTranscript,
+} from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { installNoticeWorld, noticesOf } from "#test/helpers/notices.ts";
 import { installFakeSupabase, profileRows, stubSupabaseEnv } from "#test/helpers/supabase.ts";
@@ -25,20 +24,17 @@ const CLIENT = "u_sam";
 const started = new Date("2026-12-01T17:00:00Z").getTime();
 const day = dailyPath(new Date(started));
 
-let transcript: ReturnType<typeof stubClientTranscript> | undefined;
 beforeEach(() => {
   stubSupabaseEnv({ ASSEMBLYAI_API_KEY: "test-key" });
 });
 afterEach(() => {
-  transcript?.restore();
-  transcript = undefined;
   vi.unstubAllEnvs();
 });
 
 type Turn = [role: "user" | "assistant", text: string];
 
 function said(turns: Turn[], { sessionId = "s1", timed = true } = {}) {
-  transcript = stubClientTranscript({
+  installStubClientTranscript({
     sessions: [
       {
         sessionId,

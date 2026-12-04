@@ -18,7 +18,6 @@ import {
   evalAgent,
   evalClient,
   JUDGE_LLM,
-  reset,
 } from "./harness.ts";
 
 // agent.eval.test.ts's announce cases, kept here so that file stays under the length
@@ -89,8 +88,6 @@ export function announceCases(test: CaseFn<AnnounceContext>) {
     workflows,
     mode,
   }) => {
-    // Repeats share the tenant: an earlier try's follow-up reminder queued a notice too.
-    await reset("notices");
     const set = await session.say("Remind me in ten minutes to take the bread out of the oven.");
     expectCalled(set, remindMe);
     const run = await workflows?.settle(evalRunOf(set, remind), remind);

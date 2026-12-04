@@ -1,8 +1,5 @@
-import {
-  createWorkflowContext,
-  stubClientTranscript,
-  stubGatewayRoute,
-} from "@alexkroman1/aai/testing";
+import { createWorkflowContext, stubGatewayRoute } from "@alexkroman1/aai/testing";
+import { installStubClientTranscript } from "@alexkroman1/aai/testing/vitest";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { installFakeSupabase, stubSupabaseEnv } from "#test/helpers/supabase.ts";
 import { memorizeFlow } from "../../workflows/memorize.ts";
@@ -22,17 +19,16 @@ const CLIENT = "u_sam";
 const started = new Date("2026-12-01T17:00:00Z").getTime();
 const day = dailyPath(new Date(started));
 
-let transcript: ReturnType<typeof stubClientTranscript>;
+let transcript: ReturnType<typeof installStubClientTranscript>;
 beforeEach(() => {
   stubSupabaseEnv({ ASSEMBLYAI_API_KEY: "test-key" });
 });
 afterEach(() => {
-  transcript?.restore();
   vi.unstubAllEnvs();
 });
 
 function said(...turns: [role: "user" | "assistant", text: string][]) {
-  transcript = stubClientTranscript({
+  transcript = installStubClientTranscript({
     sessions: [
       {
         sessionId: "s1",
