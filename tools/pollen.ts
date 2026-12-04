@@ -1,7 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { askGoogle, locate, locationField, pollenApi } from "../google.ts";
+import { askGoogle, locate, locationField, pollenApi } from "../src/search/google.ts";
 
 // Google's Pollen API, on the `google_places` key (the project needs the Pollen
 // API enabled). Open-Meteo has pollen too, but only for Europe.

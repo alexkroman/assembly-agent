@@ -1,8 +1,8 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { sessionOwner } from "../profile.ts";
-import { db, run } from "../supabase.ts";
+import { sessionOwner } from "../src/profile.ts";
+import { db, run } from "../src/supabase.ts";
 
 // "Tell them four works for me." While a call they approved is still going, pass the
 // calling agent a new instruction (supabase/migrations: add_call_update). It relays it on

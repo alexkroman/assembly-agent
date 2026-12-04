@@ -1,8 +1,8 @@
 import { tool } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { forget } from "../forget.ts";
-import { sessionOwner } from "../profile.ts";
+import { forget } from "../src/memory/forget.ts";
+import { sessionOwner } from "../src/profile.ts";
 
 // "Forget that I told you about the surgery." Cleanup everywhere it is kept (forget.ts):
 // every memory file and the saved lines of past conversations. The model quotes the words

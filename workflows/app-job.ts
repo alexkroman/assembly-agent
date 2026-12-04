@@ -12,11 +12,11 @@ import {
 import { orFail } from "@alexkroman1/aai/step-errors";
 import { HttpError, isRecord } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { apps, CONNECT_HINT, composioMcp } from "../apps.ts";
-import { type EmailResult, emailHousehold } from "../email.ts";
-import { tell, tellFailure } from "../notices.ts";
-import { owned, readProfile } from "../profile.ts";
-import { findTriggers, unwatch, WatchLimit, watch, watches } from "../watches.ts";
+import { apps, CONNECT_HINT, composioMcp } from "../src/apps/apps.ts";
+import { findTriggers, unwatch, WatchLimit, watch, watches } from "../src/apps/watches.ts";
+import { type EmailResult, emailHousehold } from "../src/messaging/email.ts";
+import { tell, tellFailure } from "../src/messaging/notices.ts";
+import { owned, readProfile } from "../src/profile.ts";
 import { answered } from "./answered.ts";
 import { type AppSkill, skillsFor, skillsPrompt } from "./app-skills.ts";
 import { TEXT_STEP, type Texted, textOwner } from "./text.ts";

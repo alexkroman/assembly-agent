@@ -1,5 +1,5 @@
 import { sessionClientId, tool } from "@alexkroman1/aai";
-import { pendingReminders } from "../reminder-runs.ts";
+import { pendingReminders } from "../src/reminders/reminder-runs.ts";
 
 // "What reminders do I have?" Every reminder set from this speaker is a run keyed by its
 // client id; the ones not yet gone off are what's listed, oldest first.

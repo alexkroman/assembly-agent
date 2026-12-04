@@ -1,6 +1,6 @@
 import { useRoute, useRouteMutation } from "@alexkroman1/aai-ui";
 import { type ReactNode, useEffect, useState } from "react";
-import { MIN_APP_SEARCH } from "../app-search.ts";
+import { MIN_APP_SEARCH } from "../src/apps/app-search.ts";
 import { sheetButton as small, useEscapeToClose } from "./sheet.ts";
 
 // The integrations the agent acts on (apps.ts, Composio): Gmail, Calendar, Slack… Opened

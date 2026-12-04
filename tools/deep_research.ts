@@ -1,6 +1,6 @@
 import { sessionClientId, tool, toolFailure } from "@alexkroman1/aai";
 import { z } from "zod";
-import { research } from "../shared.ts";
+import { research } from "../src/shared.ts";
 
 // "Do some deep research on heat pumps for an old house." Minutes of work, so it can't
 // happen in this conversation: this starts a durable run (workflows/research.ts) and

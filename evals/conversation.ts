@@ -9,7 +9,7 @@ import {
   installStubStepDelegate,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect, onTestFinished } from "vitest";
-import { appJob } from "../shared.ts";
+import { appJob } from "../src/shared.ts";
 import appTask from "../tools/app_task.ts";
 import { AGENT_ENV, type CaseContext, type CaseFn, JUDGE_LLM } from "./harness.ts";
 

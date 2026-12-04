@@ -8,10 +8,10 @@ import {
   listArtifacts,
   MAX_ARTIFACTS,
   titleOf,
-} from "../artifacts.ts";
-import { readFile, writeFile } from "../memory.ts";
-import { tell, tellFailure } from "../notices.ts";
-import { owned } from "../profile.ts";
+} from "../src/artifacts/artifacts.ts";
+import { readFile, writeFile } from "../src/memory/memory.ts";
+import { tell, tellFailure } from "../src/messaging/notices.ts";
+import { owned } from "../src/profile.ts";
 import { answered } from "./answered.ts";
 import { WRITER_SYSTEM, writerTask } from "./artifact-prompts.ts";
 

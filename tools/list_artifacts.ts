@@ -1,6 +1,6 @@
 import { sessionClientId, tool } from "@alexkroman1/aai";
-import { listArtifacts } from "../artifacts.ts";
-import { owned } from "../profile.ts";
+import { listArtifacts } from "../src/artifacts/artifacts.ts";
+import { owned } from "../src/profile.ts";
 
 // "What have you written for me?" Their artifacts by name, each with its path, so a
 // later read (read_memory_file), change or delete names the right one.

@@ -1,0 +1,143 @@
+import { isClockTime, workflow } from "@alexkroman1/aai";
+import { nextClockTime } from "@alexkroman1/aai/experimental";
+import { z } from "zod";
+import { alertFlow } from "../workflows/alert.ts";
+import { appEventFlow } from "../workflows/app-event.ts";
+import { appJobFailure, appJobFlow } from "../workflows/app-job.ts";
+import { artifactFailure, artifactFlow } from "../workflows/artifact.ts";
+import { callFlow } from "../workflows/call.ts";
+import { emailFlow } from "../workflows/email.ts";
+import { memorizeFlow } from "../workflows/memorize.ts";
+import { remindFlow } from "../workflows/remind.ts";
+import { researchWorkflow } from "../workflows/research.ts";
+
+// The workflows' declarations, in a module both agent.ts and the tools import:
+// ctx.workflows.start(remind, …) takes the definition, and a tool cannot import agent.ts
+// (the bundle is agent.ts plus every tools/ file, so that import closes a cycle).
+
+export const remind = workflow({
+  description: "Say a reminder when it is due, once or on a repeating schedule",
+  input: z.object({
+    clientId: z.string().describe("Whose reminder (their client id)"),
+    text: z.string().describe("What to remind them of"),
+    dueAt: z.number().describe("When it is first due, as epoch milliseconds"),
+    repeat: z.enum(["daily", "weekdays", "weekly"]).optional().describe("Repeat schedule"),
+    tz: z.string().optional().describe("Their time zone, for the repeat's wall-clock time"),
+  }),
+  run: remindFlow,
+});
+
+export const alert = workflow({
+  description: "Check a condition they asked about each day, and tell them only when it holds",
+  input: z.object({
+    clientId: z.string().describe("Whose alert (their client id)"),
+    condition: z.string().describe("What to check, in their words"),
+    firstCheckAt: z.number().describe("The first check, epoch ms"),
+    days: z.number().int().describe("How many daily checks"),
+    location: z.string().optional().describe("Where weather or 'near me' is checked"),
+    tz: z.string().optional().describe("Their time zone"),
+  }),
+  run: alertFlow,
+});
+
+/** deepResearchWorkflow's definition, declared with its input and failure handling. */
+export const research = researchWorkflow;
+
+export const call = workflow({
+  description: "Dial a call the user approved, wait for it to end, and say how it went",
+  input: z.object({
+    callId: z.string().describe("The approved calls row (tools/place_call.ts)"),
+    clientId: z.string().describe("The speaker that asked, told the outcome"),
+  }),
+  run: callFlow,
+});
+
+export const appEvent = workflow({
+  description: "Judge an event from a watched app and say it on the speaker if it was wanted",
+  input: z.object({
+    clientId: z.string().describe("The speaker that asked to be told (its ?client= id)"),
+    instruction: z.string().describe("What they asked to be told about, in their words"),
+    app: z.string().describe("The app it came from, e.g. gmail"),
+    trigger: z.string().describe("The Composio trigger that fired"),
+    event: z.string().describe("The event, compacted (composioTriggerText)"),
+  }),
+  run: appEventFlow,
+});
+
+export const appJob = workflow({
+  description: "Do a task on the user's apps, say the answer, and text or email it if asked",
+  input: z.object({
+    task: z.string().describe("The task, with every detail they gave"),
+    clientId: z.string().describe("The speaker it runs for: its apps, and where it's said"),
+    text: z.boolean().optional().describe("Whether they asked for the answer by text"),
+    confirmed: z
+      .boolean()
+      .optional()
+      .describe("They said yes to this exact change (a send to someone, a post, a booking…)"),
+    watch: z.boolean().optional().describe("They asked to be told when something happens"),
+    emailMe: z.boolean().optional().describe("Email the answer to their saved address when done"),
+  }),
+  run: appJobFlow,
+  // Said on the speaker when the run fails for good, or a failed job is silence.
+  onFailure: appJobFailure,
+});
+
+export const emailResult = workflow({
+  description: "Email something to the user's saved address, from their own Gmail",
+  input: z.object({
+    clientId: z.string().describe("The speaker whose connected Gmail sends it"),
+    subject: z.string().describe("The subject line"),
+    body: z.string().describe("The email, written to be read"),
+  }),
+  run: emailFlow,
+});
+
+export const artifact = workflow({
+  description: "Write or change a Markdown artifact they asked for, and say when it's saved",
+  input: z.union([
+    z.object({
+      clientId: z.string().describe("Whose artifact (their client id), told when it's saved"),
+      name: z.string().describe("A new file's name, from their words"),
+      request: z.string().describe("What they asked for, in their words"),
+    }),
+    z.object({
+      clientId: z.string().describe("Whose artifact (their client id), told when it's saved"),
+      path: z.string().describe("The artifacts/<name>.md file to change"),
+      request: z.string().describe("The change, in their words"),
+    }),
+  ]),
+  run: artifactFlow,
+  // Said on the speaker, or a promised file is silence.
+  onFailure: artifactFailure,
+});
+
+export const memorize = workflow({
+  description: "After a conversation (the dream): today's note, and MEMORY.md",
+  input: z.object({
+    clientId: z.string().describe("The speaker the conversation was on (its ?client= id)"),
+    sessionId: z.string().describe("The session that ended"),
+    throughEvent: z.number().describe("Its last event index: how far the dream has written"),
+  }),
+  run: memorizeFlow,
+});
+
+/** Longest a reminder may wait: the run parks that long, and past a week it is a calendar. */
+export const MAX_REMINDER_MS = 7 * 24 * 60 * 60 * 1000;
+
+/**
+ * When a reminder is due: `inSeconds` from now, or the next `at` ("17:30", 24-hour,
+ * zero-padded: the tool's `clockTime` field) on THEIR calendar — today, or tomorrow when
+ * it has already passed there. The model does not know the time, so it passes what they
+ * SAID and the SDK's nextClockTime does the arithmetic. Undefined when neither (or an
+ * `at` isClockTime refuses, like "9:30" or "24:00", which nextClockTime would throw on)
+ * was given.
+ */
+export function reminderDueAt(
+  now: Date,
+  when: { inSeconds?: number | undefined; at?: string | undefined },
+  tz?: string,
+): number | undefined {
+  if (when.inSeconds !== undefined) return now.getTime() + when.inSeconds * 1000;
+  if (when.at === undefined || !isClockTime(when.at)) return undefined;
+  return nextClockTime(now, when.at, tz);
+}

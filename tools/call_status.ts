@@ -1,8 +1,8 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { sessionOwner } from "../profile.ts";
-import { forUser, run } from "../supabase.ts";
+import { sessionOwner } from "../src/profile.ts";
+import { forUser, run } from "../src/supabase.ts";
 
 // "How's the call going?" Their newest call: where it stands, the last few things said
 // on it (the calling agent writes the transcript as it goes, caller/agent.ts), any

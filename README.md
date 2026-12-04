@@ -19,11 +19,11 @@ small Node server that holds every API key.
 - **Apps** (Gmail, Calendar, Slack… via Composio) connect from the Apps icon.
 - **Artifacts**: ask for something to keep ("write me a packing list for Lisbon", "put
   those quotes in a table") and a background run, with web search, writes it as Markdown
-  to `artifacts/<name>.md` among the memory files (`artifacts.ts`,
+  to `artifacts/<name>.md` among the memory files (`src/artifacts/artifacts.ts`,
   `workflows/artifact.ts`, the `*_artifact` tools). The agent tells them when it's saved;
   it is viewed, edited and deleted on the Memory page like any other file, and changed by
   voice too.
-- **Background news, told by the agent** (`notices.ts`): a reminder coming due, a
+- **Background news, told by the agent** (`src/messaging/notices.ts`): a reminder coming due, a
   finished job, a call's outcome or a watch firing is queued in the `notices` table,
   never spoken by the run itself. The live agent words it (the SDK's
   `speech.announce`, via `POST /api/announce`) as soon as it arrives while the orb is on,

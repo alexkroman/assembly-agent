@@ -1,7 +1,7 @@
 import { spokenTime, tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { askGoogle, biasToward, known, locate, placesApi } from "../google.ts";
+import { askGoogle, biasToward, known, locate, placesApi } from "../src/search/google.ts";
 
 // The Places skill's second half. The `google_places` builtin FINDS places: a list, each
 // with its address, phone, rating, hours and drive time. This answers about ONE place, the

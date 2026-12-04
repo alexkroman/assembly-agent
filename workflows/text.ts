@@ -1,7 +1,7 @@
 import type { StepOptions } from "@alexkroman1/aai";
 import { stepEnvContext } from "@alexkroman1/aai/step";
 import { errorMessage } from "@alexkroman1/aai/utils";
-import { owned, readProfile, sendText } from "../profile.ts";
+import { owned, readProfile, sendText } from "../src/profile.ts";
 
 // A run's result by text, for the runs that text it only when asked (research.ts,
 // app-job.ts). The assistant still says the answer either way.

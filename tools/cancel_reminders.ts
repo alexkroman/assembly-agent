@@ -1,8 +1,8 @@
 import { sessionClientId, tool } from "@alexkroman1/aai";
 import { toolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { matchReminders, pendingReminders } from "../reminder-runs.ts";
-import { remind } from "../shared.ts";
+import { matchReminders, pendingReminders } from "../src/reminders/reminder-runs.ts";
+import { remind } from "../src/shared.ts";
 
 // Every reminder set from this speaker is a run keyed by its client id. "Never mind the
 // plumber reminder" cancels the run whose label names the plumber, and only that one;

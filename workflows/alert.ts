@@ -3,7 +3,7 @@ import { speaker } from "@alexkroman1/aai";
 import { nextOccurrence } from "@alexkroman1/aai/experimental";
 import { stepDelegate } from "@alexkroman1/aai/step";
 import { z } from "zod";
-import { tell } from "../notices.ts";
+import { tell } from "../src/messaging/notices.ts";
 import { preferencesOf } from "./app-event.ts";
 
 // "Tell me if it's going to rain tomorrow", "let me know if it drops below freezing this

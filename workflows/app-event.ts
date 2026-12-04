@@ -2,9 +2,9 @@ import type { WorkflowContext } from "@alexkroman1/aai";
 import { stepEnvContext, stepGenerateJson } from "@alexkroman1/aai/step";
 import { orFail } from "@alexkroman1/aai/step-errors";
 import { z } from "zod";
-import { notificationPreferences } from "../memory.ts";
-import { tell } from "../notices.ts";
-import { owned } from "../profile.ts";
+import { notificationPreferences } from "../src/memory/memory.ts";
+import { tell } from "../src/messaging/notices.ts";
+import { owned } from "../src/profile.ts";
 
 const stepGenerateJsonOrFail = orFail(stepGenerateJson);
 

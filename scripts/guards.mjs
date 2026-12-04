@@ -7,7 +7,7 @@
 //   hatches    no escape hatches (`as any`, ts-ignore, ts-expect-error,
 //              `biome-ignore`, `eslint-disable`): each one silences a check
 //   tenancy    every Supabase query against a per-user table goes through forUser
-//              (supabase.ts), which scopes it by client_id — the rule that keeps one
+//              (src/supabase.ts), which scopes it by client_id — the rule that keeps one
 //              user out of another's data
 //   secrets    no credential VALUE in a tracked file, and .env is never tracked
 //   bundle     the built browser bundle holds no server env value
@@ -41,7 +41,7 @@ const TENANCY_EXEMPT = {
   assemblyai_connections: /\.eq\(\s*"client_id",|onConflict:\s*"client_id"/,
 };
 /** The modules that build the query layer, where `.from(table)` takes a variable. */
-const QUERY_LAYER = new Set(["supabase.ts", "caller/supabase.ts"]);
+const QUERY_LAYER = new Set(["src/supabase.ts", "caller/supabase.ts"]);
 
 const SKIP_DIRS = new Set([
   ".claude",

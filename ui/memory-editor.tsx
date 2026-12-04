@@ -13,7 +13,7 @@ import { markdown } from "@codemirror/lang-markdown";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 // Type-only: erased from the bundle, so no server code reaches the page.
-import type { MemoryEntry, MemoryFile } from "../memory.ts";
+import type { MemoryEntry, MemoryFile } from "../src/memory/memory.ts";
 import { sheetButton as btn, useEscapeToClose } from "./sheet.ts";
 
 type Listing = { files: MemoryEntry[]; purposes: Record<string, string> };
