@@ -1,6 +1,6 @@
 import { tool } from "@alexkroman1/aai";
 import { z } from "zod";
-import { appJob } from "../shared.ts";
+import { appJob } from "#src/shared.ts";
 
 // EVERYTHING on the user's apps goes through here: "what's on my calendar", "email Sam
 // I'm running late", "summarize my last 50 emails", "tell me when Sam emails". A Composio

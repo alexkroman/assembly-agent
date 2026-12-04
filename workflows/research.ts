@@ -5,7 +5,7 @@ import {
   deepResearchWorkflow,
 } from "@alexkroman1/aai/experimental";
 import { z } from "zod";
-import { tell, tellFailure } from "../notices.ts";
+import { tell, tellFailure } from "#src/messaging/notices.ts";
 import { BRIEF_SYSTEM, reportSystem, SPOKEN_SUMMARY_SYSTEM } from "./research-prompts.ts";
 import { TEXT_STEP, type Texted, textOwner } from "./text.ts";
 

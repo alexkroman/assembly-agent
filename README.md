@@ -8,7 +8,7 @@ small Node server that holds every API key.
 - **Sign in with AssemblyAI** (Supabase Auth, custom OIDC provider). Everyone gets their
   own agent: memory, profile, connected apps, reminders and history are keyed to their
   user, and the server, not the browser, decides who is asking.
-- **Each user's own AssemblyAI key** (`assemblyai-keys.mjs`): sign-in trades their
+- **Each user's own AssemblyAI key** (`server/assemblyai-keys.mjs`): sign-in trades their
   AssemblyAI tokens for an API key of their own, kept server-side and renewed before it
   rotates; sign-out revokes it. Their voice sessions and every background run they start
   are billed to it (the SDK's per-client `credentials`), never to a key of the server's.
@@ -19,15 +19,37 @@ small Node server that holds every API key.
 - **Apps** (Gmail, Calendar, Slack… via Composio) connect from the Apps icon.
 - **Artifacts**: ask for something to keep ("write me a packing list for Lisbon", "put
   those quotes in a table") and a background run, with web search, writes it as Markdown
-  to `artifacts/<name>.md` among the memory files (`artifacts.ts`,
+  to `artifacts/<name>.md` among the memory files (`src/artifacts/artifacts.ts`,
   `workflows/artifact.ts`, the `*_artifact` tools). The agent tells them when it's saved;
   it is viewed, edited and deleted on the Memory page like any other file, and changed by
   voice too.
-- **Background news, told by the agent** (`notices.ts`): a reminder coming due, a
+- **Background news, told by the agent** (`src/messaging/notices.ts`): a reminder coming due, a
   finished job, a call's outcome or a watch firing is queued in the `notices` table,
   never spoken by the run itself. The live agent words it (the SDK's
   `speech.announce`, via `POST /api/announce`) as soon as it arrives while the orb is on,
   or the next time the orb is turned on. Nothing plays while the orb is off.
+
+## Layout
+
+```text
+agent.ts, client.tsx,     the aai entry points: the aai CLI looks for these, and for
+system-prompt.md,         tools/ (one file per tool) and workflows/, at the root
+index.html
+tools/  workflows/        the agent's tools and background workflows
+ui/                       the page's components
+src/                      what tools/ and workflows/ share, by domain (memory/, calls/,
+                          reminders/, apps/, messaging/, search/, artifacts/)
+server/                   the Node server in front of the agent: sign-in, tenancy, keys
+test/helpers/             what the specs share
+evals/                    agent.eval.test.ts's cases (it stays at the root for `aai eval`)
+scripts/                  check.sh, the guards, one-off setup
+supabase/                 migrations
+caller/                   the calling agent: its own project, deployed on its own
+```
+
+Each spec sits beside the code it covers (`src/memory/memory.test.ts`). `src/` and
+`test/` are imported as `#src/…` and `#test/…` (`package.json` `imports`), and
+same-folder imports stay relative.
 
 ## Run it locally
 
@@ -80,10 +102,10 @@ All are server-side and read from the environment; none reaches the browser
 ## Checks
 
 ```sh
-./check.sh          # every gate below, fastest first; CI runs exactly this
-./check.sh --fix    # format and lint-fix first
-./check.sh sql yaml # just those gates
-npm run eval        # agent.eval.test.ts: real sessions against a live model (spends money)
+scripts/check.sh          # every gate below, fastest first; CI runs exactly this
+scripts/check.sh --fix    # format and lint-fix first
+scripts/check.sh sql yaml # just those gates
+npm run eval              # agent.eval.test.ts: real sessions against a live model (spends money)
 ```
 
 Every file is linted and formatted. Biome covers TypeScript, JavaScript, JSON and CSS;

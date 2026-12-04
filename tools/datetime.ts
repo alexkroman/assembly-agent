@@ -12,7 +12,7 @@ import {
 import { civilDateIn, clockTimeIn, isTimeZone, zonedInstant } from "@alexkroman1/aai/experimental";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { readProfile, sessionOwner } from "../profile.ts";
+import { readProfile, sessionOwner } from "#src/profile.ts";
 
 // Real calendar tooling, so the model never works a date out in its head. Muse's rule
 // ("for any task involving dates, I compute with real calendar tooling rather than

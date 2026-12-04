@@ -10,7 +10,7 @@ import {
   moreOf,
   plain,
   siteOf,
-} from "../brave.ts";
+} from "#src/search/brave.ts";
 
 // The news, from Brave's News API on the search key. A news question gets news-specific
 // handling rather than a plain web search: recency is a filter and never words in the

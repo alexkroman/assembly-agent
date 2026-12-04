@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
-import { PROVIDER, SCOPES } from "../auth.mjs";
+import { PROVIDER, SCOPES } from "../server/auth.mjs";
 
 let dotenv = {};
 try {

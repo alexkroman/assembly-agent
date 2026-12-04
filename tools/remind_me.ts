@@ -1,9 +1,9 @@
 import { clockTime, tool } from "@alexkroman1/aai";
 import { firstOccurrence, spokenWhen } from "@alexkroman1/aai/experimental";
 import { z } from "zod";
-import { owned, readProfile } from "../profile.ts";
-import { reminderRun } from "../reminder-runs.ts";
-import { MAX_REMINDER_MS, remind, reminderDueAt } from "../shared.ts";
+import { owned, readProfile } from "#src/profile.ts";
+import { reminderRun } from "#src/reminders/reminder-runs.ts";
+import { MAX_REMINDER_MS, remind, reminderDueAt } from "#src/shared.ts";
 import { WEEKDAYS } from "../workflows/remind.ts";
 
 // "Remind me to call the plumber at five." Held by the AGENT, not the page, so it outlives

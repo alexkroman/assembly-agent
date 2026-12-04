@@ -1,7 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { z } from "zod";
-import { approveCall } from "../calls.ts";
-import { call } from "../shared.ts";
+import { approveCall } from "#src/calls/calls.ts";
+import { call } from "#src/shared.ts";
 
 // Step two: dial a call prepare_call drafted, after they said yes to its read-back. The
 // server checks the draft is this session's, still fresh and under the day's cap, so a

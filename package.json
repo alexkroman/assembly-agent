@@ -2,22 +2,25 @@
   "name": "assembly-agent",
   "private": true,
   "type": "module",
+  "imports": {
+    "#src/*": "./src/*",
+    "#test/*": "./test/*"
+  },
   "engines": {
     "node": ">=24 <27"
   },
   "scripts": {
     "dev": "aai dev",
     "build": "aai build",
-    "start": "node --env-file-if-exists=.env server.mjs",
+    "start": "node --env-file-if-exists=.env server/server.mjs",
     "test": "aai test",
-    "test:server": "node --test server.nodetest.mjs server-routes.nodetest.mjs assemblyai-keys.nodetest.mjs",
+    "test:server": "node --test 'server/*.test.mjs'",
     "eval": "aai eval",
-    "sync-agent": "./sync-agent.sh",
     "typecheck": "tsc --noEmit",
-    "start:dev": "ALLOW_DEV_LOGIN=1 HOST=127.0.0.1 node --env-file-if-exists=.env server.mjs",
+    "start:dev": "ALLOW_DEV_LOGIN=1 HOST=127.0.0.1 node --env-file-if-exists=.env server/server.mjs",
     "prestart": "aai build --skip-tests",
-    "check": "./check.sh",
-    "check:fix": "./check.sh --fix",
+    "check": "scripts/check.sh",
+    "check:fix": "scripts/check.sh --fix",
     "db:advisors": "./scripts/db-advisors.sh"
   },
   "dependencies": {

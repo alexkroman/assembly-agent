@@ -19,8 +19,8 @@ import {
   readCall,
   releaseCall,
   updateCall,
-} from "../calls.ts";
-import { queueNotice, tell } from "../notices.ts";
+} from "#src/calls/calls.ts";
+import { queueNotice, tell } from "#src/messaging/notices.ts";
 
 // A call the user approved (tools/place_call.ts): dial it through Twilio, wait for
 // it to end, and queue how it went for the live agent to tell them (notices.ts). The call itself is run by the

@@ -1,7 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { confirmPhone, sessionOwner, spokenPhone } from "../profile.ts";
+import { confirmPhone, sessionOwner, spokenPhone } from "#src/profile.ts";
 
 // The second half of saving a phone number (update_profile texts the code): the number
 // becomes the profile's `phone` only once they read back what was texted to it.

@@ -47,5 +47,5 @@ jobs:
           path: |
             ~/.cache/hadolint
             ~/.cache/pipx
-          key: lint-tools-${{ runner.os }}-${{ hashFiles('check.sh') }}
-      - run: PIPX_HOME="$HOME/.cache/pipx" ./check.sh
+          key: lint-tools-${{ runner.os }}-${{ hashFiles('scripts/check.sh') }}
+      - run: PIPX_HOME="$HOME/.cache/pipx" scripts/check.sh

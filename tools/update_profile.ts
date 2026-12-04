@@ -1,7 +1,6 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { errorMessage, isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { geocode } from "../google.ts";
 import {
   CODE_TTL_MS,
   PROFILE_FIELDS,
@@ -10,7 +9,8 @@ import {
   spokenPhone,
   startPhoneVerification,
   writeProfile,
-} from "../profile.ts";
+} from "#src/profile.ts";
+import { geocode } from "#src/search/google.ts";
 
 // "My address is …", "call me Sam", "text me at … instead", "forget my number". The one
 // way profile fields change (profile.ts). A home address is checked against Places and

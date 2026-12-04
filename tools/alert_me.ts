@@ -2,8 +2,8 @@ import { addDays, clockTime, sessionClientLocation, tool, toolFailure } from "@a
 import { civilDateIn, spokenWhen, zonedInstant } from "@alexkroman1/aai/experimental";
 import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { readProfile, sessionOwner } from "../profile.ts";
-import { alert, reminderDueAt } from "../shared.ts";
+import { readProfile, sessionOwner } from "#src/profile.ts";
+import { alert, reminderDueAt } from "#src/shared.ts";
 import { MAX_DAYS } from "../workflows/alert.ts";
 
 // "Tell me if it's going to rain tomorrow." Starts an alert run (workflows/alert.ts):
