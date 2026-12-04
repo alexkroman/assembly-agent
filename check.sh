@@ -188,9 +188,9 @@ run() {
     server)
       gate server "sign-in and tenancy specs (node:test), with coverage floors" \
         node --test --experimental-test-coverage \
-        --test-coverage-include=server.mjs --test-coverage-include=auth.mjs \
+        --test-coverage-include=server/server.mjs --test-coverage-include=server/auth.mjs \
         --test-coverage-lines=100 --test-coverage-functions=100 --test-coverage-branches=94 \
-        server.nodetest.mjs server-routes.nodetest.mjs assemblyai-keys.nodetest.mjs
+        'server/*.test.mjs'
       ;;
     build) gate build "bundle the agent and client" npx aai build --skip-tests ;;
     bundle) gate bundle "no server secret in the browser bundle" node scripts/guards.mjs bundle ;;

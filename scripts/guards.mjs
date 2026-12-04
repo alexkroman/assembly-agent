@@ -132,7 +132,7 @@ const guards = {
     const lineOf = (text, i) => text.slice(0, i).split("\n").length;
     for (const { f, text } of source()) {
       const file = rel(f);
-      if (/\.test\.ts$|test-|_eval|\.eval\.|nodetest/.test(file) || file === "scripts/guards.mjs")
+      if (/\.test\.(ts|tsx|mjs)$|test-|_eval|\.eval\./.test(file) || file === "scripts/guards.mjs")
         continue;
       // PostgREST by hand bypasses all of the below.
       for (const m of text.matchAll(/\brest(?:<[^>]*>)?\(|\/rest\/v1\/[a-z_]/g)) {

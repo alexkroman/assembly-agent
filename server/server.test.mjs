@@ -8,7 +8,7 @@ import {
   NOT_CONNECTED,
   sessionCredentials,
 } from "./server.mjs";
-import { ALICE, client, cookiesOf, raw, SECRET, serve } from "./test-server.mjs";
+import { ALICE, client, cookiesOf, raw, SECRET, serve } from "./test-helpers.mjs";
 
 const BOB = "99999999-8888-7777-6666-555555555555";
 const SESSION_COOKIE = "aa_session";

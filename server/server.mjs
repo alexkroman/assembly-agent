@@ -17,6 +17,7 @@
 // each of their sessions and to the runs those start, in place of the operator's. A
 // user with no key is refused, told to sign in again; their runs spend no key at all.
 
+import { dirname } from "node:path";
 import { executeStart } from "@alexkroman1/aai-cli/start";
 import { cookieSignIn } from "@alexkroman1/aai-runtime/auth";
 import {
@@ -295,7 +296,8 @@ function saveSignInEmail(env) {
 if (import.meta.main) {
   const keys = createKeys();
   await executeStart({
-    cwd: import.meta.dirname,
+    // The project root, where `aai build` writes .aai/.
+    cwd: dirname(import.meta.dirname),
     gate: createGate({ keys }),
     // Without a key store, everyone runs on `.env`'s key, as before per-user keys.
     ...(keys ? { credentials: sessionCredentials(keys) } : {}),

@@ -215,7 +215,7 @@
       }
     },
     {
-      "includes": ["auth.mjs", "*.nodetest.mjs"],
+      "includes": ["server/auth.mjs", "server/*.test.mjs"],
       "linter": {
         "rules": {
           "security": {

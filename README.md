@@ -8,7 +8,7 @@ small Node server that holds every API key.
 - **Sign in with AssemblyAI** (Supabase Auth, custom OIDC provider). Everyone gets their
   own agent: memory, profile, connected apps, reminders and history are keyed to their
   user, and the server, not the browser, decides who is asking.
-- **Each user's own AssemblyAI key** (`assemblyai-keys.mjs`): sign-in trades their
+- **Each user's own AssemblyAI key** (`server/assemblyai-keys.mjs`): sign-in trades their
   AssemblyAI tokens for an API key of their own, kept server-side and renewed before it
   rotates; sign-out revokes it. Their voice sessions and every background run they start
   are billed to it (the SDK's per-client `credentials`), never to a key of the server's.

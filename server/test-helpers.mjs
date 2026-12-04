@@ -1,7 +1,7 @@
 import http from "node:http";
 import { createServerForRuntime, rejectingRuntime } from "@alexkroman1/aai-runtime";
 
-// What the node:test specs of server.mjs share (server.nodetest.mjs, server-routes.nodetest.mjs):
+// What the node:test specs of server.mjs share (server.test.mjs, server-routes.test.mjs):
 // the SDK's real server and access gate in front of a stand-in agent, a port-0 listen, and a
 // client that reads redirects and upgrades as they are rather than following them.
 

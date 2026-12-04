@@ -1,4 +1,4 @@
-// The server's edges, past the happy path in server.nodetest.mjs: the real Supabase OAuth
+// The server's edges, past the happy path in server.test.mjs: the real Supabase OAuth
 // round trip (supabase-js's PKCE verifier carried in the SDK's signed flow cookie, never
 // readable by the browser), sign-in failures that must land on /login without a session,
 // the profile email saved on sign-in, and the app-logo proxy (cached, image-only,
@@ -7,10 +7,11 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import http from "node:http";
+import { dirname } from "node:path";
 import { after, afterEach, before, mock, test } from "node:test";
 import { loginPage, tenantId } from "./auth.mjs";
 import { createGate } from "./server.mjs";
-import { ALICE, client, cookiesOf, SECRET, serve } from "./test-server.mjs";
+import { ALICE, client, cookiesOf, SECRET, serve } from "./test-helpers.mjs";
 
 const SESSION_COOKIE = "aa_session";
 const sessionOf = (res) =>
@@ -286,7 +287,7 @@ test("node server.mjs starts the built agent behind the gate", async () => {
   const code = await new Promise((r) => child.on("exit", r));
   assert.equal(code, 0);
   assert.deepEqual(JSON.parse(out), {
-    cwd: import.meta.dirname,
+    cwd: dirname(import.meta.dirname),
     gate: ["anonymous", "handle", "identify", "public"],
   });
 });
