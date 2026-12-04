@@ -76,7 +76,8 @@ export default tool({
       .describe(
         "What the news is about, in a few words: 'Portland Trail Blazers', 'mortgage " +
           "rates', 'Japan earthquake'. No time words like 'latest' or 'today' (set " +
-          "freshness instead). Omit for the top headlines.",
+          "freshness instead). Omit it entirely for the top headlines: never 'top headlines', " +
+          "'headlines', 'news' or 'today' as the topic.",
       ),
     also: z
       .array(z.string().trim().min(2).max(200))
@@ -85,7 +86,9 @@ export default tool({
       .describe(
         "Up to two more searches run alongside: another angle of the same story, the " +
           "topic in its local language, or for a general 'what's the news', topics they " +
-          "follow. Not a rewording of topic.",
+          "follow: when their memory files name a team, place or subject they follow, a " +
+          "general 'what's the news' ALWAYS puts one or two of them here. Not a rewording " +
+          "of topic.",
       ),
     freshness: freshnessField.describe(
       "Only stories from this window. Set it when they say when ('today', 'this week'); " +
