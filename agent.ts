@@ -30,8 +30,15 @@ export default agent({
   greeting: "Hi, what can I do for you?",
   // The LLM Gateway model in place of the SDK's default (STT and TTS stay the defaults).
   // Not yet in the SDK's model table, so it passes through as a plain id; the context
-  // window is gemma-4-31b's, since the SDK has no entry to read it from.
-  llm: llm({ provider: "assemblyai", model: "gemma-4-31b-general", contextWindow: 256_000 }),
+  // window is gemma-4-31b's, since the SDK has no entry to read it from. On the gateway's
+  // us-east-1 endpoint: the default one answers this model 503 (measured 2026-12-03),
+  // and east serves it, streamed tool calls included.
+  llm: llm({
+    provider: "assemblyai",
+    model: "gemma-4-31b-general",
+    contextWindow: 256_000,
+    baseUrl: "https://llmgw.use1.assemblyai.com/v1",
+  }),
   // Host-side tools, enabled by name. Setting this REPLACES the default
   // (`["think"]`), so `think` is listed to keep it. `open_meteo`, `calculate`
   // and `visit_webpage` are keyless; the rest read their keys from `.env`.

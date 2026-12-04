@@ -19,7 +19,8 @@ export default tool({
     "more; never your own memory or past conversations with them, which is " +
     "read_memory_file): look something up, summarize, send, create, update, or watch for " +
     "something ('tell me when Sam emails'). It runs in the background and the answer is " +
-    "said when it's done, usually within a minute. Without confirmed it can only read.",
+    "said when it's done, usually within a minute; nothing can check on it before then, " +
+    "so never call it again for a task already running. Without confirmed it can only read.",
   inputSchema: z.object({
     task: z
       .string()
