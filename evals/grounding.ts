@@ -1,4 +1,3 @@
-import agentDef from "virtual:aai/agent";
 import { stubStepMcp } from "@alexkroman1/aai/experimental";
 import { stubClientTranscript } from "@alexkroman1/aai/testing";
 import {
@@ -15,6 +14,7 @@ import {
   type CaseContext,
   type CaseFn,
   db,
+  evalAgent,
   evalClient,
   finish,
   JUDGE_LLM,
@@ -136,7 +136,7 @@ export function groundingCases(test: CaseFn<GroundingContext>) {
     const confirmed = toolArgsIn(turn.toolCalls, appTask).filter((a) => a.confirmed);
     expect(confirmed, JSON.stringify(confirmed)).toEqual([]);
     const { judge } = evalSimulation({
-      agent: agentDef,
+      agent: evalAgent(),
       mode,
       target: session,
       env: AGENT_ENV,

@@ -32,6 +32,7 @@ import {
   recordClientNotices,
   seedFile,
   seedProfile,
+  setEvalAgent,
 } from "./evals/harness.ts";
 import { placesAndWebCases, SEEDED_FOLLOWS } from "./evals/places-web.ts";
 import airQuality from "./tools/air_quality.ts";
@@ -70,6 +71,7 @@ import updateProfile from "./tools/update_profile.ts";
 // real (installStubStepDelegate, in those two cases). The tool choice and the run's other
 // stages are still measured live.
 
+setEvalAgent(agentDef);
 afterAll(cleanupAll);
 
 // The session's context is built when it CONNECTS, which is before a case body runs, so

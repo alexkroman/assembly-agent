@@ -1,4 +1,3 @@
-import agentDef from "virtual:aai/agent";
 import {
   type EvalMode,
   type EvalTurn,
@@ -16,6 +15,7 @@ import {
   AGENT_ENV,
   type CaseContext,
   type CaseFn,
+  evalAgent,
   evalClient,
   JUDGE_LLM,
   reset,
@@ -74,7 +74,7 @@ async function judged(
   criteria: readonly string[],
 ) {
   const { judge } = evalSimulation({
-    agent: agentDef,
+    agent: evalAgent(),
     mode,
     target: session,
     env: AGENT_ENV,

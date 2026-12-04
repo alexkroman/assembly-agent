@@ -1,4 +1,3 @@
-import agentDef from "virtual:aai/agent";
 import { stubStepMcp } from "@alexkroman1/aai/experimental";
 import {
   type EvalMode,
@@ -11,7 +10,7 @@ import {
 import { expect, onTestFinished } from "vitest";
 import { appJob } from "#src/shared.ts";
 import appTask from "../tools/app_task.ts";
-import { AGENT_ENV, type CaseContext, type CaseFn, JUDGE_LLM } from "./harness.ts";
+import { AGENT_ENV, type CaseContext, type CaseFn, evalAgent, JUDGE_LLM } from "./harness.ts";
 
 // agent.eval.test.ts's conversation cases, kept here so that file stays under the length
 // guard. Each one replays something that went wrong in real conversations (production
@@ -36,7 +35,7 @@ async function judged(
   context = JUDGE_CONTEXT,
 ) {
   const { judge } = evalSimulation({
-    agent: agentDef,
+    agent: evalAgent(),
     mode,
     target: session,
     env: AGENT_ENV,
