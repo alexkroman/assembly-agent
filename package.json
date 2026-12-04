@@ -16,7 +16,6 @@
     "test": "aai test",
     "test:server": "node --test 'server/*.test.mjs'",
     "eval": "aai eval",
-    "sync-agent": "./sync-agent.sh",
     "typecheck": "tsc --noEmit",
     "start:dev": "ALLOW_DEV_LOGIN=1 HOST=127.0.0.1 node --env-file-if-exists=.env server/server.mjs",
     "prestart": "aai build --skip-tests",
