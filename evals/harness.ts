@@ -7,6 +7,7 @@ import {
   type EvalSession,
   type EvalWorkflows,
   evalNetwork,
+  type evalSimulation,
   installStubClientInbox,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { beforeEach } from "vitest";
@@ -79,6 +80,22 @@ export const JUDGE_LLM = llm({
   model: "claude-opus-5-5",
   providerOptions: { max_tokens: 8000, reasoning_effort: "medium" },
 });
+
+/** The agent under test, as agent.eval.test.ts loads it (`virtual:aai/agent` resolves
+ * only beside agent.ts, so the case modules here are handed it rather than importing it). */
+type EvalAgent = Parameters<typeof evalSimulation>[0]["agent"];
+let agentUnderTest: EvalAgent | undefined;
+
+/** Hand the case modules the agent: once, at the top of agent.eval.test.ts. */
+export function setEvalAgent(agent: EvalAgent): void {
+  agentUnderTest = agent;
+}
+
+/** The agent under test, for a case module's evalSimulation. */
+export function evalAgent(): EvalAgent {
+  if (!agentUnderTest) throw new Error("setEvalAgent(agentDef) was not called");
+  return agentUnderTest;
+}
 
 /**
  * The eval tenant, one per CASE: unique, so a run never reads another's rows, and fresh
