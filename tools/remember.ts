@@ -1,8 +1,7 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { AppendFullError, appendLine } from "#src/memory/memory.ts";
-import { sessionOwner } from "#src/profile.ts";
+import { owned, SIGNED_IN } from "#src/profile.ts";
 
 // "I'm allergic to peanuts." A lasting fact is written the moment it comes up, a bullet
 // at the end of the file: about them in USER.md, everything else in MEMORY.md. The dream
@@ -32,9 +31,9 @@ export default tool({
       .default(false)
       .describe("True when it is about who they are (goes in USER.md), else MEMORY.md"),
   }),
-  async execute({ fact, about_them }, ctx) {
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+  requiresClient: SIGNED_IN,
+  async execute({ fact, about_them }, ctx, { clientId }) {
+    const me = owned(ctx, clientId);
     const file = about_them ? "USER.md" : "MEMORY.md";
     try {
       await appendLine(me, file, `- ${fact.replace(/\s+/g, " ")}`);

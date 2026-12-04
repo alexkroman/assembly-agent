@@ -1,7 +1,6 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { sessionOwner } from "#src/profile.ts";
+import { owned, SIGNED_IN } from "#src/profile.ts";
 import { db, run } from "#src/supabase.ts";
 import { searchLines } from "#src/turns.ts";
 
@@ -44,9 +43,9 @@ export default tool({
       .max(200)
       .describe("A few key words, e.g. 'plumber' or 'Sam birthday' or 'restaurant Thai'"),
   }),
-  async execute({ query }, ctx) {
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+  requiresClient: SIGNED_IN,
+  async execute({ query }, ctx, { clientId }) {
+    const me = owned(ctx, clientId);
     // ANY of the words, ranked by how many match: "dog name allergy" finds the line about
     // the dog even though it never says "allergy". (websearch syntax: "a or b or c".)
     const q = anyOf(query);

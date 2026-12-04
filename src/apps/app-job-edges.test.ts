@@ -32,7 +32,6 @@ import {
   spokenAnswer,
   UNVERIFIED_CHANGE,
   whenAndWhere,
-  withoutWorkbench,
   worker,
 } from "../../workflows/app-job.ts";
 
@@ -285,10 +284,6 @@ describe("the DONE check and the tool wrappers, at their edges", () => {
     expect(await runTool(toolOf({ tools: rec }, "quiet"), {}, ctx())).toBeUndefined();
     expect(await runTool(toolOf({ tools: rec }, "wordy"), {}, ctx())).toBe("plain text");
     expect(seen).toEqual(["null", "plain text"]);
-
-    const execute = "mcp_composio_composio_multi_execute_tool";
-    const ro = withoutWorkbench({ [execute]: quiet });
-    expect(await runTool(toolOf({ tools: ro }, execute), {}, ctx())).toBeUndefined();
   });
 
   test("a text that didn't go is said with its reason", () => {

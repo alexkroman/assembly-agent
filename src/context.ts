@@ -1,5 +1,8 @@
-import { sessionClientLocation, sessionClientTimeZone } from "@alexkroman1/aai";
-import type { EnvContext } from "@alexkroman1/aai/step";
+import {
+  type SessionContextArgs,
+  sessionClientLocation,
+  sessionClientTimeZone,
+} from "@alexkroman1/aai";
 import { type ArtifactEntry, listArtifacts } from "./artifacts/artifacts.ts";
 import {
   CORE_FILES,
@@ -32,7 +35,7 @@ export const VERBATIM_WINDOW_MS = 6 * 60 * 60 * 1000;
 // (`historySince`), so a conversation picked up an hour later continues mid-thought.
 
 export async function sessionContext(
-  ctx: EnvContext & { clientId?: string | undefined; sessionId?: string | undefined },
+  ctx: SessionContextArgs,
   now = new Date(),
 ): Promise<{ instructions?: string; historySince?: number; location?: string }> {
   const since = now.getTime() - VERBATIM_WINDOW_MS;
@@ -41,8 +44,7 @@ export async function sessionContext(
   const user = owned(ctx, ctx.clientId);
   // Where they are RIGHT NOW, when the page reported it (?location=, the browser's own
   // geolocation, client.tsx): it wins over the saved home address, which is the fallback.
-  const session = ctx.sessionId ? { sessionId: ctx.sessionId } : undefined;
-  const live = session ? sessionClientLocation(session) : undefined;
+  const live = sessionClientLocation(ctx);
   const fix = coordsOf(live);
   // ONE wave of reads, all in parallel: this is before the first word of every session.
   // The place lookup is capped: past PLACE_LOOKUP_MS the session opens without a place name.
@@ -67,7 +69,7 @@ export async function sessionContext(
   // The browser's zone (?tz=, sent by aai-ui on every connect): what "at five" and "now"
   // mean for them. Kept on the profile, written only when it changed, because reminders,
   // alerts and app jobs run with no session to read it from.
-  const zone = session ? sessionClientTimeZone(session) : undefined;
+  const zone = sessionClientTimeZone(ctx);
   const saved = value(profile);
   if (zone && saved && saved.timezone !== zone) {
     await writeProfile(user, { timezone: zone }).catch(() => {});

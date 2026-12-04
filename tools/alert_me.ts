@@ -1,8 +1,7 @@
 import { addDays, clockTime, sessionClientLocation, tool, toolFailure } from "@alexkroman1/aai";
 import { civilDateIn, spokenWhen, zonedInstant } from "@alexkroman1/aai/experimental";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { readProfile, sessionOwner } from "#src/profile.ts";
+import { owned, readProfile, SIGNED_IN } from "#src/profile.ts";
 import { alert, reminderDueAt } from "#src/shared.ts";
 import { MAX_DAYS } from "../workflows/alert.ts";
 
@@ -31,10 +30,10 @@ export default tool({
       .default(1)
       .describe("How many days to keep checking: 1 for tomorrow, 7 for this week"),
   }),
-  async execute({ condition, check_at, days: asked }, ctx) {
+  requiresClient: SIGNED_IN,
+  async execute({ condition, check_at, days: asked }, ctx, { clientId }) {
     const days = Math.min(Math.max(asked, 1), MAX_DAYS);
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+    const me = owned(ctx, clientId);
     const profile = await readProfile(me).catch(() => ({
       timezone: undefined,
       home_address: undefined,

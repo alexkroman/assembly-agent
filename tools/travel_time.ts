@@ -1,6 +1,12 @@
-import { clockTime, type ToolContext, type ToolFailure, tool, toolFailure } from "@alexkroman1/aai";
+import {
+  clockTime,
+  isToolFailure,
+  type ToolContext,
+  type ToolFailure,
+  tool,
+  toolFailure,
+} from "@alexkroman1/aai";
 import { nextClockTime, spokenWhen } from "@alexkroman1/aai/experimental";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { readProfile, sessionOwner } from "#src/profile.ts";
 import {

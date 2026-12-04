@@ -230,7 +230,7 @@ describe("the session's opening context, at its edges", () => {
       ],
     });
     const out = await sessionContext(
-      { clientId: "u_sam", env, signal: new AbortController().signal },
+      { sessionId: "s-edge", clientId: "u_sam", env, signal: new AbortController().signal },
       new Date("2026-09-28T18:00:00Z"),
     );
     expect(out.location).toBe("1 Elm St");

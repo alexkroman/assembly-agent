@@ -1,12 +1,13 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
 import { TEXTBELT_MAX_MESSAGE_CHARS } from "@alexkroman1/aai/channels";
-import { errorMessage, isToolFailure } from "@alexkroman1/aai/utils";
+import { errorMessage } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import {
   missingField,
+  owned,
   readProfile,
+  SIGNED_IN,
   sendText,
-  sessionOwner,
   spokenPhone,
   writeProfile,
 } from "#src/profile.ts";
@@ -35,9 +36,9 @@ export default tool({
       .max(TEXTBELT_MAX_MESSAGE_CHARS)
       .describe("The whole text, written for reading"),
   }),
-  async execute({ message }, ctx) {
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+  requiresClient: SIGNED_IN,
+  async execute({ message }, ctx, { clientId }) {
+    const me = owned(ctx, clientId);
     const profile = await readProfile(me);
     if (!profile.phone) return toolFailure(missingField("phone", "to text them"));
     if (!ctx.env.TEXTBELT_KEY) return toolFailure("Texting isn't set up on this server.");

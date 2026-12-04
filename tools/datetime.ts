@@ -4,13 +4,13 @@ import {
   daysBetween,
   isIsoDate,
   isoDate,
+  isToolFailure,
   spokenDate,
   spokenTime,
   tool,
   toolFailure,
 } from "@alexkroman1/aai";
 import { civilDateIn, clockTimeIn, isTimeZone, zonedInstant } from "@alexkroman1/aai/experimental";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { readProfile, sessionOwner } from "#src/profile.ts";
 

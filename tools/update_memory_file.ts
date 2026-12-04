@@ -1,5 +1,4 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import {
   CORE_FILES,
@@ -10,7 +9,7 @@ import {
   writeFile,
 } from "#src/memory/memory.ts";
 import { applyEdits } from "#src/memory/memory-edit.ts";
-import { sessionOwner } from "#src/profile.ts";
+import { owned, SIGNED_IN } from "#src/profile.ts";
 
 // Changing a root file when they ask: "call yourself Juniper" (IDENTITY.md), "be more
 // sarcastic" (SOUL.md), "forget that I said I hate cilantro" (MEMORY.md), or making room
@@ -50,9 +49,9 @@ export default tool({
       .min(1)
       .max(20),
   }),
-  async execute({ path, edits }, ctx) {
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+  requiresClient: SIGNED_IN,
+  async execute({ path, edits }, ctx, { clientId }) {
+    const me = owned(ctx, clientId);
     // The schema already says so; checked again because a direct call skips the schema.
     if (!isCoreFile(path)) return toolFailure(`${path} can't be changed.`);
     const current = (await readFile(me, path)).content;

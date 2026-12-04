@@ -1,5 +1,11 @@
-import { sessionClientTimeZone, type ToolContext, tool, toolFailure } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
+import {
+  isToolFailure,
+  sessionClientTimeZone,
+  type ToolContext,
+  tool,
+  toolFailure,
+} from "@alexkroman1/aai";
+import { isTimeZone } from "@alexkroman1/aai/experimental";
 import { z } from "zod";
 import { readProfile, sessionOwner } from "#src/profile.ts";
 import {
@@ -14,24 +20,15 @@ import {
 } from "#src/search/brave.ts";
 import { RichHint, richOf } from "#src/search/brave-rich.ts";
 
-/** A zone Intl knows, or undefined: a client claims its zone, and a bad one would throw. */
-function validZone(zone: string | undefined): string | undefined {
-  if (!zone) return undefined;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: zone });
-    return zone;
-  } catch {
-    return undefined;
-  }
-}
-
 /** Their time zone: the browser's this session, else the one saved on their profile. */
 async function zoneOf(ctx: ToolContext): Promise<string | undefined> {
-  const claimed = validZone(sessionClientTimeZone(ctx));
-  if (claimed) return claimed;
+  // A client claims its zone, and a bad one would throw: kept only if Intl knows it.
+  const claimed = sessionClientTimeZone(ctx);
+  if (isTimeZone(claimed)) return claimed;
   const me = sessionOwner(ctx);
   if (isToolFailure(me)) return undefined;
-  return validZone((await readProfile(me).catch(() => undefined))?.timezone);
+  const saved = (await readProfile(me).catch(() => undefined))?.timezone;
+  return isTimeZone(saved) ? saved : undefined;
 }
 
 // Web search, on the Brave key, in place of the bare `brave_search` builtin, with rules

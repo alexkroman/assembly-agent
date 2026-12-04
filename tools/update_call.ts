@@ -1,7 +1,6 @@
 import { tool, toolFailure } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
-import { sessionOwner } from "#src/profile.ts";
+import { owned, SIGNED_IN } from "#src/profile.ts";
 import { db, run } from "#src/supabase.ts";
 
 // "Tell them four works for me." While a call they approved is still going, pass the
@@ -21,9 +20,9 @@ export default tool({
       .max(300)
       .describe("What to tell the person on the call, in plain words"),
   }),
-  async execute({ update }, ctx) {
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+  requiresClient: SIGNED_IN,
+  async execute({ update }, ctx, { clientId }) {
+    const me = owned(ctx, clientId);
     const callId = await run<string | null>(
       db(me).rpc("add_call_update", { p_client_id: me.clientId, p_text: update }),
     );

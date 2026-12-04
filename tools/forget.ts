@@ -1,8 +1,7 @@
 import { tool } from "@alexkroman1/aai";
-import { isToolFailure } from "@alexkroman1/aai/utils";
 import { z } from "zod";
 import { forget } from "#src/memory/forget.ts";
-import { sessionOwner } from "#src/profile.ts";
+import { owned, SIGNED_IN } from "#src/profile.ts";
 
 // "Forget that I told you about the surgery." Cleanup everywhere it is kept (forget.ts):
 // every memory file and the saved lines of past conversations. The model quotes the words
@@ -27,9 +26,9 @@ export default tool({
       .max(MAX_QUOTES)
       .describe("Distinctive words naming what to forget, as memory has them"),
   }),
-  async execute({ quotes }, ctx) {
-    const me = sessionOwner(ctx);
-    if (isToolFailure(me)) return me;
+  requiresClient: SIGNED_IN,
+  async execute({ quotes }, ctx, { clientId }) {
+    const me = owned(ctx, clientId);
     const done = await forget(me, quotes);
     if (!(done.lines || done.said)) {
       return {
