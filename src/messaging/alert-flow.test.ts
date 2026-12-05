@@ -188,7 +188,7 @@ describe("alert_me", () => {
     expect(workflows.start).toHaveBeenCalledWith(
       alert,
       { clientId: "u_me", condition: "rain this week", firstCheckAt: expect.any(Number), days: 7 },
-      { key: "u_me", label: "Alert if rain this week" },
+      { label: "Alert if rain this week" },
     );
   });
 
@@ -219,7 +219,7 @@ describe("alert_me", () => {
     expect(workflows.start).toHaveBeenCalledWith(
       alert,
       expect.objectContaining({ location: "Seattle, WA", days: 1 }),
-      expect.objectContaining({ key: "u_me" }),
+      expect.objectContaining({ label: "Alert if rain tomorrow" }),
     );
   });
 });

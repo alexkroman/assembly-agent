@@ -41,7 +41,7 @@ export default tool({
     await ctx.workflows.start(
       artifact,
       { clientId: me.clientId, name, request },
-      { key: me.clientId, label: `Writing: ${name}` },
+      { label: `Writing: ${name}` },
     );
     return {
       writing: name,

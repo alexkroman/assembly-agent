@@ -64,7 +64,7 @@ export default tool({
     await ctx.workflows.start(
       remind,
       { clientId, text, dueAt, ...(repeat ? { repeat, ...(tz ? { tz } : {}) } : {}) },
-      { key: clientId, ...reminderRun(text, dueAt, tz, every) },
+      reminderRun(text, dueAt, tz, every),
     );
     if (every) return { scheduled: true, text, repeats: `${every}, starting ${due}` };
     return { scheduled: true, text, due };

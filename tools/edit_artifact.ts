@@ -30,7 +30,7 @@ export default tool({
     await ctx.workflows.start(
       artifact,
       { clientId: me.clientId, path: found.path, request: change },
-      { key: me.clientId, label: `Changing: ${found.name}` },
+      { label: `Changing: ${found.name}` },
     );
     return { changing: found.name, note: "Say you're on it; you'll tell them when it's saved." };
   },

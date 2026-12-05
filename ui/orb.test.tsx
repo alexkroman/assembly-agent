@@ -51,7 +51,11 @@ beforeEach(() => {
   ]);
 });
 
-const orb = () => screen.getByRole("button", { pressed: ui.session.getSnapshot().running });
+const orb = () => {
+  const button = document.querySelector<HTMLButtonElement>("button.orb");
+  if (!button) throw new Error("no orb on the page");
+  return button;
+};
 
 describe("the orb", () => {
   test("off, it invites a press; pressing goes live", async () => {
@@ -62,9 +66,10 @@ describe("the orb", () => {
     expect(called("start")).toBe(1);
   });
 
-  test("its label, look and announcement follow the session", () => {
+  test("its label, look and announcement follow the session", async () => {
     const { container } = render(<Orb />, { wrapper: ui.session.wrapper });
     const stage = container.querySelector("main");
+    await userEvent.click(orb());
     const steps = [
       [{ running: true, state: "connecting" }, "connecting", "Connecting, press to stop"],
       [{ running: true, state: "listening" }, "listening", "Listening, press to stop"],

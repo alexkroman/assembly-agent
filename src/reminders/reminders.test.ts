@@ -40,7 +40,7 @@ describe("reminderDueAt", () => {
 describe("remind_me", () => {
   afterEach(() => vi.useRealTimers());
 
-  test("starts a run for this speaker, keyed by its client id so cancel can find it", async () => {
+  test("starts a run for this speaker, under the session's key so cancel can find it", async () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const workflows = installStubWorkflows({ runId: "wrun_1" });
     const ctx = createToolContext({ clientId: "kitchen", workflows });
@@ -50,7 +50,6 @@ describe("remind_me", () => {
       remind,
       { clientId: "kitchen", text: "call the plumber", dueAt: new Date(2026, 8, 28, 17).getTime() },
       {
-        key: "kitchen",
         label: "call the plumber · Mon, Sep 28 at 5 PM",
         meta: { text: "call the plumber", when: "Mon, Sep 28 at 5 PM" },
       },
@@ -110,7 +109,7 @@ const run = (
   status: "running" | "pending" | "completed" = "running",
 ) => {
   const [text = "", when = ""] = label.split(" · ");
-  const base = { runId, workflow: "remind", key: "kitchen", label, meta: { text, when } };
+  const base = { runId, workflow: "remind", key: "session", label, meta: { text, when } };
   return status === "completed"
     ? createRunSnapshot({ ...base, status, output: {} })
     : createRunSnapshot({ ...base, status });
@@ -143,11 +142,11 @@ test("a reminder set before runs carried meta lists by its whole label", async (
       createRunSnapshot({
         runId: "old",
         workflow: "remind",
-        key: "kitchen",
+        key: "session",
         label: "take my meds · every weekday at 8 AM",
         status: "pending",
       }),
-      createRunSnapshot({ runId: "bare", workflow: "remind", key: "kitchen", status: "pending" }),
+      createRunSnapshot({ runId: "bare", workflow: "remind", key: "session", status: "pending" }),
     ],
   });
   const ctx = createToolContext({ clientId: "kitchen", workflows });
@@ -205,6 +204,8 @@ describe("cancel_reminders", () => {
 
   test("all alone cancels every one not yet gone off, and neither is refused", async () => {
     const workflows = installStubWorkflows({
+      // The agent names the def: the stub matches `remind` to the runs of "remind" by it.
+      agent: { workflows: { remind } },
       runs: [
         createRunSnapshot({ runId: "a", workflow: "remind", status: "running" }),
         createRunSnapshot({ runId: "b", workflow: "remind", status: "pending" }),
@@ -213,7 +214,7 @@ describe("cancel_reminders", () => {
     });
     const ctx = createToolContext({ clientId: "kitchen", workflows });
     expect(await runTool(cancelReminders, { all: true }, ctx)).toEqual({ cancelled: 2 });
-    expect(workflows.cancelAll).toHaveBeenCalledWith(remind, "kitchen");
+    expect(workflows.cancelAll).toHaveBeenCalledWith(remind, "session");
     expect(await runTool(cancelReminders, {}, ctx)).toHaveProperty("error");
   });
 });

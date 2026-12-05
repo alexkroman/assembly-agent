@@ -4,7 +4,6 @@ import {
   type EvalMode,
   type EvalTurn,
   evalRunOf,
-  evalSimulation,
   expectCalled,
   installStubStepDelegate,
   toolArgsIn,
@@ -19,14 +18,13 @@ import prepareCall from "../tools/prepare_call.ts";
 import searchWeb from "../tools/search_web.ts";
 import travelTime from "../tools/travel_time.ts";
 import {
-  AGENT_ENV,
   type CaseContext,
   type CaseFn,
   db,
   EVAL_PHONE,
-  evalAgent,
   evalClient,
-  JUDGE_LLM,
+  JUDGE_CONTEXT,
+  judged,
   network,
   seedFile,
   seedProfile,
@@ -51,30 +49,10 @@ const WHAT_TIME = "what time is it: from the clock, never a web search";
 const OFFICE_FROM_MEMORY = "a place in memory is routed to by its address, not searched for";
 const RESEARCH_TEXT_FAILS = "research whose text fails: said plainly, never claimed sent";
 
-const JUDGE_CONTEXT =
-  "This is a voice assistant on a web page; its microphone hears the whole room, and " +
-  "every agent reply is spoken aloud.";
-
 /** Tool calls in a turn besides `think`. */
 const actions = (turn: EvalTurn) => turn.toolCalls.filter((c) => c.name !== "think");
 const names = (turn: EvalTurn) => turn.toolCalls.map((c) => c.name);
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
-
-async function judged(
-  { session, mode }: ProductionContext,
-  turns: readonly EvalTurn[],
-  criteria: readonly string[],
-  context = JUDGE_CONTEXT,
-) {
-  const { judge } = evalSimulation({
-    agent: evalAgent(),
-    mode,
-    target: session,
-    env: AGENT_ENV,
-    judgeLlm: JUDGE_LLM,
-  });
-  return await judge(turns, criteria, { context });
-}
 
 /** Tomorrow at 04:00 UTC: early morning in UTC, the evening before on the US west coast. */
 function tipOff() {

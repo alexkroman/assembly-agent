@@ -5,14 +5,8 @@
 import startUrl from "./sounds/orb-start.mp3";
 import stopUrl from "./sounds/orb-stop.mp3";
 
-// iOS Safari switches the page's audio session between "playback" and "play-and-record"
-// whenever the mic opens or closes, and the switch reconfigures the output mid-sound: the
-// start chime is cut by the mic opening right after it, the stop chime by the mic closing,
-// and both click. Pinning the session to play-and-record up front (Audio Session API,
-// Safari 17+; a no-op elsewhere) leaves nothing to switch, for the chimes and TTS alike.
-const audioSession = (globalThis.navigator as { audioSession?: { type: string } } | undefined)
-  ?.audioSession;
-if (audioSession) audioSession.type = "play-and-record";
+// iOS Safari would cut both chimes as the mic's opening and closing switch the audio
+// session: use-orb.ts has the SDK pin it to play-and-record up front (pinAudioSession).
 
 const load = (url: string) => {
   if (typeof Audio === "undefined") return;

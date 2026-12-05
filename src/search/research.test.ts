@@ -56,7 +56,7 @@ describe("deep_research", () => {
         clientId: "kitchen",
         text: false,
       },
-      { key: "kitchen", label: "heat pumps for an old house" },
+      { label: "heat pumps for an old house" },
     );
   });
 

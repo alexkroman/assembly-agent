@@ -67,7 +67,7 @@ export default tool({
     await ctx.workflows.start(
       appJob,
       { task, clientId, text, confirmed, watch, emailMe: email_answer },
-      { key: clientId, label: task },
+      { label: task },
     );
     return {
       started: true,

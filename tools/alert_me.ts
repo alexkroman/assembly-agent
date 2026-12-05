@@ -52,7 +52,7 @@ export default tool({
         ...(location ? { location } : {}),
         ...(tz ? { tz } : {}),
       },
-      { key: me.clientId, label: `Alert if ${condition}` },
+      { label: `Alert if ${condition}` },
     );
     const last = zonedInstant(addDays(civilDateIn(firstCheckAt, tz), days - 1), "00:00", tz);
     return {

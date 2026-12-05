@@ -24,12 +24,15 @@ export function reminderRun(text: string, dueAt: number, tz?: string, every?: st
 
 export type PendingReminder = { id: string; text: string; when: string };
 
-/** Their reminders that have not gone off yet (a repeating one until it is cancelled). */
+/**
+ * Their reminders that have not gone off yet (a repeating one until it is cancelled).
+ * `key` defaults to the session's (agent.ts `workflowKey`: their client id).
+ */
 export async function pendingReminders(
   workflows: WorkflowClient,
-  clientId: string,
+  key = "session",
 ): Promise<PendingReminder[]> {
-  const runs = await workflows.find(remind, clientId, {
+  const runs = await workflows.find(remind, key, {
     statuses: ["pending", "running"],
     limit: 100,
   });

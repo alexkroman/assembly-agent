@@ -125,7 +125,7 @@ describe("the tools", () => {
     return { ctx, workflows };
   };
 
-  test("create_artifact starts the writing run, keyed by the user; it needs a user", async () => {
+  test("create_artifact starts the writing run for the user; it needs a user", async () => {
     const { ctx, workflows } = ctxFor("u_sam");
     const request = "a packing list for a week in Lisbon";
     const out = await runTool(createArtifact, { name: "Packing List", request }, ctx);
@@ -133,7 +133,7 @@ describe("the tools", () => {
     expect(workflows.start).toHaveBeenCalledExactlyOnceWith(
       artifact,
       { clientId: "u_sam", name: "Packing List", request },
-      { key: "u_sam", label: "Writing: Packing List" },
+      { label: "Writing: Packing List" },
     );
     const anon = ctxFor();
     expect(await runTool(createArtifact, { name: "X y", request: "abc" }, anon.ctx)).toMatchObject({
@@ -151,7 +151,7 @@ describe("the tools", () => {
     expect(workflows.start).toHaveBeenCalledWith(
       artifact,
       { clientId: "u_sam", path: "artifacts/trip-plan.md", request: "add a day in Osaka" },
-      { key: "u_sam", label: "Changing: Trip Plan" },
+      { label: "Changing: Trip Plan" },
     );
     expect(await runTool(editArtifact, { artifact: "budget", change: "more" }, ctx)).toEqual({
       error: expect.stringContaining("no artifact called"),

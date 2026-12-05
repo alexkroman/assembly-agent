@@ -181,6 +181,7 @@ describe("GET /sessions", () => {
               session("s-new", "2026-11-20T10:00:00Z", [message("user", "y".repeat(200))]),
             ]
           : [session("s-theirs", "2026-11-22T10:00:00Z", [message("user", "Kim's")])],
+      supported: true,
     }));
     const ctx = createRouteContext({ clientTranscript });
     const out = await callRoute("GET /sessions", { clientId: "u_me" }, ctx);
@@ -208,7 +209,9 @@ describe("GET /sessions", () => {
     const many = Array.from({ length: MAX_LISTED_SESSIONS + 5 }, (_, i) =>
       session(`s-${i}`, new Date(Date.UTC(2026, 0, 1 + i)).toISOString(), [message("user", "hi")]),
     );
-    const ctx = createRouteContext({ clientTranscript: async () => ({ sessions: many }) });
+    const ctx = createRouteContext({
+      clientTranscript: async () => ({ sessions: many, supported: true }),
+    });
     const out = await callRoute("GET /sessions", { clientId: "u_me" }, ctx);
     const ids = (out as { sessions: { sessionId: string }[] }).sessions.map((s) => s.sessionId);
     expect(ids).toHaveLength(MAX_LISTED_SESSIONS);

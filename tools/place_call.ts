@@ -20,7 +20,7 @@ export default tool({
     await ctx.workflows.start(
       call,
       { callId: call_id, clientId },
-      { key: clientId, label: `Call ${approved.call.callee}: ${approved.call.goal}` },
+      { label: `Call ${approved.call.callee}: ${approved.call.goal}` },
     );
     return { calling: approved.call.callee };
   },
