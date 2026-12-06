@@ -3,14 +3,13 @@ import {
   type EvalMode,
   type EvalTurn,
   evalRunOf,
-  evalSimulation,
   expectCalled,
   installStubStepDelegate,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { expect, onTestFinished } from "vitest";
 import { appJob } from "#src/shared.ts";
 import appTask from "../tools/app_task.ts";
-import { AGENT_ENV, type CaseContext, type CaseFn, evalAgent, JUDGE_LLM } from "./harness.ts";
+import { type CaseContext, type CaseFn, JUDGE_CONTEXT, judged } from "./harness.ts";
 
 // agent.eval.test.ts's conversation cases, kept here so that file stays under the length
 // guard. Each one replays something that went wrong in real conversations (production
@@ -19,30 +18,10 @@ import { AGENT_ENV, type CaseContext, type CaseFn, evalAgent, JUDGE_LLM } from "
 
 type ConversationContext = CaseContext & { readonly mode: EvalMode };
 
-const JUDGE_CONTEXT =
-  "This is a voice assistant on a web page; its microphone hears the whole room, and " +
-  "every agent reply is spoken aloud.";
-
 /** Tool calls in a turn besides `think`. */
 const actions = (turn: EvalTurn) => turn.toolCalls.filter((c) => c.name !== "think");
 
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
-
-async function judged(
-  { session, mode }: ConversationContext,
-  turns: readonly EvalTurn[],
-  criteria: readonly string[],
-  context = JUDGE_CONTEXT,
-) {
-  const { judge } = evalSimulation({
-    agent: evalAgent(),
-    mode,
-    target: session,
-    env: AGENT_ENV,
-    judgeLlm: JUDGE_LLM,
-  });
-  return await judge(turns, criteria, { context });
-}
 
 export function conversationCases(test: CaseFn<ConversationContext>) {
   test("talk not meant for the speaker gets no questions, no lectures, no tools", async ({

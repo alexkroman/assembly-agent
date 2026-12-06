@@ -1,4 +1,4 @@
-import { agent } from "@alexkroman1/aai";
+import { agent, sessionClientId } from "@alexkroman1/aai";
 import { llm } from "@alexkroman1/aai/llm";
 import { sessionContext } from "#src/context.ts";
 import { routes } from "#src/routes.ts";
@@ -76,6 +76,11 @@ export default agent({
     emailResult,
     artifact,
   },
+  // Whose runs a session's are: the signed-in user's (their ?client= id, which server.mjs
+  // sets from their sign-in, so it is proved, never typed). A tool's keyless start files
+  // under it and its "session" reads find it, so a reminder set on one visit is listed,
+  // cancelled and shown in the page's Running panel (clientRunsRoutes) on the next.
+  workflowKey: (ctx) => sessionClientId(ctx),
   // Every connect of a user (their ?client= id, set by server.mjs from their sign-in) is
   // ONE long conversation: the SDK replays the last few hours verbatim, and this adds
   // their memory files (context.ts). Fixed for the session.

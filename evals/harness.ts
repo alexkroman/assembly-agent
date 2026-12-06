@@ -1,13 +1,14 @@
 import { randomBytes } from "node:crypto";
 import { COMPOSIO_BASE_URL } from "@alexkroman1/aai/experimental";
-import { setSessionTimeZone } from "@alexkroman1/aai/host-internal";
 import { llm } from "@alexkroman1/aai/llm";
 import {
   type EvalCaseOptions,
+  type EvalMode,
   type EvalSession,
+  type EvalTurn,
   type EvalWorkflows,
   evalNetwork,
-  type evalSimulation,
+  evalSimulation,
   installStubClientInbox,
 } from "@alexkroman1/aai-runtime/testing/vitest";
 import { beforeEach } from "vitest";
@@ -36,56 +37,46 @@ const CATALOG_PATH = new RegExp(
   `^${new URL(COMPOSIO_BASE_URL).pathname.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/tools/[A-Za-z0-9_]+$`,
 );
 
-/**
- * The agent's env, as `aai dev` builds it. `aai eval` resolves it from `.env`, puts the
- * values in this process's env and names the keys in AAI_EVAL_AGENT_ENV; describeEval
- * hands the session and its engine that env on its own. This is the same env, for what
- * the SDK doesn't default: the judge, and a case that calls a src/ helper directly.
- */
-export const AGENT_ENV: Record<string, string> = Object.fromEntries(
-  (env.AAI_EVAL_AGENT_ENV ?? "").split(",").flatMap((k) => (env[k] ? [[k, env[k] as string]] : [])),
-);
 export const SUPABASE_URL = (env.SUPABASE_URL ?? "").replace(/\/+$/, "");
 const SECRET = env.SUPABASE_SECRET_KEY ?? "";
 export const SUPABASE_HOST = SUPABASE_URL ? new URL(SUPABASE_URL).hostname : "supabase.invalid";
 
 /**
- * The model that GRADES judged cases, the same whatever model the agent runs on. Unset,
- * `evalSimulation` judges on the agent's own model: each model then graded itself, and
- * gemma's truncated verdict JSON failed cases whose every criterion it had passed. A
- * fixed judge makes two models' runs comparable. Pass it to every `evalSimulation`.
+ * The model that GRADES judged cases, the same whatever model the agent runs on: the
+ * suite's `simulation.judgeLlm`. Unset, the judge runs on the agent's own model, each model
+ * then grades itself, and gemma's truncated verdict JSON failed cases whose every criterion
+ * it had passed. A fixed judge makes two models' runs comparable.
  *
  * The AssemblyAI gateway, reached as a plain OpenAI-compatible endpoint (a provider name
- * the registry doesn't know, plus a `baseUrl`) for one reason: that client merges
- * `providerOptions` into the request body, and the judge needs `max_tokens`. The SDK's
- * judge sends none, so the gateway caps its answer at 1000 tokens, reasoning included:
- * measured, 444 of 973 were reasoning on an eight-criterion verdict, and wordier tries
- * were cut off mid-JSON (AI_NoObjectGeneratedError) on every judge model tried. Starved
- * to "low" reasoning instead, both Sonnet and Opus ruled criteria failed with reasons
- * that said they passed. Same key, same gateway; only the budget changes.
+ * the registry doesn't know, plus a `baseUrl`), because that client merges
+ * `providerOptions` into the request body and the judge needs its reasoning effort set:
+ * starved to "low", both Sonnet and Opus ruled criteria failed with reasons that said they
+ * passed. The output budget is the SDK's own (`judgeMaxOutputTokens`, 8000).
  */
 export const JUDGE_LLM = llm({
   provider: "assemblyai-judge",
   baseUrl: "https://llm-gateway.assemblyai.com/v1",
   apiKeyEnv: "ASSEMBLYAI_API_KEY",
   model: "claude-opus-5-5",
-  providerOptions: { max_tokens: 8000, reasoning_effort: "medium" },
+  providerOptions: { reasoning_effort: "medium" },
 });
 
-/** The agent under test, as agent.eval.test.ts loads it (`virtual:aai/agent` resolves
- * only beside agent.ts, so the case modules here are handed it rather than importing it). */
-type EvalAgent = Parameters<typeof evalSimulation>[0]["agent"];
-let agentUnderTest: EvalAgent | undefined;
+/** What the judge is told about the agent, unless a case says more. */
+export const JUDGE_CONTEXT =
+  "This is a voice assistant on a web page; its microphone hears the whole room, and " +
+  "every agent reply is spoken aloud.";
 
-/** Hand the case modules the agent: once, at the top of agent.eval.test.ts. */
-export function setEvalAgent(agent: EvalAgent): void {
-  agentUnderTest = agent;
-}
-
-/** The agent under test, for a case module's evalSimulation. */
-export function evalAgent(): EvalAgent {
-  if (!agentUnderTest) throw new Error("setEvalAgent(agentDef) was not called");
-  return agentUnderTest;
+/**
+ * The judge's ruling on `criteria` over `turns`, one per criterion. The agent, its env
+ * and the judge's model are the running suite's (`describeEval`'s `simulation`).
+ */
+export async function judged(
+  { session, mode }: CaseContext & { readonly mode: EvalMode },
+  turns: readonly EvalTurn[],
+  criteria: readonly string[],
+  context = JUDGE_CONTEXT,
+) {
+  return await evalSimulation({ mode, target: session }).judge(turns, criteria, { context });
 }
 
 /**
@@ -112,29 +103,7 @@ export function evalClient(): string {
 export function nextEvalClient(): string {
   current = mintClient();
   minted.push(current);
-  pendingTimeZone = undefined;
   return current;
-}
-
-/**
- * The zone the next session's browser reports on connect (?tz=). A case's `location` is
- * an eval option, but its zone is not, and the context is built WHEN THE SESSION STARTS,
- * before a case body runs. So evalCase records a case's `timeZone` option here before its
- * session opens, and atClient's sessionContext sets it for the session as it starts.
- */
-let pendingTimeZone: string | undefined;
-
-/** `agent`, recording a case's `timeZone` for each session as it starts. */
-export function atClient<A extends { sessionContext?: unknown }>(agent: A): A {
-  const inner = agent.sessionContext as ((args: { sessionId: string }) => unknown) | undefined;
-  if (!inner) return agent;
-  return {
-    ...agent,
-    sessionContext: (args: { sessionId: string }) => {
-      if (pendingTimeZone) setSessionTimeZone(args.sessionId, pendingTimeZone);
-      return inner(args);
-    },
-  };
 }
 
 /** PostgREST with the secret key, on the real network. */
@@ -308,14 +277,12 @@ export async function finish(session: EvalSession, workflows: EvalWorkflows | un
 export type CaseContext = { readonly session: EvalSession; readonly workflows?: EvalWorkflows };
 
 /**
- * What a case may pass: describeEval's own options (`location` is where the browser says
- * it is, as the page reports it on connect), less the `beforeSession` evalCase owns.
+ * What a case may pass: describeEval's own options (`location` and `timeZone` are where the
+ * browser says it is, as the page reports them on connect), less the `beforeSession` evalCase owns.
  */
 export type CaseOptions = Omit<EvalCaseOptions, "beforeSession" | "network"> & {
   /** This case's fake network, over the suite's (a stubbed service answer). */
   readonly network?: () => ReturnType<typeof network>;
-  /** The IANA zone the browser reports on connect (atClient). */
-  readonly timeZone?: string;
   /** Rows the session's context must already find when it connects: memory, a profile. */
   readonly seed?: () => Promise<void>;
 };
@@ -337,12 +304,11 @@ export type CaseFn<C, O = CaseOptions> = (
  *   writes into the next one. The rows of the last repeat go in cleanupAll.
  */
 export function evalCase<C extends CaseContext, O>(evalTest: CaseFn<C, O>): CaseFn<C> {
-  return (name, body, { timeZone, seed, ...options } = {}) =>
+  return (name, body, { seed, ...options } = {}) =>
     evalTest(name, body, {
       live: true,
       ...options,
       beforeSession: async () => {
-        pendingTimeZone = timeZone;
         await cleanup();
         await seed?.();
       },

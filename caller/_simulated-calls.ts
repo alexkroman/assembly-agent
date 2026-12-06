@@ -139,13 +139,7 @@ describeEval(
         `simulated: ${c.name}`,
         async ({ session, network, mode }) => {
           if (mode === "stub") return; // A scripted model can't hold a free-form call.
-          const sim = evalSimulation({
-            agent: deployedDef,
-            mode,
-            target: session,
-            env,
-            callerLlm: OTHER_END,
-          });
+          const sim = evalSimulation({ mode, target: session });
           const call = await sim.simulate(
             {
               // The simulator is written for an INBOUND call (it plays "the caller, the
@@ -187,5 +181,5 @@ describeEval(
       );
     }
   },
-  { env, network: supabase },
+  { env, network: supabase, simulation: { callerLlm: OTHER_END } },
 );

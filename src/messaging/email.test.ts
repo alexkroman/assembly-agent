@@ -49,7 +49,7 @@ test("email_me starts a send for this speaker and answers at once", async () => 
   expect(workflows.start).toHaveBeenCalledWith(
     emailResult,
     { clientId: "kitchen", subject: "Recipe", body: "https://example.com/r" },
-    { key: "kitchen", label: "Email: Recipe" },
+    { label: "Email: Recipe" },
   );
   const noSpeaker = createToolContext({ workflows });
   expect(await runTool(emailMe, { subject: "s", body: "b" }, noSpeaker)).toHaveProperty("error");

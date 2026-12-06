@@ -54,7 +54,6 @@ describe("remind_me, repeating", () => {
         tz: LA,
       },
       {
-        key: "u_sam",
         label: "take out the bins · every Monday at 8 AM",
         meta: { text: "take out the bins", when: "every Monday at 8 AM" },
       },
@@ -82,7 +81,6 @@ describe("remind_me, repeating", () => {
       remind,
       { clientId: "u_sam", text: "meds", dueAt: expect.any(Number), repeat: "daily" },
       {
-        key: "u_sam",
         label: "meds · every day at 8 AM",
         meta: { text: "meds", when: "every day at 8 AM" },
       },
@@ -105,13 +103,13 @@ describe("remind_me, repeating", () => {
 describe("list_reminders and cancel_reminders without a speaker", () => {
   const world = () => installStubWorkflows();
 
-  test("a session with no client id lists nothing and cancels nothing", async () => {
+  test("both read the session's key, which agent.ts resolves to the client id", async () => {
     const workflows = world();
     const ctx = createToolContext({ workflows });
     expect(await runTool(listReminders, {}, ctx)).toEqual({ reminders: [] });
     expect(await runTool(cancelReminders, { all: true }, ctx)).toEqual({ cancelled: 0 });
-    expect(workflows.find).not.toHaveBeenCalled();
-    expect(workflows.cancelAll).not.toHaveBeenCalled();
+    expect(workflows.find).toHaveBeenCalledWith(remind, "session", expect.anything());
+    expect(workflows.cancelAll).toHaveBeenCalledWith(remind, "session");
   });
 
   test("naming a reminder when none is pending says so and cancels nothing", async () => {

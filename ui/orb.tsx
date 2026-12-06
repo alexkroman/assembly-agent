@@ -66,7 +66,7 @@ export function Orb(): ReactNode {
       </nav>
       <button
         type="button"
-        onClick={() => void toggle()}
+        onClick={toggle}
         aria-pressed={live}
         aria-label={LABEL[state]}
         title={LABEL[state]}

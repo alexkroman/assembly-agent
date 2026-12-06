@@ -19,12 +19,12 @@ import { announceCases } from "./evals/announce.ts";
 import { conversationCases } from "./evals/conversation.ts";
 import { groundingCases } from "./evals/grounding.ts";
 import {
-  atClient,
   cleanupAll,
   EVAL_PHONE,
   evalCase,
   evalClient,
   finish,
+  JUDGE_LLM,
   network,
   nextEvalClient,
   readFile,
@@ -32,7 +32,6 @@ import {
   recordClientNotices,
   seedFile,
   seedProfile,
-  setEvalAgent,
 } from "./evals/harness.ts";
 import { placesAndWebCases } from "./evals/places-web.ts";
 import { productionCases } from "./evals/production.ts";
@@ -72,10 +71,6 @@ import updateProfile from "./tools/update_profile.ts";
 // real (installStubStepDelegate, in those two cases). The tool choice and the run's other
 // stages are still measured live.
 
-// The agent as a page connects it: with the browser's zone a case names (`timeZone`),
-// recorded as each session starts so its opening can use it.
-const evalAgentDef = atClient(agentDef);
-setEvalAgent(evalAgentDef);
 afterAll(cleanupAll);
 
 // Each case on a tenant of its own (evals/harness.ts: no case replays another's
@@ -88,7 +83,7 @@ beforeEach(() => {
 const { said } = recordClientNotices();
 
 describeEval(
-  evalAgentDef,
+  agentDef,
   (evalTest) => {
     const test = evalCase(evalTest);
 
@@ -477,6 +472,8 @@ describeEval(
     // The session and engine run on the env `aai dev` would build (aai eval passes it), and
     // every run a case started is settled before the next case seeds (evalCase).
     settleRuns: true,
+    // Every case's judge grades on one fixed model (evals/harness.ts).
+    simulation: { judgeLlm: JUDGE_LLM },
     workflowOptions: {
       timeoutMs: 240_000,
       speech: async () => new Uint8Array(3200),

@@ -42,6 +42,15 @@ const chimes = vi.hoisted(() => {
 
 const ANNOUNCE = "POST http://localhost:3000/api/announce";
 
+/** The orb, pressed live, with the session then reporting `snapshot`. */
+async function pressedLive(snapshot: Parameters<typeof ui.session.update>[0]) {
+  const hook = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+  await act(() => hook.result.current.toggle());
+  act(() => ui.session.update({ started: true, ...snapshot }));
+  chimes.length = 0;
+  return hook;
+}
+
 beforeEach(() => {
   ui.reset();
   // A live orb hands over what was queued meanwhile; a spec that cares installs its own.
@@ -69,28 +78,26 @@ describe("pressing the orb", () => {
   });
 
   test("live, a press disconnects (never ends) with the stop chime", async () => {
-    ui.session.update({ started: true, running: true, state: "listening" });
-    const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+    const { result } = await pressedLive({ running: true, state: "listening" });
     expect(result.current.live).toBe(true);
+    const started = called("start");
     await act(() => result.current.toggle());
     expect(chimes).toEqual(["stop"]);
     expect(called("disconnect")).toBe(1);
     expect(called("end")).toBe(0);
-    expect(called("start")).toBe(0);
+    expect(called("start")).toBe(started);
   });
 
   test("the first press waits for the location answer, so the connect carries it", async () => {
     const nav = fakeNavigator("prompt");
     const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
-    let pressed: Promise<void> = Promise.resolve();
-    act(() => {
-      pressed = result.current.toggle();
-    });
+    act(() => result.current.toggle());
     await act(flush);
     expect(nav.asks).toHaveLength(1);
     expect(called("start")).toBe(0);
+    expect(result.current.state).toBe("connecting");
     nav.pending[0]?.ok(1, 2);
-    await act(() => pressed);
+    await act(flush);
     expect(called("start")).toBe(1);
   });
 });
@@ -99,25 +106,26 @@ describe("what the orb shows", () => {
   test.each([
     [{ running: false, state: "disconnected" }, "off"],
     [{ running: true, state: "connecting" }, "connecting"],
-    [{ running: true, state: "disconnected" }, "connecting"],
     [{ running: true, state: "ready" }, "listening"],
     [{ running: true, state: "listening" }, "listening"],
     [{ running: true, state: "thinking" }, "thinking"],
     [{ running: true, state: "speaking" }, "speaking"],
     [{ running: true, state: "error" }, "error"],
-  ] as const)("%o shows %s", (snapshot, shown) => {
-    ui.session.update(snapshot);
-    const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+  ] as const)("%o shows %s", async (snapshot, shown) => {
+    const { result } = snapshot.running
+      ? await pressedLive(snapshot)
+      : renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
     expect(result.current.state).toBe(shown);
   });
 
-  test("a failure that ended the session shows as an error until the next press", () => {
+  test("a failure that ended the session shows as an error until the next press", async () => {
     const error = { code: "connection", message: "unreachable", fatal: true } as const;
     ui.session.update({ running: false, state: "disconnected", error });
     const { result } = renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
     expect(result.current.state).toBe("error");
-    // While live, a recoverable error doesn't paint the orb red.
-    act(() => ui.session.update({ running: true, state: "listening" }));
+    // The next press clears it: live again, the orb listens.
+    await act(() => result.current.toggle());
+    act(() => ui.session.update({ running: true, state: "listening", error: null }));
     expect(result.current.state).toBe("listening");
   });
 });
@@ -147,9 +155,8 @@ describe("Space", () => {
 });
 
 describe("the agent's stop tool", () => {
-  test("live: cuts the reply, plays the stop chime and goes quiet", () => {
-    ui.session.update({ started: true, running: true, state: "speaking" });
-    renderHook(() => useOrb(), { wrapper: ui.session.wrapper });
+  test("live: cuts the reply, plays the stop chime and goes quiet", async () => {
+    await pressedLive({ running: true, state: "speaking" });
     act(() => ui.session.update({ customEvents: [{ id: 1, event: "stop", data: {} }] }));
     expect(called("cancel")).toBeGreaterThan(0);
     expect(called("disconnect")).toBeGreaterThan(0);

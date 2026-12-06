@@ -45,7 +45,7 @@ describe("place_call", () => {
     expect(workflows.start).toHaveBeenCalledWith(
       call,
       { callId: "call_1", clientId: "u_me" },
-      { key: "u_me", label: "Call Luigi's: book a table for two" },
+      { label: "Call Luigi's: book a table for two" },
     );
   });
 

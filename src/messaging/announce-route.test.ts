@@ -32,6 +32,7 @@ function context(live: boolean, takes = true) {
     env: SUPABASE_ENV,
     clientTranscript: async (clientId) => ({
       sessions: clientId === "u_me" ? [createTranscriptSession({ sessionId: "s-mine" })] : [],
+      supported: true,
     }),
     speech: (sessionId) =>
       live && sessionId === "s-mine"

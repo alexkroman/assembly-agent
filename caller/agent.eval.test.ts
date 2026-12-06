@@ -37,7 +37,7 @@ import "./_simulated-calls.ts";
 // Free-form calls, where a model plays the other end, are in _simulated-calls.ts.
 
 function judge(session: EvalSession, mode: EvalMode) {
-  return evalSimulation({ agent: deployedDef, mode, target: session, env }).judge;
+  return evalSimulation({ mode, target: session }).judge;
 }
 
 /** A clock time in a line ("7:15", "9 PM", "nine"), for "never proposed a time" checks. */

@@ -64,6 +64,6 @@ test("alert_me starts a run for this user, with their location and zone", async 
       location: "742 Evergreen Terrace",
       tz: LA,
     }),
-    expect.objectContaining({ key: "u_me" }),
+    expect.objectContaining({ label: expect.stringMatching(/^Alert if /) }),
   );
 });

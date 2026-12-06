@@ -2,6 +2,7 @@
 import deployedDef from "virtual:aai/agent";
 import { assemblyAIPipeline, DEFAULT_SYSTEM_PROMPT } from "@alexkroman1/aai";
 import {
+  createToolContext,
   expectDeployable,
   expectPromptBuiltinsDeclared,
   runSessionContext,
@@ -190,6 +191,12 @@ describe("the agent", () => {
     const workflows: Record<string, unknown> = agentDef.workflows ?? {};
     expect(new Set(Object.keys(workflows))).toEqual(new Set(Object.keys(shared)));
     for (const [name, wf] of Object.entries(shared)) expect(workflows[name], name).toBe(wf);
+  });
+
+  test("a session's runs are its signed-in user's, so the next visit finds them", () => {
+    expect(agentDef.workflowKey?.(createToolContext({ clientId: "u_sam" }))).toBe("u_sam");
+    // No user: the SDK falls back to the session id.
+    expect(agentDef.workflowKey?.(createToolContext({}))).toBeUndefined();
   });
 
   test("the page's API is exactly these routes", () => {

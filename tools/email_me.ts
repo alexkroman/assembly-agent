@@ -29,7 +29,7 @@ export default tool({
     await ctx.workflows.start(
       emailResult,
       { clientId, subject, body },
-      { key: clientId, label: `Email: ${subject}` },
+      { label: `Email: ${subject}` },
     );
     return { sending: true };
   },

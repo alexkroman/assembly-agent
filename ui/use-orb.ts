@@ -1,24 +1,49 @@
-import { routeFetch, useEvent, useInbox, useSession, useSessionId } from "@alexkroman1/aai-ui";
+import {
+  routeFetch,
+  type TapToTalkLook,
+  useEvent,
+  useInbox,
+  useSession,
+  useSessionId,
+  useTapToTalk,
+} from "@alexkroman1/aai-ui";
 import { useCallback, useEffect, useRef } from "react";
 import { here } from "./location.ts";
 import { isTyping } from "./sheet.ts";
 import { playStart, playStop } from "./sounds.ts";
 
-/** What the orb shows. */
-export type OrbState = "off" | "connecting" | "listening" | "thinking" | "speaking" | "error";
+const LOOKS = ["off", "connecting", "listening", "thinking", "speaking", "error"] as const;
+
+/** What the orb shows: the SDK's tap-to-talk look, each with its own style in orb.tsx. */
+export type OrbState = (typeof LOOKS)[number];
+
+/** A look the SDK adds later has no style here yet: it shows as off. */
+const orbState = (look: TapToTalkLook): OrbState =>
+  (LOOKS as readonly string[]).includes(look) ? (look as OrbState) : "off";
 
 /**
  * Live or off, nothing in between: one press opens a realtime conversation with the
- * mic on, and it stays open until the next press. There is no idle hang-up.
+ * mic on, and it stays open until the next press. The SDK's `useTapToTalk` is the press:
+ * off is `disconnect()`, never `end()`, so the next press RESUMES the same session (and a
+ * new session still starts from the same conversation: the server signs every connect in
+ * as this user, server.mjs, and the agent keys their history and memory files by that
+ * id, context.ts). A live call ends only on a press.
  *
- * Off is `disconnect()`, never `end()`: the browser keeps the session id, so the next
- * press RESUMES the same session. A new session still starts from the same conversation:
- * the server signs every connect in as this user (server.mjs), and the agent keys their
- * history and memory files by that id (context.ts).
+ * What is the orb's own: the chimes, played on the press itself so the browser's
+ * autoplay rule is met, and the queued notices handed to the live agent.
  */
 export function useOrb() {
   const session = useSession();
-  const live = session.running;
+  const tap = useTapToTalk({
+    // Space is the orb's own handler below, so a key press chimes like a click does.
+    key: false,
+    // First time: the browser asks to share location, and this connect waits for the
+    // answer so it already carries it (ui/location.ts). Later: no wait.
+    beforeConnect: here.request,
+    // iOS Safari would cut the start chime when the mic opening switches the audio session.
+    pinAudioSession: true,
+  });
+  const { live } = tap;
 
   // Reminders and finished jobs (calendar answers, research, a call's outcome) are
   // queued for the live agent to tell, in its own words (agent notices.ts). Nothing plays
@@ -39,35 +64,27 @@ export function useOrb() {
     },
   });
   // Once per connect, as soon as the session is up: what was queued while it was off.
-  const up = live && session.state !== "connecting" && session.state !== "disconnected";
+  const up = tap.phase === "active";
   const told = useRef(false);
   useEffect(() => {
-    if (!live) told.current = false;
-    else if (up && sessionId && !told.current) {
+    if (!up) told.current = false;
+    else if (sessionId && !told.current) {
       told.current = true;
       announce(sessionId);
     }
-  }, [live, up, sessionId, announce]);
+  }, [up, sessionId, announce]);
 
-  const toggle = useCallback(async () => {
-    if (session.running) {
-      playStop();
-      session.disconnect();
-      return;
-    }
-    playStart();
-    // First time: the browser asks to share location, and this connect waits for the
-    // answer so it already carries it (ui/location.ts). Later: no wait.
-    await here.request();
-    if (session.started) session.toggle();
-    else session.start();
-  }, [session]);
+  const { toggle: tapToggle, hangUp } = tap;
+  const toggle = useCallback(() => {
+    (live ? playStop : playStart)();
+    tapToggle();
+  }, [live, tapToggle]);
 
   // The agent's `stop` tool ("stop", "never mind"): cut it off and go quiet.
   useEvent("stop", () => {
     session.cancel();
-    if (session.running) playStop();
-    session.disconnect();
+    if (live) playStop();
+    hangUp();
   });
 
   // Space toggles too, like the orb.
@@ -76,24 +93,11 @@ export function useOrb() {
       if (e.code !== "Space" || e.repeat || isTyping(e.target)) return;
       if ((e.target as HTMLElement | null)?.closest("button")) return; // the button's own Space
       e.preventDefault();
-      void toggle();
+      toggle();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [toggle]);
 
-  return { state: orbState(live, session.state, session.error != null), live, toggle };
-}
-
-function orbState(
-  live: boolean,
-  state: ReturnType<typeof useSession>["state"],
-  failed: boolean,
-): OrbState {
-  if (state === "error" || (!live && failed)) return "error";
-  if (!live) return "off";
-  if (state === "connecting" || state === "disconnected") return "connecting";
-  if (state === "speaking") return "speaking";
-  if (state === "thinking") return "thinking";
-  return "listening";
+  return { state: orbState(tap.look), live, toggle };
 }

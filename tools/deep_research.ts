@@ -37,11 +37,7 @@ export default tool({
       );
     }
     // Keyed by the user, so their runs can be listed (GET /api/tasks).
-    await ctx.workflows.start(
-      research,
-      { topic, clientId, text },
-      clientId ? { key: clientId, label: topic } : { label: topic },
-    );
+    await ctx.workflows.start(research, { topic, clientId, text }, { label: topic });
     return {
       started: true,
       // What the model can promise: it can only tell a signed-in user.

@@ -34,7 +34,7 @@ import {
 // watches.test.ts cover the calls); these pin who a run is for and what reaches the speaker.
 
 describe("app_task", () => {
-  test("starts a job for this speaker, keyed by its client id for the Running panel", async () => {
+  test("starts a job for this speaker, under the session's key (their client id) for the Running panel", async () => {
     const workflows = installStubWorkflows({ runId: "wrun_1" });
     const ctx = createToolContext({ clientId: "kitchen", workflows });
     const result = await runTool(appTask, { task: "summarize my last 50 emails" }, ctx);
@@ -52,7 +52,7 @@ describe("app_task", () => {
         watch: false,
         emailMe: false,
       },
-      { key: "kitchen", label: "summarize my last 50 emails" },
+      { label: "summarize my last 50 emails" },
     );
   });
 
