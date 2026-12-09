@@ -39,7 +39,7 @@ export default agent({
   // and east serves it, streamed tool calls included.
   llm: llm({
     provider: "assemblyai",
-    model: "gemma-4-31b-general",
+    model: "gemma-4-31b",
     contextWindow: 256_000,
     baseUrl: "https://llmgw.use1.assemblyai.com/v1",
   }),

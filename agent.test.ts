@@ -49,7 +49,7 @@ function backends(routes: { profile?: unknown; files?: unknown; down?: boolean }
 afterEach(() => vi.restoreAllMocks());
 
 describe("the agent", () => {
-  test("is deployable as a pipeline: the SDK's default stt and voice, on gemma-4-31b-general (east)", () => {
+  test("is deployable as a pipeline: the SDK's default stt and voice, on gemma-4-31b (east)", () => {
     const config = expectDeployable(deployedDef);
     expect(config.name).toBe("Home Speaker");
     expect(config.mode).toBe("pipeline");
@@ -58,7 +58,7 @@ describe("the agent", () => {
     expect(config.llm).toEqual({
       kind: "assemblyai",
       options: {
-        model: "gemma-4-31b-general",
+        model: "gemma-4-31b",
         contextWindow: 256_000,
         baseUrl: "https://llmgw.use1.assemblyai.com/v1",
       },
