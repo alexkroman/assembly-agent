@@ -33,13 +33,15 @@ export default agent({
   // (2026-12-03) the gateway was down for about 40 seconds and they heard it four times running.
   errorPhrase: "Sorry, I'm having trouble thinking right now. Give me a moment, then try again.",
   // The LLM Gateway model in place of the SDK's default (STT and TTS stay the defaults).
-  // Not yet in the SDK's model table, so it passes through as a plain id; the context
-  // window is gemma-4-31b's, since the SDK has no entry to read it from. On the gateway's
-  // us-east-1 endpoint: the default one answers this model 503 (measured 2026-12-03),
-  // and east serves it, streamed tool calls included.
+  // AssemblyAI's own Gemma host: unlisted in /v1/models (it was "gemma-4-31b-general" until
+  // the gateway renamed it on 2026-12-09, which failed every turn). The listed
+  // "gemma-4-31b" is Bedrock: same weights, about twice the time to first token (~0.65 s vs
+  // ~0.3 s, measured 2026-12-09) and not streamed. Not in the SDK's model table, so it
+  // passes through as a plain id with gemma-4-31b's context window. Only on the gateway's
+  // us-east-1 endpoint: the default one answers this model 503.
   llm: llm({
     provider: "assemblyai",
-    model: "gemma-4-31b-general",
+    model: "assemblyai-gemma-4-31b",
     contextWindow: 256_000,
     baseUrl: "https://llmgw.use1.assemblyai.com/v1",
   }),
